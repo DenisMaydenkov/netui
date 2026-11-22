@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'preact/compat';
 import { useMemo, useState } from 'preact/hooks';
 import type { UciConfig } from '../../api/types';
 import { useApply } from '../../api/useApply';
@@ -42,6 +43,8 @@ import { PolicyTab } from './PolicyTab';
 import { TrafficRulesTab } from './TrafficRulesTab';
 import { LUCI_FIREWALL, LUCI_RULES, PLAN, PROTOCOLS, protoLabel, type Host } from './shared';
 import { DmzCard } from './Dmz';
+
+const SharingTab = lazy(() => import('./SharingTab').then((m) => ({ default: m.SharingTab })));
 
 /** Zone that holds the destination address, so forwards to a guest network go to its zone. */
 function zoneFor(ip: string, subnets: Subnet[], fw: UciConfig): string | undefined {
@@ -224,10 +227,11 @@ function PortForwardForm({
   );
 }
 
-type Tab = 'policies' | 'rules' | 'forwards' | 'filtering' | 'blocked';
+type Tab = 'policies' | 'sharing' | 'rules' | 'forwards' | 'filtering' | 'blocked';
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'policies', label: 'Policies' },
+  { value: 'sharing', label: 'Sharing' },
   { value: 'rules', label: 'Traffic Rules' },
   { value: 'forwards', label: 'Port Forwarding' },
   { value: 'filtering', label: 'Ad Blocking & Filtering' },
@@ -339,6 +343,10 @@ export function FirewallPage() {
         <Loading />
       ) : tab === 'policies' ? (
         <PolicyTab fw={fw} uiZone={uiZone} />
+      ) : tab === 'sharing' ? (
+        <Suspense fallback={<Loading />}>
+          <SharingTab fw={fw} dhcp={dhcp.data} subnets={subnets} clients={clients} />
+        </Suspense>
       ) : tab === 'rules' ? (
         <TrafficRulesTab fw={fw} subnets={subnets} clients={clients} />
       ) : tab === 'forwards' ? (
