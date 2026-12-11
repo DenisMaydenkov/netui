@@ -113,6 +113,39 @@
   .feed li.new{animation:slidein .55s ease-out}
   @keyframes slidein{from{opacity:0;transform:translateY(-6px)}}
 
+  /* Intro: router after router flashes past, then the UI. */
+  .tagline{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;margin:0 0 .9rem;font-size:1.3rem;font-weight:650;letter-spacing:-.02em}
+  .tagline .a{color:var(--muted)} .tagline .b{transition:opacity .5s,transform .5s}
+  .intro .tagline .b{opacity:0;transform:translateY(4px)}
+  .replay{font:inherit;font-size:.82rem;font-weight:500;color:var(--muted);background:none;border:0;padding:0;cursor:pointer;white-space:nowrap;transition:opacity .4s}
+  .replay:hover{color:var(--accent)} .intro .replay{opacity:0;pointer-events:none}
+  .screen{position:relative}
+  .boot{position:absolute;inset:0;z-index:2;display:none;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);
+    background:radial-gradient(circle,var(--line) 1px,transparent 1.2px) 0 0/18px 18px,var(--surface);transition:opacity .45s,background-color .2s}
+  .intro .boot{display:flex}
+  .boot.out{opacity:0;pointer-events:none}
+  .boot svg{width:min(78%,340px);height:auto;overflow:visible}
+  .boot svg.pop{animation:pop .22s ease-out}
+  @keyframes pop{from{opacity:0;transform:scale(.94)}}
+  .boot .b{fill:var(--surface);stroke:var(--fg2);stroke-width:1.6;stroke-linejoin:round}
+  .boot .s{fill:var(--subtle);stroke:var(--fg2);stroke-width:1.6;stroke-linejoin:round}
+  .boot .l{fill:none;stroke:var(--fg2);stroke-width:1.6;stroke-linecap:round}
+  .boot .f{fill:none;stroke:var(--line-strong);stroke-width:1.4;stroke-linecap:round}
+  .boot .p{fill:var(--fg2)}
+  .boot .g{fill:var(--line)}
+  .boot .led{fill:var(--ok);filter:drop-shadow(0 0 3px var(--ok))}
+  .boot .ledc{fill:none;stroke:var(--live);stroke-width:2.5;filter:drop-shadow(0 0 4px var(--live))}
+  .boot .cap{margin-top:.6rem;text-align:center;min-height:2.6rem}
+  .boot .cap b{display:block;font-weight:600}
+  .boot .cap span{font:12.5px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
+  .boot .ticks{display:flex;gap:5px;margin-top:.9rem}
+  .boot .ticks i{width:16px;height:3px;border-radius:2px;background:var(--line-strong);transition:background .2s}
+  .boot .ticks i.on{background:var(--accent)}
+  .live.arrive{animation:arrive .6s ease-out}
+  @keyframes arrive{from{transform:scale(.97);box-shadow:0 0 0 6px var(--accent-soft),var(--shadow)}}
+  .feed{transition:opacity .5s .25s,transform .5s .25s}
+  .intro .feed{opacity:0;transform:translateY(8px)}
+
   /* Real screenshot, framed */
   .frame{border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);background:var(--surface)}
   .frame .bar{display:flex;align-items:center;gap:.4rem;height:34px;padding:0 .8rem;border-bottom:1px solid var(--line);background:var(--subtle)}
@@ -264,7 +297,14 @@
       <p class="facts"><span>Free and open source (MIT)</span><span>Loads under 190 KB</span><span>Runs alongside LuCI</span><span>Any router hardware</span></p>
     </div>
 
-    <div class="stage">
+    <div class="stage" id="stage">
+      <p class="tagline"><span><span class="a">Hundreds of routers.</span> <span class="b">One friendly UI.</span></span><button class="replay" id="replay" type="button">↻ Watch again</button></p>
+      <div class="screen">
+      <div class="boot" id="boot" aria-hidden="true">
+        <svg id="router" viewBox="0 0 240 150"></svg>
+        <div class="cap"><b id="kind"></b><span id="spec"></span></div>
+        <div class="ticks" id="ticks"></div>
+      </div>
       <p class="vh">An example of netui's dashboard: the internet is up with 12 devices connected, live download and upload rates, the path from the internet through the router to its WiFi, wired devices and an access point, and recent activity.</p>
       <div class="live" aria-hidden="true">
         <div class="status"><span class="dot pulse"></span>Online for 3d 4h 16m</div>
@@ -293,6 +333,7 @@
           <g transform="translate(390 130)"><circle r="17" class="node"/><g class="ic"><ellipse cx="0" cy="2.5" rx="7.5" ry="3.2"/><path d="M-3.5-4a5 5 0 0 1 7 0"/></g><circle cx="12" cy="-12" r="4" class="st"/></g>
           <text x="416" y="127">Office AP</text><text x="416" y="141" class="sm">2 devices</text>
         </svg>
+      </div>
       </div>
       <div class="feed" aria-hidden="true">
         <h3>Activity <span>System Log</span></h3>
@@ -567,11 +608,86 @@
   // Each example runs only while it is on screen; nothing moves for anyone who
   // asks for reduced motion (the examples then show their finished state).
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   const $ = (id) => document.getElementById(id);
   const visible = new Set();
   const seen = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? visible.add(e.target) : visible.delete(e.target))));
   document.querySelectorAll('.stage, .demo').forEach((el) => seen.observe(el));
   const every = (ms, el, fn) => setInterval(() => { if (visible.has(el.closest('.stage, .demo'))) fn(); }, ms);
+
+  // Intro: kinds of router OpenWrt runs on (generic shapes, no particular
+  // product), faster and faster, then the UI they all get.
+  const ROUTERS = [
+    ['Desktop router', 'MIPS · 8 MB flash · 2 antennas',
+      '<ellipse cx="120" cy="131" rx="84" ry="5" class="g"/><g transform="rotate(-9 62 92)"><rect x="58" y="28" width="8" height="64" rx="4" class="b"/></g><g transform="rotate(9 178 92)"><rect x="174" y="28" width="8" height="64" rx="4" class="b"/></g><rect x="38" y="88" width="164" height="38" rx="9" class="b"/><path d="M48 95h144" class="f"/><circle cx="78" cy="111" r="2.6" class="led"/><circle cx="92" cy="111" r="2.6" class="led"/><circle cx="106" cy="111" r="2.6" class="led"/><circle cx="120" cy="111" r="2.6" class="led"/><circle cx="134" cy="111" r="2.6" class="p"/><circle cx="148" cy="111" r="2.6" class="led"/>'],
+    ['WiFi 6 router', 'ARM · 256 MB flash · 4 antennas',
+      '<ellipse cx="120" cy="131" rx="96" ry="5" class="g"/><g transform="rotate(-16 50 98)"><rect x="46" y="38" width="7" height="60" rx="3.5" class="b"/></g><g transform="rotate(-5 88 92)"><rect x="85" y="32" width="7" height="60" rx="3.5" class="b"/></g><g transform="rotate(5 152 92)"><rect x="148" y="32" width="7" height="60" rx="3.5" class="b"/></g><g transform="rotate(16 190 98)"><rect x="187" y="38" width="7" height="60" rx="3.5" class="b"/></g><path d="M26 122L48 92h144l22 30z" class="b"/><rect x="26" y="122" width="188" height="6" rx="2" class="s"/><rect x="100" y="106" width="40" height="3.5" rx="1.75" class="led"/>'],
+    ['Mesh tower', 'WiFi 6 · tri-band · 2.5 GbE',
+      '<ellipse cx="120" cy="132" rx="44" ry="4.5" class="g"/><rect x="90" y="22" width="60" height="108" rx="18" class="b"/><path d="M98 34q22-10 44 0" class="f"/><circle cx="120" cy="46" r="3" class="led"/><path d="M104 104h32M104 110h32M104 116h32" class="f"/>'],
+    ['Mesh puck', 'ARM · two radios · ceiling or shelf',
+      '<ellipse cx="120" cy="124" rx="74" ry="7" class="g"/><path d="M56 86v18a64 18 0 0 0 128 0V86" class="b"/><ellipse cx="120" cy="86" rx="64" ry="18" class="b"/><ellipse cx="120" cy="86" rx="22" ry="6" class="ledc"/>'],
+    ['Travel router', 'pocket-sized · USB powered',
+      '<ellipse cx="120" cy="130" rx="44" ry="4" class="g"/><g transform="rotate(-24 96 90)"><rect x="92" y="54" width="6" height="36" rx="3" class="b"/></g><g transform="rotate(24 144 90)"><rect x="142" y="54" width="6" height="36" rx="3" class="b"/></g><rect x="88" y="84" width="64" height="42" rx="8" class="b"/><circle cx="102" cy="98" r="2.6" class="led"/><rect x="110" y="114" width="20" height="5" rx="2.5" class="p"/>'],
+    ['Mini PC', 'x86-64 · 4 × 2.5 GbE',
+      '<ellipse cx="128" cy="130" rx="86" ry="5" class="g"/><path d="M48 68l18-14h142l-18 14z" class="s"/><path d="M190 68l18-14v54l-18 16z" class="s"/><rect x="48" y="68" width="142" height="56" rx="5" class="b"/><rect x="60" y="92" width="22" height="18" rx="2" class="p"/><rect x="88" y="92" width="22" height="18" rx="2" class="p"/><rect x="116" y="92" width="22" height="18" rx="2" class="p"/><rect x="144" y="92" width="22" height="18" rx="2" class="p"/><circle cx="64" cy="82" r="2" class="led"/><circle cx="92" cy="82" r="2" class="led"/><circle cx="120" cy="82" r="2" class="led"/><circle cx="148" cy="82" r="2" class="p"/>'],
+    ['Single-board computer', 'ARM · 1 GbE · USB',
+      '<ellipse cx="120" cy="130" rx="86" ry="5" class="g"/><rect x="40" y="66" width="160" height="58" rx="6" class="s"/><path d="M52 74h80" stroke-dasharray="1.5 4.5" class="l"/><rect x="62" y="84" width="34" height="26" rx="2" class="p"/><rect x="104" y="88" width="16" height="12" rx="1.5" class="b"/><rect x="104" y="104" width="22" height="8" rx="1.5" class="b"/><rect x="168" y="76" width="34" height="22" rx="2" class="b"/><rect x="168" y="102" width="34" height="16" rx="2" class="b"/><circle cx="150" cy="114" r="2.3" class="led"/>'],
+    ['Plug-in access point', 'wall socket · WiFi 5',
+      '<ellipse cx="120" cy="138" rx="34" ry="3.5" class="g"/><rect x="110" y="120" width="5" height="12" rx="1" class="p"/><rect x="125" y="120" width="5" height="12" rx="1" class="p"/><rect x="92" y="34" width="56" height="88" rx="12" class="b"/><path d="M108 60a17 17 0 0 1 24 0M113 67a9 9 0 0 1 14 0" class="l"/><circle cx="120" cy="74" r="2.8" class="led"/>'],
+    ['Ceiling access point', 'PoE powered · WiFi 6',
+      '<path d="M16 34h208" class="f"/><rect x="113" y="34" width="14" height="22" rx="2" class="s"/><path d="M42 78v10a78 26 0 0 0 156 0V78" class="b"/><ellipse cx="120" cy="78" rx="78" ry="26" class="b"/><ellipse cx="120" cy="80" rx="34" ry="10" class="ledc"/>'],
+    ['Wired router', '8 ports · SFP · no WiFi',
+      '<ellipse cx="120" cy="128" rx="100" ry="5" class="g"/><rect x="20" y="84" width="200" height="38" rx="5" class="b"/><path d="M28 90h184" class="f"/>' +
+      [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<rect x="${34 + i * 18}" y="100" width="14" height="12" rx="1.5" class="p"/><circle cx="${41 + i * 18}" cy="95" r="1.6" class="${i === 5 ? 'p' : 'led'}"/>`).join('') +
+      '<rect x="186" y="100" width="22" height="10" rx="1.5" class="s"/>'],
+  ];
+  const stage = $('stage');
+  const boot = $('boot');
+  const ticks = $('ticks');
+  ticks.innerHTML = ROUTERS.map(() => '<i></i>').join('');
+  // Slow enough to see the first few, then faster and faster.
+  const HOLD = [700, 600, 500, 430, 370, 320, 290, 270, 260, 260];
+  let introTimer = 0;
+  function intro() {
+    clearTimeout(introTimer);
+    stage.classList.add('intro');
+    boot.classList.remove('out');
+    let i = 0;
+    const next = () => {
+      if (i === ROUTERS.length) {
+        boot.classList.add('out');
+        const live = stage.querySelector('.live');
+        live.classList.remove('arrive');
+        void live.offsetWidth;
+        live.classList.add('arrive');
+        stage.classList.remove('intro');
+        return;
+      }
+      const [kind, spec, art] = ROUTERS[i];
+      const svg = $('router');
+      svg.innerHTML = art;
+      svg.classList.remove('pop');
+      void svg.getBoundingClientRect();
+      svg.classList.add('pop');
+      $('kind').textContent = kind;
+      $('spec').textContent = spec;
+      [...ticks.children].forEach((t, k) => t.classList.toggle('on', k <= i));
+      introTimer = setTimeout(next, HOLD[i++]);
+    };
+    next();
+  }
+  if (still) $('replay').hidden = true;
+  else {
+    // Start the first time the card is on screen (below the fold on a phone).
+    stage.classList.add('intro');
+    const first = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      first.disconnect();
+      intro();
+    }, { threshold: 0.4 });
+    first.observe(stage);
+    $('replay').addEventListener('click', intro);
+  }
 
   // Rates: a gentle random walk.
   let down = 29.2, up = 5.3;
