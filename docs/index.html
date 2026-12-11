@@ -120,7 +120,8 @@
   @keyframes slidein{from{opacity:0;transform:translateY(-6px)}}
 
   /* Intro: router after router flashes past, then the UI. */
-  .tagline{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;margin:0 0 .9rem;font-size:1.3rem;font-weight:650;letter-spacing:-.02em}
+  .tagline{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.2rem 1rem;margin:0 0 .9rem;font-size:1.2rem;font-weight:650;letter-spacing:-.02em}
+  .tagline>span{text-wrap:balance} .tagline .b{white-space:nowrap;display:inline-block} .replay{margin-left:auto}
   .tagline .a{color:var(--muted)} .tagline .b{transition:opacity .5s,transform .5s}
   .intro .tagline .b{opacity:0;transform:translateY(4px)}
   .replay{font:inherit;font-size:.82rem;font-weight:500;color:var(--muted);background:none;border:0;padding:0;cursor:pointer;white-space:nowrap;transition:opacity .4s}
@@ -307,7 +308,7 @@
     </div>
 
     <div class="stage" id="stage">
-      <p class="tagline"><span><span class="a">Hundreds of routers.</span> <span class="b">One friendly UI.</span></span><button class="replay" id="replay" type="button">↻ Watch again</button></p>
+      <p class="tagline"><span><span class="a">Thousands of different devices.</span> <span class="b">One friendly UI.</span></span><button class="replay" id="replay" type="button">↻ Watch again</button></p>
       <div class="screen">
       <div class="boot" id="boot" aria-hidden="true">
         <svg id="router" viewBox="0 0 240 150"></svg>
