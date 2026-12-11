@@ -25,7 +25,7 @@ import { Dot, LoadError, Page, Pill, Spinner, cx } from '../../components/ui';
 // status dot, curved links between them, and dashes running along a link
 // while it carries devices. Internet -> gateway -> one lane per branch (the
 // wired ports, each radio, each access point) with its devices as chips.
-// Left to right on a wide screen, a tree down the left edge on a narrow one.
+// A tree down the left edge at every width.
 // The links are measured from the laid-out nodes (data-node), so the layout
 // stays plain HTML.
 
@@ -211,16 +211,8 @@ function AccessPointLane({ d, clients }: { d: ManagedDevice; clients: TopoClient
 type Wire = { from: string; to: string; up: boolean; busy: boolean; color: string };
 type Pt = { x: number; y: number };
 
-/**
- * Left to right: a straight trunk of `trunk` px (clear of the node's label),
- * then an S into the next node. Down the left edge: an elbow into the node.
- */
-export function wirePath(s: Pt, t: Pt, across: boolean, trunk = 0): string {
-  if (across) {
-    const x0 = Math.min(s.x + trunk, t.x);
-    const mx = (x0 + t.x) / 2;
-    return `M${s.x},${s.y}H${x0}C${mx},${s.y} ${mx},${t.y} ${t.x},${t.y}`;
-  }
+/** Down the spine from one node, then a rounded elbow across into the next. */
+export function wirePath(s: Pt, t: Pt): string {
   if (Math.abs(t.x - s.x) < 1) return `M${s.x},${s.y}V${t.y}`;
   const r = Math.min(14, Math.abs(t.y - s.y), Math.abs(t.x - s.x));
   const dir = t.x > s.x ? 1 : -1;
@@ -237,25 +229,17 @@ function useWires(box: { current: HTMLDivElement | null }, wires: Wire[]) {
     if (!el) return;
     const draw = () => {
       const base = el.getBoundingClientRect();
-      const at = (id: string): (Pt & { r: number }) | undefined => {
+      const at = (id: string): Pt | undefined => {
         const n = el.querySelector(`[data-node="${id}"]`);
         if (!n) return undefined;
         const r = n.getBoundingClientRect();
-        return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2, r: r.width / 2 };
+        return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2 };
       };
-      const i = at('internet');
-      const g = at('gateway');
-      const across = !!i && !!g && g.x - i.x > 24;
       setPaths(
         latest.current.flatMap((w) => {
           const s = at(w.from);
           const t = at(w.to);
-          if (!s || !t) return [];
-          // Left to right, a link leaves a node's right edge and enters the next one's left edge.
-          const from = across ? { x: s.x + s.r, y: s.y } : s;
-          const to = across ? { x: t.x - t.r, y: t.y } : t;
-          // The gateway's branches share a trunk past the edge of its label.
-          return [{ ...w, d: wirePath(from, to, across, w.from === 'gateway' ? 52 : 0) }];
+          return s && t ? [{ ...w, d: wirePath(s, t) }] : [];
         }),
       );
     };
@@ -347,14 +331,10 @@ export function TopologyPage() {
             ))}
           </svg>
 
-          <div class="relative grid grid-cols-1 gap-y-6 lg:grid-cols-[9.5rem_11.5rem_minmax(0,1fr)] lg:gap-x-20">
-            <Link
-              href="/settings/internet"
-              aria-label="Internet settings"
-              class="group flex items-center gap-3 self-center lg:flex-col lg:text-center"
-            >
+          <div class="relative flex flex-col gap-6">
+            <Link href="/settings/internet" aria-label="Internet settings" class="group flex items-center gap-3 self-start">
               <Bead node="internet" icon={<IconGlobe size={22} />} tone={internet.online ? 'up' : 'down'} size="lg" />
-              <span class="min-w-0 lg:max-w-36">
+              <span class="min-w-0">
                 <span class="block font-semibold group-hover:text-accent">Internet</span>
                 <span class={cx('inline-flex items-center gap-1.5 text-xs font-medium', internet.online ? 'text-ok' : 'text-bad')}>
                   <Dot tone={internet.online ? 'ok' : 'bad'} pulse={internet.online} />
@@ -364,9 +344,9 @@ export function TopologyPage() {
               </span>
             </Link>
 
-            <Link href="/" aria-label="Gateway dashboard" class="group flex items-center gap-3 self-center lg:flex-col lg:text-center">
+            <Link href="/" aria-label="Gateway dashboard" class="group flex items-center gap-3 self-start">
               <Bead node="gateway" icon={<IconRouter size={24} />} tone="up" main size="lg" />
-              <span class="min-w-0 lg:max-w-36">
+              <span class="min-w-0">
                 <span class="block font-semibold group-hover:text-accent">{gateway.name ?? 'Gateway'}</span>
                 <span class="block text-xs text-muted">
                   {[gateway.model, gateway.firmware && `OpenWrt ${gateway.firmware}`].filter(Boolean).join(' · ')}
@@ -375,7 +355,7 @@ export function TopologyPage() {
               </span>
             </Link>
 
-            <div class="flex flex-col gap-4 pl-6 lg:pl-0">
+            <div class="flex flex-col gap-4 pl-6 sm:pl-12">
               <Lane
                 node="wired"
                 icon={<IconEthernet size={18} />}
