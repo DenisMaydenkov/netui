@@ -7,7 +7,8 @@
 <meta name="description" content="netui gives an OpenWrt router a clean, friendly web interface: dashboard, WiFi, clients, access points and wireless mesh, ad blocking, VPN and more. Every change has a safety timer. Runs alongside LuCI.">
 <link rel="canonical" href="https://msjonker.github.io/netui/">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
-<meta name="theme-color" content="#06090f">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0f13" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://msjonker.github.io/netui/">
 <meta property="og:title" content="netui: your whole network, one friendly page">
@@ -18,104 +19,219 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://msjonker.github.io/netui/assets/og.png">
 <style>
+  /* The app's own palette: neutral, one brand hue from the logo (blue for
+     actions and download, its cyan end for things in motion), and green /
+     amber / red only for status. Light by default, dark when the system asks. */
   :root{
-    --bg:#06090f; --bg2:#0b111c; --card:#101826; --line:#1d2a3d; --ink:#eef3fa; --ink-dim:#b3c0d1; --muted:#7d8ca1;
-    --accent:#2f8bff; --cyan:#19e0ff; --good:#4ad677; --code:#03060b; --grad:linear-gradient(100deg,#006fff,#19e0ff);
-    color-scheme:dark;
+    --bg:#f4f5f7; --surface:#fff; --subtle:#f7f8fa; --line:#e6e8ec; --line-strong:#d6d9df;
+    --fg:#12151b; --fg2:#3a404b; --muted:#6b7280; --faint:#a7adb7;
+    --accent:#1557f0; --accent-hover:#0f47cc; --accent-soft:#edf2fe;
+    --live:#0891b2; --live-soft:#e6f7fa; --ok:#16a34a; --ok-soft:#e8f6ed; --bad:#dc2626; --bad-soft:#fdecec; --warn:#d97706;
+    --code:#12151b; --code-fg:#dfe6f0; --shadow:0 1px 2px rgb(16 24 40 / .04),0 12px 32px -12px rgb(16 24 40 / .14);
+    --logo:url(logo-light.png);
+    color-scheme:light dark;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#0d0f13; --surface:#15181e; --subtle:#1b1f26; --line:rgb(255 255 255 / .07); --line-strong:rgb(255 255 255 / .13);
+      --fg:#eef0f3; --fg2:#c3c8d0; --muted:#9198a3; --faint:#59606b;
+      --accent:#4c8dff; --accent-hover:#74a6ff; --accent-soft:rgb(76 141 255 / .13);
+      --live:#22d3ee; --live-soft:rgb(34 211 238 / .1); --ok:#34d399; --ok-soft:rgb(52 211 153 / .12); --bad:#ff5a5e; --bad-soft:rgb(255 90 94 / .13); --warn:#fbbf24;
+      --code:#0a0c10; --shadow:0 1px 0 rgb(255 255 255 / .03) inset,0 16px 40px -16px rgb(0 0 0 / .7);
+      --logo:url(logo-dark.png);
+    }
   }
   *{box-sizing:border-box} html{scroll-behavior:smooth}
-  body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
-  a{color:var(--cyan)} img{max-width:100%;height:auto;display:block}
-  code{white-space:nowrap;font:.92em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:5px;padding:.05em .35em}
-  .wrap{max-width:1120px;margin:0 auto;padding:0 1.25rem}
+  body{margin:0;font:16px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
+  a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:2px} a:hover{color:var(--accent-hover)}
+  img{max-width:100%;height:auto;display:block}
+  code{white-space:nowrap;font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--subtle);border:1px solid var(--line);border-radius:5px;padding:.05em .35em}
+  .wrap{max-width:1160px;margin:0 auto;padding:0 1.5rem}
+  .num{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-  nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-  nav .wrap{display:flex;align-items:center;justify-content:space-between;height:62px;gap:1rem}
-  .brand{display:flex;align-items:center;gap:.55rem;color:var(--ink);text-decoration:none;font-weight:800;font-size:1.2rem;letter-spacing:-.01em}
-  .brand img{width:36px;height:auto}
-  nav ul{list-style:none;display:flex;gap:1.3rem;margin:0;padding:0;align-items:center}
-  nav ul a{text-decoration:none;color:var(--ink-dim);font-weight:600} nav ul a:hover{color:var(--ink)}
+  /* Live bits, as in the app: a breathing status dot and dashes running along links. */
+  .dot{position:relative;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+  .dot.pulse::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;animation:pulse 2.4s cubic-bezier(0,0,.2,1) infinite}
+  @keyframes pulse{0%{transform:scale(1);opacity:.55}80%,100%{transform:scale(2.6);opacity:0}}
+  .flow{stroke-dasharray:3 11;stroke-linecap:round;animation:flow 1.2s linear infinite}
+  @keyframes flow{to{stroke-dashoffset:-14}}
 
-  .btn{display:inline-block;padding:.72rem 1.2rem;border-radius:10px;font-weight:700;text-decoration:none;border:1px solid transparent;white-space:nowrap}
-  .btn-primary{background:var(--grad) border-box;color:#fff;box-shadow:0 6px 24px rgb(0 140 255 / .35)} .btn-primary:hover{filter:brightness(1.1)}
-  .btn-ghost{border-color:var(--line);color:var(--ink);background:var(--card)} .btn-ghost:hover{border-color:var(--accent)}
-  .btn-sm{padding:.42rem .85rem;border-radius:8px;font-size:.92rem}
+  nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  nav .wrap{display:flex;align-items:center;justify-content:space-between;height:60px;gap:1rem}
+  .brand{display:flex;align-items:center;gap:.55rem;color:var(--fg);text-decoration:none;font-weight:700;font-size:1.15rem;letter-spacing:-.01em}
+  .brand img{width:34px}
+  nav ul{list-style:none;display:flex;gap:1.5rem;margin:0;padding:0;align-items:center}
+  nav ul a{text-decoration:none;color:var(--muted);font-weight:500;font-size:.95rem} nav ul a:hover{color:var(--fg)}
 
-  .hero{position:relative;overflow:hidden;padding:4.5rem 0 3.5rem}
-  .hero::before{content:"";position:absolute;inset:-30% -10% auto;height:120%;background:radial-gradient(closest-side,rgb(0 111 255 / .28),transparent),radial-gradient(closest-side at 75% 40%,rgb(25 224 255 / .14),transparent);pointer-events:none}
-  .hero .wrap{position:relative;display:grid;grid-template-columns:1fr 1.25fr;gap:3rem;align-items:center}
-  .eyebrow{color:var(--cyan);font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:.8rem;margin:0}
-  h1{font-size:clamp(2.3rem,4.8vw,3.6rem);line-height:1.06;letter-spacing:-.025em;margin:.5rem 0 1.1rem}
-  h1 em{font-style:normal;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-  .lead{font-size:1.17rem;color:var(--ink-dim);margin:0 0 1.7rem}
-  .cta{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center}
-  .facts{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem;margin-top:1.6rem;color:var(--muted);font-size:.93rem}
-  .facts span::before{content:"✓ ";color:var(--good);font-weight:800}
-  .shot{border-radius:14px;border:1px solid var(--line);overflow:hidden;box-shadow:0 30px 80px rgb(0 0 0 / .6),0 0 0 1px rgb(25 224 255 / .06),0 0 60px rgb(0 111 255 / .18)}
+  .btn{display:inline-flex;align-items:center;gap:.45rem;padding:.68rem 1.1rem;border-radius:8px;font-weight:600;font-size:.97rem;text-decoration:none;border:1px solid transparent;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+  .btn-primary{background:var(--accent);color:#fff} .btn-primary:hover{background:var(--accent-hover);color:#fff}
+  .btn-ghost{border-color:var(--line-strong);color:var(--fg);background:var(--surface)} .btn-ghost:hover{border-color:var(--accent);color:var(--fg)}
+  .btn-sm{padding:.38rem .8rem;font-size:.9rem}
+  .arrow{transition:transform .15s} .btn:hover .arrow{transform:translateX(3px)}
 
-  section{padding:4.5rem 0;scroll-margin-top:62px}
-  section.alt{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-  h2{font-size:clamp(1.7rem,3.2vw,2.3rem);letter-spacing:-.02em;line-height:1.15;margin:0 0 .6rem}
-  .sub{color:var(--ink-dim);margin:0 0 2.2rem;font-size:1.08rem;max-width:740px}
+  /* Hero */
+  .hero{padding:4.5rem 0 3rem}
+  .hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:3.5rem;align-items:center}
+  .badge{display:inline-flex;align-items:center;gap:.55rem;padding:.3rem .75rem;border:1px solid var(--line);border-radius:99px;background:var(--surface);font-size:.85rem;font-weight:500;color:var(--fg2)}
+  .badge .sep{color:var(--faint)}
+  h1{font-size:clamp(2.4rem,4.6vw,3.55rem);line-height:1.05;letter-spacing:-.035em;font-weight:700;margin:1.1rem 0 1.1rem;text-wrap:balance}
+  h1 .soft{color:var(--muted)}
+  .lead{font-size:1.15rem;color:var(--fg2);margin:0 0 1.8rem;max-width:34rem}
+  .cta{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center}
+  .facts{display:flex;flex-wrap:wrap;gap:.25rem 1.3rem;margin-top:1.6rem;color:var(--muted);font-size:.92rem}
+  .facts span{white-space:nowrap;display:inline-flex;align-items:center;gap:.5rem}
+  .facts span::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--line-strong)}
 
-  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:1.25rem}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.45rem}
-  .card h3{margin:.25rem 0 .4rem;font-size:1.1rem} .card p{margin:0;color:var(--ink-dim)}
-  .ic{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(140deg,rgb(0 111 255 / .25),rgb(25 224 255 / .12));border:1px solid rgb(47 139 255 / .3);margin-bottom:.7rem}
-  .ic svg{width:22px;height:22px;stroke:var(--cyan);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  /* The live card: the app's dashboard hero, running. */
+  .stage{position:relative}
+  .live{background:linear-gradient(120deg,var(--accent-soft),var(--live-soft) 55%,var(--surface));border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:1.4rem 1.5rem 2.6rem}
+  .live .status{display:flex;align-items:center;gap:.5rem;color:var(--ok);font-weight:600;font-size:.85rem}
+  .live .say{font-size:1.28rem;font-weight:650;letter-spacing:-.02em;margin:.35rem 0 .2rem}
+  .live .meta{color:var(--muted);font-size:.85rem} .live .meta code{background:none;border:0;padding:0}
+  .rates{display:flex;gap:2.2rem;margin-top:1rem}
+  .rates .k{display:flex;align-items:center;gap:.4rem;color:var(--muted);font-size:.78rem}
+  .sw{width:10px;height:3px;border-radius:2px;display:inline-block}
+  .rates b{font-size:2rem;font-weight:650;letter-spacing:-.03em;line-height:1.1}
+  .rates small{font-size:.85rem;font-weight:500;color:var(--muted);margin-left:.25rem}
+  .path{width:100%;height:auto;margin-top:.4rem;overflow:visible}
+  .path text{font-size:11.5px;fill:var(--fg);font-weight:500;font-family:inherit}
+  .path .sm{fill:var(--muted);font-weight:400;font-size:10.5px}
+  .path .node{fill:var(--surface);stroke:var(--line-strong);stroke-width:1.2}
+  .path .gw{stroke:var(--accent);stroke-width:1.5}
+  .path .ic{fill:none;stroke:var(--fg2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+  .path .gw+.ic{stroke:var(--accent)}
+  .path .st{fill:var(--ok);stroke:var(--surface);stroke-width:2}
+  .feed{position:relative;margin:-2rem -1.2rem 0 auto;width:min(340px,74%);background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:.7rem .9rem .35rem}
+  .feed h3{margin:0 0 .25rem;font-size:.8rem;font-weight:600;color:var(--muted);display:flex;justify-content:space-between}
+  .feed ul{list-style:none;margin:0;padding:0}
+  .feed li{display:flex;gap:.6rem;align-items:baseline;padding:.42rem 0;border-top:1px solid var(--line);font-size:.83rem;line-height:1.35}
+  .feed li:first-child{border-top:0}
+  .feed li .e{width:7px;height:7px;border-radius:50%;flex:none;transform:translateY(-1px)}
+  .feed li span:nth-child(2){flex:1;min-width:0} .feed li b{font-weight:600}
+  .feed time{color:var(--faint);font-size:.75rem;white-space:nowrap}
+  .feed li.new{animation:slidein .55s ease-out}
+  @keyframes slidein{from{opacity:0;transform:translateY(-6px)}}
 
+  /* Real screenshot, framed */
+  .frame{border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);background:var(--surface)}
+  .frame .bar{display:flex;align-items:center;gap:.4rem;height:34px;padding:0 .8rem;border-bottom:1px solid var(--line);background:var(--subtle)}
+  .frame .bar i{width:10px;height:10px;border-radius:50%;background:var(--line-strong)}
+  .frame .bar span{margin-left:.8rem;font:12px ui-monospace,Menlo,monospace;color:var(--muted)}
+  .frame img{cursor:zoom-in}
+  .real{padding:1rem 0 4.5rem}
+  .real p{color:var(--muted);text-align:center;margin:1rem 0 0;font-size:.95rem}
+
+  section{padding:5rem 0;scroll-margin-top:60px}
+  section.alt{background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  h2{font-size:clamp(1.75rem,3.1vw,2.35rem);letter-spacing:-.03em;line-height:1.12;font-weight:700;margin:0 0 .7rem;text-wrap:balance}
+  .sub{color:var(--fg2);margin:0 0 2.6rem;font-size:1.08rem;max-width:44rem}
+  .kicker{font-size:.85rem;font-weight:600;color:var(--accent);margin:0 0 .5rem}
+
+  /* Three features with a working example each */
+  .feature{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:3.5rem;align-items:center;padding:2.6rem 0;border-top:1px solid var(--line)}
+  .feature:first-of-type{border-top:0;padding-top:.5rem}
+  .feature:nth-of-type(even) .demo{order:-1}
+  .feature h3{font-size:1.45rem;letter-spacing:-.02em;margin:0 0 .6rem;font-weight:650}
+  .feature p{margin:0;color:var(--fg2)}
+  .demo{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:1.2rem 1.3rem;font-size:.9rem}
+  .demo .t{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:.8rem}
+  .demo .row{display:flex;align-items:center;gap:.7rem;padding:.55rem 0;border-top:1px solid var(--line)}
+  .demo .row:first-of-type{border-top:0}
+  .demo .grow{flex:1;min-width:0}
+  .demo .m{color:var(--muted);font-size:.8rem}
+  .chip{display:inline-flex;align-items:center;gap:.35rem;font-size:.75rem;font-weight:500;padding:.12rem .55rem;border-radius:99px;background:var(--subtle);border:1px solid var(--line);color:var(--fg2);white-space:nowrap}
+  .chip.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+  .chip.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+  .diff{font:12.5px/1.7 ui-monospace,Menlo,Consolas,monospace;background:var(--subtle);border:1px solid var(--line);border-radius:8px;padding:.6rem .8rem;margin-bottom:1rem}
+  .diff del{color:var(--bad);text-decoration:none} .diff ins{color:var(--ok);text-decoration:none}
+  .timer{display:flex;align-items:center;gap:.9rem}
+  .ring{width:44px;height:44px;flex:none} .ring circle{fill:none;stroke-width:4}
+  .ring .bg{stroke:var(--line)} .ring .fg{stroke:var(--accent);stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset 1s linear,stroke .3s}
+  .timer b{display:block}
+  .mini-btn{font:inherit;font-size:.82rem;font-weight:600;border-radius:7px;padding:.32rem .75rem;border:1px solid transparent;background:var(--accent);color:#fff}
+  .mini-btn.done{background:var(--ok-soft);color:var(--ok)}
+  .ico{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--subtle);display:grid;place-items:center;flex:none;color:var(--fg2)}
+  .ico svg,.list svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .step{display:flex;align-items:center;gap:.7rem;padding:.5rem 0;border-top:1px solid var(--line);transition:opacity .3s}
+  .step:first-of-type{border-top:0}
+  .step .mark{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;flex:none;border:1.5px solid var(--line-strong);font-size:11px;font-weight:700;color:#fff}
+  .step.ok .mark{background:var(--ok);border-color:var(--ok)} .step.bad .mark{background:var(--bad);border-color:var(--bad)}
+  .step.wait{opacity:.45}
+  .answer{margin-top:.7rem;padding:.7rem .85rem;border-radius:8px;background:var(--bad-soft);font-size:.85rem;transition:opacity .3s}
+
+  /* The rest, as a quiet list */
+  .list{display:grid;grid-template-columns:repeat(3,1fr);gap:0 2.5rem;margin-top:3rem;border-top:1px solid var(--line)}
+  .list div{padding:1.5rem 0 .4rem}
+  .list h3{display:flex;align-items:center;gap:.55rem;font-size:1.02rem;margin:0 0 .35rem;font-weight:600}
+  .list svg{color:var(--muted);width:18px;height:18px}
+  .list p{margin:0;color:var(--fg2);font-size:.95rem}
+
+  /* Install */
   .steps{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem}
-  .steps>*,.hero .wrap>*,.two>*{min-width:0}
-  .term{background:var(--code);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-  .term header{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.75rem 1.1rem;border-bottom:1px solid var(--line);background:var(--card)}
+  .steps>*,.hero .wrap>*,.two>*,.feature>*{min-width:0}
+  .term{background:var(--code);border-radius:12px;overflow:hidden;color:var(--code-fg);box-shadow:var(--shadow)}
+  .term header{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.8rem 1.1rem;border-bottom:1px solid rgb(255 255 255 / .08)}
+  .term h3{margin:0;font-size:.98rem;color:#fff} .term small{color:#8b93a1}
   .cmd{display:flex;justify-content:space-between;align-items:center;padding:.75rem 1.1rem 0}
-  .lbl{color:var(--muted);font-size:.85rem;font-weight:600}
-  .term h3{margin:0;font-size:1rem} .term small{color:var(--muted)}
-  .copy{font:inherit;font-size:.82rem;font-weight:700;color:var(--ink-dim);background:transparent;border:1px solid var(--line);border-radius:7px;padding:.25rem .65rem;cursor:pointer}
-  .copy:hover{color:var(--ink);border-color:var(--accent)}
-  pre{margin:0;padding:1rem 1.1rem;overflow-x:auto;font:.9rem/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#dbe7f5}
-  .term pre{font-size:.85rem}
-  pre .p{color:var(--cyan);user-select:none}
-  .after{margin-top:1.5rem;display:grid;grid-template-columns:repeat(3,1fr);gap:1.25rem}
-  .after .card b{color:var(--cyan)}
-  .note{color:var(--muted);font-size:.95rem;margin-top:1.4rem}
+  .lbl{color:#8b93a1;font-size:.8rem;font-weight:600}
+  .copy{font:inherit;font-size:.78rem;font-weight:600;color:#c3c8d0;background:transparent;border:1px solid rgb(255 255 255 / .14);border-radius:6px;padding:.2rem .6rem;cursor:pointer}
+  .copy:hover{color:#fff;border-color:rgb(255 255 255 / .35)}
+  pre{margin:0;padding:.9rem 1.1rem;overflow-x:auto;font:.86rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  pre .p{color:#22d3ee;user-select:none}
+  .after{margin:2.2rem 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:2rem;counter-reset:s}
+  .after li{counter-increment:s;color:var(--fg2);font-size:.96rem}
+  .after li::before{content:counter(s);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--accent);color:var(--accent);font-weight:700;font-size:.85rem;margin-bottom:.6rem}
+  .note{color:var(--muted);font-size:.95rem;margin-top:2rem}
 
-  .gal{display:grid;grid-template-columns:1fr 1fr;gap:2rem 1.75rem}
+  /* Tour */
+  .gal{display:grid;grid-template-columns:1fr 1fr;gap:2.4rem 2rem}
   .gal figure{margin:0}
-  .gal img{border-radius:12px;border:1px solid var(--line);box-shadow:0 14px 40px rgb(0 0 0 / .5);cursor:zoom-in}
-  .gal figcaption{margin-top:.7rem;color:var(--ink-dim)} .gal figcaption b{color:var(--ink)}
+  .gal img{border-radius:10px;border:1px solid var(--line);box-shadow:var(--shadow);cursor:zoom-in;transition:transform .2s}
+  .gal img:hover{transform:translateY(-2px)}
+  .gal figcaption{margin-top:.8rem;color:var(--fg2);font-size:.95rem} .gal figcaption b{color:var(--fg)}
   .gal .phone{display:grid;grid-template-columns:auto 1fr;gap:1.4rem;align-items:center}
   .gal .phone img{max-width:200px}
 
-  table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-  th,td{padding:.8rem 1.05rem;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
-  th{background:rgb(47 139 255 / .1);font-size:.92rem} td{color:var(--ink-dim)} td:first-child{color:var(--ink);font-weight:600}
+  table{width:100%;border-collapse:separate;border-spacing:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:.95rem}
+  th,td{padding:.65rem 1rem;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--subtle);font-size:.78rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  td{color:var(--fg2)} td:first-child{color:var(--fg);font-weight:500}
   tr:last-child td{border-bottom:0}
-  .two{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;align-items:start}
-  .two ul{margin:0;padding-left:1.2rem;color:var(--ink-dim)} .two li{margin:.35rem 0} .two li b{color:var(--ink)}
+  section.alt table{background:var(--bg)}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:start}
+  .two ul{margin:0;padding:0;list-style:none}
+  .two li{padding:.9rem 0;border-top:1px solid var(--line);color:var(--fg2)} .two li:first-child{border-top:0;padding-top:0} .two li b{color:var(--fg)}
 
   .band{text-align:center}
-  .band .mark{width:min(300px,70%);height:auto;margin:0 auto 1.5rem}
-  .band .cta{justify-content:center;margin-top:1.6rem}
+  .band .logo{width:min(260px,60%);aspect-ratio:760/541;margin:0 auto 1.6rem;background:var(--logo) center/contain no-repeat}
+  .band .cta{justify-content:center;margin-top:1.8rem}
 
-  footer{padding:2.5rem 0 3rem;color:var(--muted);font-size:.92rem;border-top:1px solid var(--line)}
+  footer{padding:2.5rem 0 3rem;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line)}
   footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1.5rem}
-  footer p{margin:.25rem 0;max-width:620px} footer a{color:var(--ink-dim)}
+  footer p{margin:.25rem 0;max-width:620px} footer a{color:var(--fg2)}
   footer ul{list-style:none;margin:0;padding:0;display:flex;gap:1.2rem;flex-wrap:wrap}
 
   dialog{padding:0;border:0;background:transparent;max-width:96vw;max-height:94vh}
-  dialog::backdrop{background:rgb(0 0 0 / .85)}
+  dialog::backdrop{background:rgb(0 0 0 / .8)}
   dialog img{max-width:96vw;max-height:94vh;width:auto;border-radius:10px;cursor:zoom-out}
 
-  @media (max-width:900px){
-    .hero{padding-top:3rem} .hero .wrap,.steps,.two{grid-template-columns:1fr}
-    .grid3,.after{grid-template-columns:1fr 1fr}
+  @media (max-width:960px){
+    .hero{padding-top:3rem} .hero .wrap,.steps,.two,.feature{grid-template-columns:1fr;gap:2rem}
+    .feature:nth-of-type(even) .demo{order:0}
+    .list,.after{grid-template-columns:1fr 1fr}
+    .feed{margin-right:.6rem}
     nav ul li.opt{display:none}
   }
   @media (max-width:620px){
-    .grid3,.after,.gal{grid-template-columns:1fr}
+    .list,.after,.gal{grid-template-columns:1fr}
     .gal .phone{grid-template-columns:1fr} .gal .phone img{max-width:240px}
-    nav ul{gap:.9rem}
+    nav ul{gap:1rem}
+    .feed{width:auto;margin:.8rem 0 0}
+    .rates b{font-size:1.6rem}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .dot.pulse::after,.flow,.feed li.new{animation:none} html{scroll-behavior:auto}
   }
 </style>
 </head>
@@ -138,82 +254,151 @@
 <header class="hero" id="top">
   <div class="wrap">
     <div>
-      <p class="eyebrow">For OpenWrt 24.10 and 25.x</p>
-      <h1>Your whole network, <em>one friendly page</em></h1>
+      <span class="badge"><span class="dot pulse"></span><span class="ver">v0.5.2</span><span class="sep">·</span>For OpenWrt 24.10 and 25.x</span>
+      <h1>Your whole network, <span class="soft">on one friendly page.</span></h1>
       <p class="lead">netui is a modern web interface for OpenWrt. Manage the router, WiFi, guests, extra access points and wireless mesh from one place, in plain language. No cloud, no account, and every change can be undone.</p>
       <div class="cta">
         <a class="btn btn-primary" href="#install">Install in a few minutes</a>
-        <a class="btn btn-ghost" href="demo/">Try the live demo</a>
-        <a class="btn btn-ghost" href="https://github.com/msjonker/netui/releases/latest">Download <span class="ver">v0.5.2</span></a>
+        <a class="btn btn-ghost" href="demo/">Try the live demo <span class="arrow">→</span></a>
       </div>
-      <div class="facts">
-        <span>Free and open source (MIT)</span>
-        <span>Loads under 190 KB</span>
-        <span>Runs alongside LuCI</span>
-        <span>Any router hardware</span>
+      <p class="facts"><span>Free and open source (MIT)</span><span>Loads under 190 KB</span><span>Runs alongside LuCI</span><span>Any router hardware</span></p>
+    </div>
+
+    <div class="stage">
+      <p class="vh">An example of netui's dashboard: the internet is up with 12 devices connected, live download and upload rates, the path from the internet through the router to its WiFi, wired devices and an access point, and recent activity.</p>
+      <div class="live" aria-hidden="true">
+        <div class="status"><span class="dot pulse"></span>Online for 3d 4h 16m</div>
+        <div class="say">Your internet is up, 12 devices connected</div>
+        <div class="meta">WAN <code>203.0.113.45</code> · via 203.0.113.1 · dhcp</div>
+        <div class="rates">
+          <div><span class="k"><span class="sw" style="background:var(--accent)"></span>Download</span><b class="num" id="down">29.2</b><small>Mbps</small></div>
+          <div><span class="k"><span class="sw" style="background:var(--live)"></span>Upload</span><b class="num" id="up">5.3</b><small>Mbps</small></div>
+        </div>
+        <svg class="path" viewBox="0 0 520 170">
+          <path d="M40,80 C125,80 125,80 210,80" stroke="var(--line-strong)" stroke-width="2" fill="none"/>
+          <path d="M40,80 C125,80 125,80 210,80" stroke="var(--accent)" stroke-width="2" fill="none" class="flow"/>
+          <g fill="none" stroke-width="2">
+            <path d="M210,80 C300,80 300,30 390,30" stroke="var(--line-strong)"/><path d="M210,80 C300,80 300,30 390,30" stroke="var(--live)" class="flow"/>
+            <path d="M210,80 C300,80 300,80 390,80" stroke="var(--line-strong)"/><path d="M210,80 C300,80 300,80 390,80" stroke="var(--live)" class="flow" style="animation-duration:2s"/>
+            <path d="M210,80 C300,80 300,130 390,130" stroke="var(--line-strong)"/><path d="M210,80 C300,80 300,130 390,130" stroke="var(--live)" class="flow" style="animation-duration:1.6s"/>
+          </g>
+          <g transform="translate(40 80)"><circle r="21" class="node"/><g class="ic"><circle r="7.5"/><path d="M-7.5 0h15M0-7.5c3 3 3 12 0 15M0-7.5c-3 3-3 12 0 15"/></g><circle cx="15" cy="-15" r="4.5" class="st"/></g>
+          <text x="40" y="118" text-anchor="middle">Internet</text>
+          <g transform="translate(210 80)"><circle r="22" class="node gw"/><g class="ic"><rect x="-9" y="-2" width="18" height="8" rx="2"/><path d="M-4.5-6a6.5 6.5 0 0 1 9 0"/></g><circle cx="16" cy="-16" r="4.5" class="st"/></g>
+          <text x="210" y="118" text-anchor="middle">home-router</text><text x="210" y="132" text-anchor="middle" class="sm">Gateway</text>
+          <g transform="translate(390 30)"><circle r="17" class="node"/><g class="ic"><path d="M-7-1a10 10 0 0 1 14 0M-4 2.5a5 5 0 0 1 8 0"/><circle cx="0" cy="6" r=".8"/></g><circle cx="12" cy="-12" r="4" class="st"/></g>
+          <text x="416" y="27">WiFi</text><text x="416" y="41" class="sm">7 devices</text>
+          <g transform="translate(390 80)"><circle r="17" class="node"/><g class="ic"><rect x="-6.5" y="-5" width="13" height="9" rx="1.5"/><path d="M-3 7h6"/></g><circle cx="12" cy="-12" r="4" class="st"/></g>
+          <text x="416" y="77">Wired</text><text x="416" y="91" class="sm">3 devices</text>
+          <g transform="translate(390 130)"><circle r="17" class="node"/><g class="ic"><ellipse cx="0" cy="2.5" rx="7.5" ry="3.2"/><path d="M-3.5-4a5 5 0 0 1 7 0"/></g><circle cx="12" cy="-12" r="4" class="st"/></g>
+          <text x="416" y="127">Office AP</text><text x="416" y="141" class="sm">2 devices</text>
+        </svg>
+      </div>
+      <div class="feed" aria-hidden="true">
+        <h3>Activity <span>System Log</span></h3>
+        <ul id="feed">
+          <li><span class="e" style="background:var(--faint)"></span><span><b>tablet</b> disconnected from Home (5 GHz)</span><time>just now</time></li>
+          <li><span class="e" style="background:var(--warn)"></span><span><b>6a:20:b1:44:0e:93</b> tried to join Home with the wrong password</span><time>2h ago</time></li>
+          <li><span class="e" style="background:var(--ok)"></span><span><b>doorbell-camera</b> connected to Home-Devices</span><time>22h ago</time></li>
+        </ul>
       </div>
     </div>
-    <img class="shot" src="screenshots/dashboard.png" width="1440" height="900" alt="The netui dashboard: gateway health, internet throughput, ports, WiFi, clients and recent events">
   </div>
 </header>
 
-<section id="features">
+<div class="real">
   <div class="wrap">
-    <h2>Why netui</h2>
-    <p class="sub">OpenWrt can do almost anything, but its settings are built for people who already know networking. netui puts the everyday jobs in front, explains them, and leaves the expert pages one click away.</p>
-    <div class="grid3">
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div>
+    <div class="frame">
+      <div class="bar"><i></i><i></i><i></i><span>192.168.1.1/netui/</span></div>
+      <picture><source srcset="screenshots/dashboard-dark.png" media="(prefers-color-scheme: dark)"><img src="screenshots/dashboard.png" width="1440" height="900" alt="The netui dashboard: the internet connection in a sentence with live rates and the path to every device, the router's health, internet traffic, recent activity, top clients, WiFi, ports, access points and networks"></picture>
+    </div>
+    <p>The real dashboard, from the <a href="demo/">live demo</a>. Click it to look closer.</p>
+  </div>
+</div>
+
+<section class="alt" id="features">
+  <div class="wrap">
+    <p class="kicker">Why netui</p>
+    <h2>OpenWrt can do almost anything. netui makes the everyday jobs easy.</h2>
+    <p class="sub">OpenWrt's settings are built for people who already know networking. netui puts the everyday jobs in front, explains them, and leaves the expert pages one click away.</p>
+
+    <div class="feature">
+      <div>
         <h3>You cannot lock yourself out</h3>
         <p>Every change is shown for review first, then applied with a 30-second safety timer. If it cuts netui off from the router, the router undoes it by itself.</p>
       </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0114 0M8 15.5a5.5 5.5 0 018 0"/><circle cx="12" cy="19" r="1"/><path d="M2 9.5a14.5 14.5 0 0120 0"/></svg></div>
+      <div class="demo" aria-hidden="true">
+        <div class="t">Review changes <span class="chip">1 change</span></div>
+        <div class="diff">wireless.home.ssid <del>'Home'</del> → <ins>'Home WiFi'</ins></div>
+        <div class="timer">
+          <svg class="ring" viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" id="ring" cx="22" cy="22" r="18" stroke-dasharray="113.1" stroke-dashoffset="0"/></svg>
+          <div class="grow"><b id="timer-t">Applying, reconnecting…</b><span class="m" id="timer-m">The router undoes it in 30 s unless netui confirms.</span></div>
+          <button class="mini-btn" id="timer-b" type="button" tabindex="-1">Waiting</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="feature">
+      <div>
         <h3>Access points and mesh, made easy</h3>
         <p>Turn any other OpenWrt router into an access point with one click. Connect it by cable or by wireless mesh, with automatic failover between the two. WiFi settings are copied to every access point, and each one updates its firmware from netui.</p>
       </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5"/></svg></div>
-        <h3>A new router, set up in one go</h3>
-        <p>On a fresh OpenWrt, Set Up turns the WiFi on, checks the internet connection, sets the time zone and a router password, and ends with a QR code that phones scan to join.</p>
+      <div class="demo" aria-hidden="true">
+        <div class="t">Devices <span class="m">Scanning the LAN</span></div>
+        <div class="row"><span class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="7" rx="2"/><path d="M8.5 7a5 5 0 0 1 7 0"/></svg></span><span class="grow">home-router<div class="m">Gateway · Internet (WAN)</div></span><span class="chip ok"><span class="dot"></span>Online</span></div>
+        <div class="row"><span class="ico"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="15" rx="8" ry="3.5"/><path d="M8.5 8.5a5 5 0 0 1 7 0"/></svg></span><span class="grow">Office AP<div class="m">Access point · wired, mesh as backup</div></span><span class="chip ok"><span class="dot"></span>Online</span></div>
+        <div class="row"><span class="ico"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="15" rx="8" ry="3.5"/><path d="M8.5 8.5a5 5 0 0 1 7 0"/></svg></span><span class="grow"><span id="adopt-name">Example AX1800 Access Point</span><div class="m" id="adopt-m">Ready to adopt · 192.168.1.3</div></span><button class="mini-btn" id="adopt-b" type="button" tabindex="-1">Adopt</button></div>
       </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12 2.5-6H21"/></svg></div>
+    </div>
+
+    <div class="feature">
+      <div>
         <h3>Plain answers when something is wrong</h3>
         <p>A one-click check tests the cable, the provider, the internet and name lookup, and says what to do about the first that fails. netui also warns when your provider shares one address between customers, which breaks port forwards.</p>
       </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><path d="M5 8h14l-3.5-3.5M19 16H5l3.5 3.5"/></svg></div>
-        <h3>VPN both ways</h3>
+      <div class="demo" aria-hidden="true">
+        <div class="t">Connection check <span class="chip" id="check-chip">Checking…</span></div>
+        <div class="step" data-r="ok"><span class="mark">✓</span><span class="grow">Cable to the modem<div class="m">WAN port linked at 1 Gbps</div></span></div>
+        <div class="step" data-r="ok"><span class="mark">✓</span><span class="grow">Your provider<div class="m">Address 203.0.113.45 from the provider</div></span></div>
+        <div class="step" data-r="ok"><span class="mark">✓</span><span class="grow">The internet<div class="m">Reached by address in 9 ms</div></span></div>
+        <div class="step" data-r="bad"><span class="mark">!</span><span class="grow">Name lookup<div class="m">The provider's DNS servers do not answer</div></span></div>
+        <div class="answer" id="answer"><b>What to do:</b> use other DNS servers in Routing &amp; DNS, or turn on DNS over HTTPS.</div>
+      </div>
+    </div>
+
+    <div class="list">
+      <div>
+        <h3><svg viewBox="0 0 24 24"><path d="M5 8h14l-3.5-3.5M19 16H5l3.5 3.5"/></svg>VPN both ways</h3>
         <p>Reach home with a WireGuard server and a QR code per phone, or with Tailscale when there is no public address; publish a website at home with Cloudflare Tunnel. Or send chosen devices through a VPN provider, blocked if the tunnel drops.</p>
       </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M7 13l3-3 3 2 4-4M8 21h8M12 17v4"/></svg></div>
-        <h3>See what is going on</h3>
+      <div>
+        <h3><svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5"/></svg>A new router, set up in one go</h3>
+        <p>On a fresh OpenWrt, Set Up turns the WiFi on, checks the internet connection, sets the time zone and a router password, and ends with a QR code that phones scan to join.</p>
+      </div>
+      <div>
+        <h3><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M7 13l3-3 3 2 4-4M8 21h8M12 17v4"/></svg>See what is going on</h3>
         <p>A live dashboard, a map of your network, every device with its activity and open connections, monthly usage history and a WiFi channel advisor.</p>
       </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div>
-        <h3>Small, fast and private</h3>
+      <div>
+        <h3><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Small, fast and private</h3>
         <p>Plain web files served by the router's own web server. Nothing to run in the background, nothing phoning home, no cloud account. It even works on a phone.</p>
       </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><path d="M16 4.5a3.5 3.5 0 010 7M18.5 20a6.5 6.5 0 00-2.5-5.1"/></svg></div>
-        <h3>Safe for the whole household</h3>
+      <div>
+        <h3><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><path d="M16 4.5a3.5 3.5 0 010 7M18.5 20a6.5 6.5 0 00-2.5-5.1"/></svg>Safe for the whole household</h3>
         <p>netui signs in with its own limited login, never root. Add other admins, or read-only users who can look at everything but change nothing.</p>
       </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M17.25 14v6.5M14 17.25h6.5"/></svg></div>
-        <h3>Grows with you</h3>
+      <div>
+        <h3><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M17.25 14v6.5M14 17.25h6.5"/></svg>Grows with you</h3>
         <p>Ad blocking, a guest sign-in page, VPN, a second internet line for failover, smart queues and more install from netui itself, after a check that there is room. Installing never switches anything on.</p>
       </div>
     </div>
   </div>
 </section>
 
-<section class="alt" id="install">
+<section id="install">
   <div class="wrap">
-    <h2>Install in a few minutes</h2>
+    <p class="kicker">Install</p>
+    <h2>Up and running in a few minutes</h2>
     <p class="sub">Sign in to the router, download the package for your OpenWrt version and install it. The router needs internet access; without it, download the file from the <a href="https://github.com/msjonker/netui/releases/latest">latest release</a> and copy it over with <code>scp -O</code>. Not sure which version you have? Run <code>grep DISTRIB_RELEASE /etc/openwrt_release</code> on the router.</p>
     <div class="steps">
       <div class="term">
@@ -237,18 +422,19 @@
 <span class="p"># </span>netui-passwd</pre>
       </div>
     </div>
-    <div class="after">
-      <div class="card"><p><b>1.</b> <code>netui-passwd</code> creates the <code>netui</code> login, limited to what the interface needs. Pick a password of at least 8 characters.</p></div>
-      <div class="card"><p><b>2.</b> Open <a href="http://192.168.1.1/netui/">http://192.168.1.1/netui/</a> (or <code>https://</code> if your router has a certificate) and sign in as <code>netui</code>.</p></div>
-      <div class="card"><p><b>3.</b> Adding an access point? Install <code>netui-agent</code> on it, run <code>netui-agent prepare</code>, plug it in and click <b>Adopt</b>.</p></div>
-    </div>
+    <ol class="after">
+      <li><code>netui-passwd</code> creates the <code>netui</code> login, limited to what the interface needs. Pick a password of at least 8 characters.</li>
+      <li>Open <a href="http://192.168.1.1/netui/">http://192.168.1.1/netui/</a> (or <code>https://</code> if your router has a certificate) and sign in as <code>netui</code>.</li>
+      <li>Adding an access point? Install <code>netui-agent</code> on it, run <code>netui-agent prepare</code>, plug it in and click <b>Adopt</b>.</li>
+    </ol>
     <p class="note">Never used a terminal? The <a href="https://github.com/msjonker/netui/blob/main/docs/user-guide.md#2-install-netui">user guide</a> walks through every step on Windows, macOS and Linux. Upgrading works the same way and keeps your settings.</p>
   </div>
 </section>
 
-<section id="tour">
+<section class="alt" id="tour">
   <div class="wrap">
-    <h2>Take the tour</h2>
+    <p class="kicker">Tour</p>
+    <h2>Every page, in plain language</h2>
     <p class="sub">Screenshots from the <a href="demo/">live demo</a>, which simulates a gateway and an adopted access point running OpenWrt 25.12. Click any picture to enlarge it.</p>
     <div class="gal">
       <figure><img src="screenshots/topology.png" width="1440" height="900" loading="lazy" alt="Topology view"><figcaption><b>Topology.</b> The internet, the gateway, its ports and radios, the access points and the devices on each.</figcaption></figure>
@@ -272,7 +458,7 @@
   </div>
 </section>
 
-<section class="alt" id="extras">
+<section id="extras">
   <div class="wrap two">
     <div>
       <h2>Optional extras</h2>
@@ -312,14 +498,14 @@
   </div>
 </section>
 
-<section class="band">
+<section class="alt band">
   <div class="wrap">
-    <img class="mark" src="assets/logo.webp" width="760" height="541" loading="lazy" alt="netui">
+    <div class="logo" role="img" aria-label="netui"></div>
     <h2>Give your router a friendlier face</h2>
     <p class="sub" style="margin:0 auto">Free, open source and built on OpenWrt. Bug reports and ideas are welcome.</p>
     <div class="cta">
       <a class="btn btn-primary" href="https://github.com/msjonker/netui/releases/latest">Download <span class="ver">v0.5.2</span></a>
-      <a class="btn btn-ghost" href="demo/">Try the live demo</a>
+      <a class="btn btn-ghost" href="demo/">Try the live demo <span class="arrow">→</span></a>
       <a class="btn btn-ghost" href="https://github.com/msjonker/netui/blob/main/docs/user-guide.md">Read the user guide</a>
       <a class="btn btn-ghost" href="https://github.com/msjonker/netui/issues">Report an issue</a>
     </div>
@@ -329,7 +515,7 @@
 <footer>
   <div class="wrap">
     <div>
-      <p><b style="color:var(--ink)">netui</b> is released under the MIT license.</p>
+      <p><b style="color:var(--fg)">netui</b> is released under the MIT license.</p>
       <p>netui is an independent open-source project. It is not affiliated with, endorsed by or sponsored by any router or network equipment maker. OpenWrt and all other product names are trademarks of their respective owners and are used only to describe compatibility.</p>
     </div>
     <ul>
@@ -344,7 +530,7 @@
 <dialog id="zoom"><img alt=""></dialog>
 
 <script>
-  // Show the latest release in the download buttons.
+  // Show the latest release in the badge and download button.
   fetch('https://api.github.com/repos/msjonker/netui/releases/latest')
     .then(r => r.ok ? r.json() : Promise.reject())
     .then(rel => {
@@ -367,15 +553,101 @@
   });
 
   const zoom = document.getElementById('zoom');
-  document.querySelectorAll('.gal img, .hero .shot').forEach(img => {
-    img.style.cursor = 'zoom-in';
+  document.querySelectorAll('.gal img, .frame img').forEach(img => {
     img.addEventListener('click', () => {
-      zoom.querySelector('img').src = img.src;
+      zoom.querySelector('img').src = img.currentSrc || img.src;
       zoom.querySelector('img').alt = img.alt;
       zoom.showModal();
     });
   });
   zoom.addEventListener('click', () => zoom.close());
+
+  // The examples run like the real thing: rates tick, events arrive, the safety
+  // timer counts down, an access point gets adopted, the check walks its steps.
+  // Each example runs only while it is on screen; nothing moves for anyone who
+  // asks for reduced motion (the examples then show their finished state).
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = (id) => document.getElementById(id);
+  const visible = new Set();
+  const seen = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? visible.add(e.target) : visible.delete(e.target))));
+  document.querySelectorAll('.stage, .demo').forEach((el) => seen.observe(el));
+  const every = (ms, el, fn) => setInterval(() => { if (visible.has(el.closest('.stage, .demo'))) fn(); }, ms);
+
+  // Rates: a gentle random walk.
+  let down = 29.2, up = 5.3;
+  if (!still) every(1500, $('down'), () => {
+    down = Math.min(48, Math.max(8, down + (Math.random() - 0.48) * 3.2));
+    up = Math.min(12, Math.max(1.5, up + (Math.random() - 0.5) * 0.9));
+    $('down').textContent = down.toFixed(1);
+    $('up').textContent = up.toFixed(1);
+  });
+
+  // Activity: a new event now and then.
+  const EVENTS = [
+    ['var(--ok)', '<b>kitchen-speaker</b> connected to Home-Devices'],
+    ['var(--ok)', '<b>alex-laptop</b> connected to Home (5 GHz) on Office AP'],
+    ['var(--accent)', 'Settings applied and confirmed by <b>netui</b>'],
+    ['var(--faint)', '<b>sams-phone</b> disconnected from Home (5 GHz)'],
+    ['var(--ok)', '<b>tablet</b> connected to Home (5 GHz)'],
+  ];
+  let ev = 0;
+  if (!still) every(5000, $('feed'), () => {
+    const [color, html] = EVENTS[ev++ % EVENTS.length];
+    const list = $('feed');
+    list.querySelectorAll('time').forEach((t) => { if (t.textContent === 'just now') t.textContent = '1m ago'; });
+    const li = document.createElement('li');
+    li.className = 'new';
+    li.innerHTML = `<span class="e" style="background:${color}"></span><span>${html}</span><time>just now</time>`;
+    list.prepend(li);
+    list.lastElementChild.remove();
+  });
+
+  // Safety timer: counts down, then the change is confirmed.
+  const C = 113.1;
+  let left = 30;
+  function timer() {
+    if (left > 24) {
+      $('ring').style.strokeDashoffset = String(C * (1 - left / 30));
+      $('ring').style.stroke = '';
+      $('timer-t').textContent = 'Applying, reconnecting…';
+      $('timer-m').textContent = `The router undoes it in ${left} s unless netui confirms.`;
+      $('timer-b').textContent = 'Waiting';
+      $('timer-b').className = 'mini-btn';
+    } else if (left > 18) {
+      $('ring').style.strokeDashoffset = '0';
+      $('ring').style.stroke = 'var(--ok)';
+      $('timer-t').textContent = 'Reachable again, change kept';
+      $('timer-m').textContent = 'Confirmed: the router keeps the new name.';
+      $('timer-b').textContent = 'Done';
+      $('timer-b').className = 'mini-btn done';
+    }
+    left = left > 18 ? left - 1 : 30;
+  }
+  if (still) { left = 20; timer(); } else { timer(); every(1000, $('ring'), timer); }
+
+  // Adoption: Adopt -> Adopting -> Online, then a new router shows up again.
+  let phase = 0;
+  function adopt() {
+    const b = $('adopt-b'), m = $('adopt-m');
+    if (phase === 0) { b.textContent = 'Adopt'; b.className = 'mini-btn'; m.textContent = 'Ready to adopt · 192.168.1.3'; $('adopt-name').textContent = 'Example AX1800 Access Point'; }
+    if (phase === 1) { b.textContent = 'Adopting…'; m.textContent = 'Copying WiFi, turning off DHCP and firewall'; }
+    if (phase === 2) { b.innerHTML = '<span class="dot"></span> Online'; b.className = 'chip ok'; $('adopt-name').textContent = 'Lab AP'; m.textContent = 'Access point · wired · 2 devices'; }
+    phase = (phase + 1) % 4;
+  }
+  if (still) { phase = 2; adopt(); } else { adopt(); every(2200, $('adopt-b'), adopt); }
+
+  // Connection check: steps light up in turn, the first failure gets an answer.
+  const steps = [...document.querySelectorAll('.step')];
+  let at = 0;
+  function check() {
+    steps.forEach((s, i) => { s.className = 'step ' + (i < at ? s.dataset.r : 'wait'); });
+    const done = at >= steps.length;
+    $('answer').style.opacity = done ? '1' : '0';
+    $('check-chip').textContent = done ? '1 problem found' : 'Checking…';
+    $('check-chip').className = done ? 'chip bad' : 'chip';
+    at = at > steps.length + 2 ? 0 : at + 1;
+  }
+  if (still) { at = steps.length; check(); } else { check(); every(900, $('answer'), check); }
 </script>
 </body>
 </html>
