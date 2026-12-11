@@ -33,27 +33,38 @@ type Tone = 'up' | 'down' | 'off';
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-/** A round node; `node` names it for the links. */
+/**
+ * A round node; `node` names it for the links. `live` (up and carrying
+ * devices) fills it with the brand's soft blue, so the busy parts stand out.
+ */
 function Bead({
   node,
   icon,
   tone,
   main,
+  live,
   size = 'md',
 }: {
   node: string;
   icon: ComponentChildren;
   tone: Tone;
   main?: boolean;
+  live?: boolean;
   size?: 'md' | 'lg';
 }) {
   return (
     <span
       data-node={node}
       class={cx(
-        'relative grid shrink-0 place-items-center rounded-full border bg-surface transition-colors',
+        'relative grid shrink-0 place-items-center rounded-full border transition-colors',
         size === 'lg' ? 'size-14' : 'size-11',
-        main ? 'border-accent text-accent' : tone === 'off' ? 'border-line text-faint' : 'border-line-strong text-fg/75',
+        main
+          ? 'border-accent bg-accent-soft text-accent'
+          : tone === 'up' && live
+            ? 'border-accent/40 bg-accent-soft text-accent'
+            : tone === 'off'
+              ? 'border-line bg-surface text-faint'
+              : 'border-line-strong bg-surface text-fg',
       )}
     >
       {icon}
@@ -72,7 +83,7 @@ function ClientChip({ c }: { c: TopoClient }) {
     <Link
       href={`/clients/${c.mac}`}
       title={[c.name, c.ip, c.port && (c.port === 'mesh' ? 'through the mesh' : `port ${c.port}`), c.ssid].filter(Boolean).join(' · ')}
-      class="inline-flex h-8 max-w-60 items-center gap-1.5 rounded-full border border-line bg-subtle pr-3 pl-2.5 transition-colors hover:border-accent hover:text-accent md:flex md:w-full md:max-w-none"
+      class="inline-flex h-8 max-w-60 items-center gap-1.5 rounded-full border border-line bg-surface pr-3 pl-2.5 shadow-card transition-colors hover:border-accent hover:text-accent md:flex md:w-full md:max-w-none"
     >
       {c.signal != null ? <SignalBars dbm={c.signal} /> : <IconEthernet size={13} class="shrink-0 text-muted" />}
       <span class="min-w-0 flex-1 truncate">{c.name}</span>
@@ -99,6 +110,7 @@ function Lane({
   node,
   icon,
   tone,
+  live,
   title,
   href,
   label,
@@ -110,6 +122,7 @@ function Lane({
   node: string;
   icon: ComponentChildren;
   tone: Tone;
+  live?: boolean;
   title: ComponentChildren;
   href?: string;
   label?: string;
@@ -120,7 +133,7 @@ function Lane({
 }) {
   return (
     <section class="flex items-start gap-3 md:w-60 md:shrink-0 md:flex-col md:items-center md:gap-2.5">
-      <Bead node={node} icon={icon} tone={tone} />
+      <Bead node={node} icon={icon} tone={tone} live={live} />
       <div class="min-w-0 flex-1 md:w-full">
         <header class="md:text-center">
           {href ? (
@@ -162,6 +175,7 @@ function RadioLane({ r }: { r: TopoRadio }) {
       node={`radio:${r.section}`}
       icon={<IconWifi size={18} />}
       tone={r.enabled ? 'up' : 'off'}
+      live={r.clients.length > 0}
       title={`${r.band} radio`}
       href="/settings/wifi"
       label={`${r.band} radio settings`}
@@ -192,6 +206,7 @@ function AccessPointLane({ d, clients }: { d: ManagedDevice; clients: TopoClient
       node={`ap:${d.mac}`}
       icon={<IconAccessPoint size={18} />}
       tone={d.online ? 'up' : 'down'}
+      live={clients.length > 0}
       title={d.name}
       href={`/devices/${d.mac}`}
       label={`${d.name} details`}
@@ -351,7 +366,7 @@ export function TopologyPage() {
                 aria-label="Internet settings"
                 class="group relative flex items-center gap-3 self-start md:self-center"
               >
-                <Bead node="internet" icon={<IconGlobe size={22} />} tone={internet.online ? 'up' : 'down'} size="lg" />
+                <Bead node="internet" icon={<IconGlobe size={22} />} tone={internet.online ? 'up' : 'down'} live size="lg" />
                 <span class="min-w-0 md:absolute md:top-1/2 md:left-full md:ml-3 md:w-64 md:-translate-y-1/2">
                   <span class="block font-semibold group-hover:text-accent">Internet</span>
                   <span class={cx('inline-flex items-center gap-1.5 text-xs font-medium', internet.online ? 'text-ok' : 'text-bad')}>
@@ -378,6 +393,7 @@ export function TopologyPage() {
                   node="wired"
                   icon={<IconEthernet size={18} />}
                   tone={topo.ports.some((p) => p.carrier) || wiredCount > 0 ? 'up' : 'off'}
+                  live={wiredCount > 0}
                   title="Wired"
                   meta={
                     topo.ports.length ? `${topo.ports.filter((p) => p.carrier).length} of ${topo.ports.length} ports linked` : undefined
@@ -419,6 +435,7 @@ export function TopologyPage() {
                     node="other"
                     icon={<IconWifi size={18} />}
                     tone="up"
+                    live
                     title="Other wireless"
                     count={plural(topo.otherWireless.length, 'device')}
                   >

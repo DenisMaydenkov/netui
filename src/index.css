@@ -12,12 +12,13 @@
   --surface: #ffffff;
   --subtle: #f7f8fa;
   --hover: #f0f2f5;
-  --line: #e6e8ec;
-  --line-strong: #d6d9df;
+  --line: #e1e4e9;
+  --line-strong: #c9ced6;
   --fg: #12151b;
   --logo: url(/logo-light.webp);
-  --muted: #6b7280;
-  --faint: #a7adb7;
+  /* Secondary text dark enough to read at a glance (5.9:1 on white). */
+  --muted: #5a6270;
+  --faint: #959ca8;
   /*
    * One brand hue, from the logo's blue -> cyan: the blue end for actions,
    * links and download; the cyan end ("live") for upload and things in motion.
@@ -36,7 +37,7 @@
   --bad-soft: #fdecec;
   --rail: #ffffff;
   --shadow: 0 8px 24px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.04);
-  --card: 0 1px 2px rgb(16 24 40 / 0.04);
+  --card: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 1px rgb(16 24 40 / 0.03);
   /* The ports front panel: a light bezel with white sockets. */
   --port-panel: #e8ebef;
   --port-socket: #ffffff;
