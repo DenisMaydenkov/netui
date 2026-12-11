@@ -4,6 +4,7 @@ import { resetRouter, router } from '../../../test/fakeRouter';
 import { renderApp } from '../../../test/renderApp';
 import { wireless } from '../../../test/wireless';
 import { asAccessPoint } from '../../../test/accessPoint';
+import { wirePath } from './TopologyPage';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -28,7 +29,9 @@ describe('Topology', () => {
     await within(main).findByRole('link', { name: '2.4 GHz radio settings' });
     expect(within(main).getByRole('link', { name: '5 GHz radio settings' })).toBeTruthy();
     expect(within(main).getAllByText('Home').length).toBe(2);
-    expect(within(main).getByText(/does not report which port/)).toBeTruthy();
+    // A wired device shows the port the router heard it on.
+    const lan = await within(main).findByRole('region', { name: 'LAN clients' });
+    expect(within(lan).getByRole('link', { name: /laptop/ }).textContent).toMatch(/lan\d/);
   });
 
   it('links wired clients to their client page', async () => {
@@ -55,5 +58,13 @@ describe('Topology', () => {
     const internet = await within(main).findByRole('link', { name: 'Internet settings' });
     await within(internet).findByText('Through the LAN · 192.168.1.174 via 192.168.1.1');
     expect(within(internet).getByText('Online')).toBeTruthy();
+  });
+
+  it('draws links left to right with a trunk, and as elbows down the left edge', () => {
+    // Left to right: straight out of the gateway for the trunk, then an S into the branch.
+    expect(wirePath({ x: 100, y: 200 }, { x: 300, y: 50 }, true, 52)).toBe('M100,200H152C226,200 226,50 300,50');
+    // Down the left edge: straight down, a rounded corner, then across into the node.
+    expect(wirePath({ x: 28, y: 100 }, { x: 46, y: 300 }, false)).toBe('M28,100V286Q28,300 42,300H46');
+    expect(wirePath({ x: 28, y: 40 }, { x: 28, y: 120 }, false)).toBe('M28,40V120');
   });
 });

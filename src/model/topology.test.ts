@@ -11,7 +11,8 @@ import { mergeClients } from './clients';
 import labApDump from '../../test/fixtures/ubus/ap/tl-wdr4300/network.interface.dump.json';
 import { findUplink, lanUplink, localSubnets, normalizeSystem, routerMacs } from './network';
 import { normalizeSwitch } from './ports';
-import { buildTopology, channelWidth, isPresent } from './topology';
+import { buildTopology, channelWidth, clientsOfAp, isPresent } from './topology';
+import type { Client } from './clients';
 import { topoVpn, topoWan2 } from './topologyUplinks';
 import type { MultiWan } from './multiwan';
 import type { Uplink } from './network';
@@ -79,13 +80,13 @@ describe('buildTopology on the DL-WRX36', () => {
     ]);
   });
 
-  it('puts the wired client under LAN and leaves the router itself out', () => {
+  it('puts the wired client under LAN with the port it was heard on, and leaves the router itself out', () => {
     const t = wrxTopology();
     expect(t.wired).toEqual([
       {
         network: 'lan',
         label: 'LAN',
-        clients: [{ mac: '00:00:5e:00:53:01', name: 'workstation', ip: '192.168.1.137', signal: undefined, ssid: undefined }],
+        clients: [{ mac: '00:00:5e:00:53:01', name: 'workstation', ip: '192.168.1.137', signal: undefined, ssid: undefined, port: 'lan1' }],
       },
     ]);
   });
@@ -148,6 +149,34 @@ describe('buildTopology on the dev container', () => {
 });
 
 describe('helpers', () => {
+  it('hangs devices on an access point off it: its WiFi and its ports, not the gateway', () => {
+    const AP = '02:5e:00:53:20:00';
+    const base = { randomMac: false, bridgeKnown: true } as const;
+    const clients: Client[] = [
+      {
+        ...base,
+        mac: '02:00:00:00:00:01',
+        name: 'tablet',
+        network: 'lan',
+        wireless: { ifname: 'phy1-ap0', signal: -60, rxRate: 0, txRate: 0, ap: { mac: AP, name: 'Office AP' } },
+      },
+      {
+        ...base,
+        mac: '02:00:00:00:00:02',
+        name: 'printer',
+        network: 'lan',
+        wired: { port: 'lan2', mesh: false, age: 5, ap: { mac: AP, name: 'Office AP' } },
+      },
+      { ...base, mac: '02:00:00:00:00:03', name: 'desk', network: 'lan', wired: { port: 'lan1', mesh: false, age: 5 } },
+    ] as Client[];
+    expect(clientsOfAp(clients, AP).map((c) => [c.name, c.port])).toEqual([
+      ['printer', 'lan2'],
+      ['tablet', undefined],
+    ]);
+    const t = buildTopology({ clients });
+    expect(t.wired.flatMap((g) => g.clients.map((c) => [c.name, c.port]))).toEqual([['desk', 'lan1']]);
+  });
+
   it('reads the channel width from htmode', () => {
     expect(channelWidth('HE80')).toBe('80 MHz');
     expect(channelWidth('VHT160')).toBe('160 MHz');

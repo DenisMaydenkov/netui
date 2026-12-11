@@ -180,7 +180,8 @@ function NetworkPath({
 }) {
   const { wifi, wirelessError } = useClients();
   const onGatewayWifi = clients.filter((c) => c.wireless && !c.wireless.ap).length;
-  const wired = clients.filter((c) => !c.wireless).length;
+  // Wired devices on an access point's ports count under that access point.
+  const wired = clients.filter((c) => !c.wireless && !c.wired?.ap).length;
   let branches: Branch[] = [
     ...(!wirelessError && (wifi?.wlans.length || onGatewayWifi)
       ? [
@@ -205,7 +206,7 @@ function NetworkPath({
       busy: wired > 0,
     },
     ...aps.map((d) => {
-      const n = clients.filter((c) => c.wireless?.ap?.mac === d.mac).length;
+      const n = clients.filter((c) => c.wireless?.ap?.mac === d.mac || (!c.wireless && c.wired?.ap?.mac === d.mac)).length;
       return {
         key: d.mac,
         icon: <IconAccessPoint size={16} />,

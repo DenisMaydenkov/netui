@@ -1,6 +1,7 @@
-// Topology: the tree Internet -> Gateway -> ports / radios ->
+// Topology: the tree Internet -> Gateway -> ports / radios / access points ->
 // clients, as plain layout data. Wired clients hang off the wired side grouped
-// by network (the bridge table knows their port; the layout does not use it yet).
+// by network, with the bridge port they were heard on; a device on an adopted
+// access point's port hangs off that access point (clientsOfAp).
 
 import type { Client } from './clients';
 import { displayName, isOffline } from './clients';
@@ -16,6 +17,8 @@ export interface TopoClient {
   /** dBm, wireless only. */
   signal?: number;
   ssid?: string;
+  /** Wired: the bridge port it was heard on ("lan2"), or "mesh" behind a mesh node. */
+  port?: string;
 }
 
 export interface TopoPort {
@@ -74,7 +77,16 @@ export function isPresent(c: Client): boolean {
 const byName = (a: TopoClient, b: TopoClient) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
 function topoClient(c: Client): TopoClient {
-  return { mac: c.mac, name: displayName(c), ip: c.ip, signal: c.wireless?.signal, ssid: c.wireless?.ssid };
+  const port = c.wireless ? undefined : c.wired?.mesh ? 'mesh' : c.wired?.port;
+  return { mac: c.mac, name: displayName(c), ip: c.ip, signal: c.wireless?.signal, ssid: c.wireless?.ssid, ...(port ? { port } : {}) };
+}
+
+/** Devices on an adopted access point: on its WiFi or heard on one of its ports. */
+export function clientsOfAp(clients: Client[], mac: string): TopoClient[] {
+  return clients
+    .filter((c) => isPresent(c) && (c.wireless?.ap?.mac === mac || (!c.wireless && c.wired?.ap?.mac === mac)))
+    .map(topoClient)
+    .sort(byName);
 }
 
 export function buildTopology({ system, uplink, viaLan = false, sw, wifi, clients }: TopologyInput): Topology {
@@ -92,7 +104,10 @@ export function buildTopology({ system, uplink, viaLan = false, sw, wifi, client
       channel: r.live?.channel != null ? String(r.live.channel) : r.channel === 'auto' ? 'Auto' : r.channel,
       width: channelWidth(r.htmode),
       ssids: [...new Set(members.filter((m) => m.member.enabled && r.enabled).map((m) => m.ssid))],
-      clients: present.filter((c) => c.wireless && !c.wireless.ap && ifnames.has(c.wireless.ifname)).map(topoClient).sort(byName),
+      clients: present
+        .filter((c) => c.wireless && !c.wireless.ap && ifnames.has(c.wireless.ifname))
+        .map(topoClient)
+        .sort(byName),
     };
   });
 
@@ -109,14 +124,17 @@ export function buildTopology({ system, uplink, viaLan = false, sw, wifi, client
   radios.forEach((r) => r.clients.sort(byName));
 
   const groups = new Map<string, TopoClient[]>();
-  for (const c of present.filter((x) => !x.wireless)) {
+  // Wired devices on an access point's ports hang off that access point.
+  for (const c of present.filter((x) => !x.wireless && !x.wired?.ap)) {
     const key = c.network ?? '';
     groups.set(key, [...(groups.get(key) ?? []), topoClient(c)]);
   }
   const wired = [...groups]
     .map(([network, cs]) => ({ network, label: network ? networkLabel(network) : 'Other', clients: cs.sort(byName) }))
     // Named networks first ("lan" before "iot"), unknown last.
-    .sort((a, b) => (a.network === '' ? 1 : b.network === '' ? -1 : a.network === 'lan' ? -1 : b.network === 'lan' ? 1 : a.label.localeCompare(b.label)));
+    .sort((a, b) =>
+      a.network === '' ? 1 : b.network === '' ? -1 : a.network === 'lan' ? -1 : b.network === 'lan' ? 1 : a.label.localeCompare(b.label),
+    );
 
   const ports: TopoPort[] = (sw?.ports ?? [])
     .map((p) => ({ name: p.name, label: p.role === 'wan' ? 'WAN' : p.name, role: p.role, carrier: p.carrier, speed: p.speed }))

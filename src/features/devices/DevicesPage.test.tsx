@@ -348,7 +348,8 @@ describe('adopted access points elsewhere', () => {
     renderApp('#/topology');
     const node = await screen.findByRole('link', { name: 'Office AP details' });
     expect(node.getAttribute('href')).toContain(`/devices/${recorded.device.mac}`);
-    expect(await within(node.closest('div.rounded-lg')!).findByText('netui-test')).toBeTruthy();
+    // Its WiFi shows in its lane, next to the link.
+    expect(await within(node.closest('section')!).findByText('netui-test')).toBeTruthy();
   });
 });
 
