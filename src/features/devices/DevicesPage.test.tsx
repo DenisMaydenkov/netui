@@ -382,7 +382,7 @@ describe('wireless mesh', () => {
   it('turns meshing on from the WiFi page: 802.11s on 5 GHz and spanning tree, in one review', async () => {
     resetRouter({ wireless: wrxFixtures('plain').uci.wireless() });
     renderApp('#/settings/wifi');
-    const card = (await screen.findByText('Wireless mesh')).closest('section, div.rounded-lg') as HTMLElement;
+    const card = (await screen.findByText('Wireless Mesh')).closest('section, div.rounded-lg') as HTMLElement;
     fireEvent.click(within(card).getByRole('switch', { name: 'Wireless meshing' }));
     await applyReviewed();
     expect(router.configs.wireless!.netui_mesh).toMatchObject({ mode: 'mesh', device: 'radio0', encryption: 'sae', network: 'lan' });
@@ -394,10 +394,10 @@ describe('wireless mesh', () => {
     resetRouter({ wireless: wrxFixtures('plain').uci.wireless() });
     seedPackages(router, '', { mesh: false });
     renderApp('#/settings/wifi');
-    const card = (await screen.findByText('Wireless mesh')).closest('section, div.rounded-lg') as HTMLElement;
+    const card = (await screen.findByText('Wireless Mesh')).closest('section, div.rounded-lg') as HTMLElement;
     expect((await within(card).findByText(/Mesh needs the full WiFi package/)).textContent).toMatch(/basic one/);
     fireEvent.click(within(card).getByRole('button', { name: 'Install' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Install Full WiFi package (mesh)?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Install Full WiFi Package (Mesh)?' });
     expect(dialog.textContent).toMatch(/WiFi restarts once/);
   });
 });
@@ -528,7 +528,7 @@ describe('client steering', () => {
     seedDevices(router, { managed: [recorded.device] });
     seedPackages(router, '', { mesh: true });
     renderApp('#/settings/wifi');
-    const card = (await screen.findByText('Client steering')).closest('section, div.rounded-lg') as HTMLElement;
+    const card = (await screen.findByText('Client Steering')).closest('section, div.rounded-lg') as HTMLElement;
     fireEvent.click(within(card).getByRole('switch', { name: 'Roaming assistant' }));
     pick(card, 'Minimum signal', '-75');
     fireEvent.click(within(card).getByRole('button', { name: 'Apply Changes' }));
@@ -542,7 +542,7 @@ describe('client steering', () => {
     resetRouter({ wireless: wrxFixtures('plain').uci.wireless(), usteer: structuredClone(usteerFixture.values) });
     seedPackages(router, '', { mesh: false });
     renderApp('#/settings/wifi');
-    const card = (await screen.findByText('Client steering')).closest('section, div.rounded-lg') as HTMLElement;
+    const card = (await screen.findByText('Client Steering')).closest('section, div.rounded-lg') as HTMLElement;
     await within(card).findByText(/needs the full WiFi package/);
     fireEvent.click(within(card).getByRole('switch', { name: 'Roaming assistant' }));
     fireEvent.click(within(card).getByRole('button', { name: 'Apply Changes' }));
@@ -555,7 +555,7 @@ describe('client steering', () => {
     resetRouter({ wireless: wrxFixtures('plain').uci.wireless() });
     renderApp('#/settings/wifi');
     await screen.findByText('Radios');
-    expect(screen.queryByText('Client steering')).toBeNull();
+    expect(screen.queryByText('Client Steering')).toBeNull();
   });
 });
 

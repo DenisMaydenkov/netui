@@ -34,7 +34,7 @@ describe('Health Check', () => {
     const title = await screen.findByText('The router has no root password');
     fireEvent.click(within(title.closest('li')!).getByRole('button', { name: 'Ignore' }));
     await screen.findByText('Nothing needs your attention.');
-    const ignored = screen.getByRole('heading', { name: 'Ignored in this browser' }).closest('section')!;
+    const ignored = screen.getByRole('heading', { name: 'Ignored in This Browser' }).closest('section')!;
     fireEvent.click(within(ignored).getByRole('button', { name: 'Restore' }));
     await screen.findByText('1 risk.');
     expect(router.writes()).toHaveLength(0);

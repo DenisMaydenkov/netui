@@ -32,7 +32,7 @@ export function RootPasswordCard() {
   };
 
   return (
-    <Card title="Router password">
+    <Card title="Router Password">
       <div class="flex items-center justify-between gap-4">
         <div class="min-w-0">
           <div>For ssh and LuCI</div>
@@ -55,7 +55,7 @@ export function RootPasswordCard() {
       </div>
       {open && (
         <Modal
-          title="Router password"
+          title="Router Password"
           onClose={() => setOpen(false)}
           footer={
             <>

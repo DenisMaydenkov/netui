@@ -198,7 +198,7 @@ export function BackupCard() {
       )}
 
       {phase && (
-        <BusyOverlay label="Restoring" title="Restoring backup…" timedOut={phase === 'timeout'}>
+        <BusyOverlay label="Restoring" title="Restoring Backup…" timedOut={phase === 'timeout'}>
           {phase === 'uploading'
             ? 'Sending the backup to the router…'
             : phase === 'moving'

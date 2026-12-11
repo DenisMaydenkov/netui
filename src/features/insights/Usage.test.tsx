@@ -23,7 +23,7 @@ const nlbwmon: UciConfig = {
 
 async function usageTab() {
   renderApp('#/insights');
-  fireEvent.click(await screen.findByRole('tab', { name: 'Usage history' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Usage History' }));
 }
 
 describe('usage history', () => {
@@ -33,12 +33,12 @@ describe('usage history', () => {
 
   it('ranks devices and applications for this period', async () => {
     await usageTab();
-    const devices = (await screen.findByRole('heading', { name: 'Top devices' })).closest('section')!;
+    const devices = (await screen.findByRole('heading', { name: 'Top Devices' })).closest('section')!;
     const rows = await within(devices).findAllByRole('listitem');
     // The recorded router WAN traffic is largest; the dev-container laptop is a named client.
     expect(rows[0]!.textContent).toMatch(/f4:52:46:08:dc:a5|This router/);
     expect(within(devices).getByRole('link', { name: 'laptop' })).toBeTruthy();
-    const apps = screen.getByRole('heading', { name: 'Top applications' }).closest('section')!;
+    const apps = screen.getByRole('heading', { name: 'Top Applications' }).closest('section')!;
     expect(within(apps).getAllByRole('listitem')[0]!.textContent).toMatch(/^HTTPS/);
     const exec = router.calls.filter((c) => c.object === 'file' && c.method === 'exec').map((c) => c.args);
     expect(exec).toContainEqual({ command: '/usr/sbin/nlbw', params: ['-c', 'json', '-g', 'mac,layer7'] });

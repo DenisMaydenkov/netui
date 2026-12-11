@@ -28,7 +28,7 @@ describe('Diagnostics', () => {
       c.object !== 'file' ? undefined : c.args.command === '/usr/bin/nslookup' ? rec.nslookupOk : rec.pingOk,
     );
     renderApp('#/settings/diagnostics');
-    const card = (await screen.findByRole('heading', { name: 'Connection check' })).closest('section')!;
+    const card = (await screen.findByRole('heading', { name: 'Connection Check' })).closest('section')!;
     await runCheck(card);
     await within(card).findByText(/internet connection works/);
     expect(within(card).getByText('Names resolve (DNS)')).toBeTruthy();
@@ -47,7 +47,7 @@ describe('Diagnostics', () => {
       c.object !== 'file' ? undefined : c.args.command === '/usr/bin/nslookup' ? rec.nslookupOk : rec.pingOk,
     );
     renderApp('#/settings/diagnostics');
-    const card = (await screen.findByRole('heading', { name: 'Connection check' })).closest('section')!;
+    const card = (await screen.findByRole('heading', { name: 'Connection Check' })).closest('section')!;
     await within(card).findByText(/link to the main router/);
     await runCheck(card);
     await within(card).findByText(/internet connection works/);
@@ -67,7 +67,7 @@ describe('Diagnostics', () => {
       c.object !== 'file' ? undefined : c.args.command === '/usr/bin/nslookup' ? rec.nslookupNxdomain : rec.pingLost,
     );
     renderApp('#/settings/diagnostics');
-    const card = (await screen.findByRole('heading', { name: 'Connection check' })).closest('section')!;
+    const card = (await screen.findByRole('heading', { name: 'Connection Check' })).closest('section')!;
     await runCheck(card);
     await within(card).findByText(/problem is probably on your provider/);
     expect(execs()).toContain('/bin/ping -c 3 -W 2 9.9.9.9');

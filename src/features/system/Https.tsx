@@ -22,7 +22,7 @@ export function HttpsCard() {
   const installed = packages.data?.addons.https?.installed;
   if (installed === false) {
     return (
-      <AddonCard addon="https" title="Secure access (HTTPS)">
+      <AddonCard addon="https" title="Secure Access (HTTPS)">
         Lets you open netui and LuCI over an encrypted connection, so nobody on your network can read or take over your
         sign-in.
       </AddonCard>
@@ -32,7 +32,7 @@ export function HttpsCard() {
   if (!state) return null;
   const secure = location.protocol === 'https:';
   return (
-    <Card title="Secure access (HTTPS)">
+    <Card title="Secure Access (HTTPS)">
       {!state.configured ? (
         <p class="text-muted">
           The web server is not set to serve HTTPS. Set a certificate and an HTTPS port in LuCI (Services, uHTTPd).

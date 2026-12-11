@@ -753,7 +753,7 @@ function NetworkForm({
           </>
         )}
 
-        <FormSection title="Fixed IP addresses">
+        <FormSection title="Fixed IP Addresses">
           {stranded.length > 0 && (
             <div class="py-2">
               <Banner tone="warn" role="status">

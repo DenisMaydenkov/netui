@@ -167,7 +167,7 @@ export function UpnpCard({ cfg }: { cfg: UciConfig }) {
       </div>
       {u.enabled && (
         <div class="border-t border-line">
-          <h3 class="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Active port mappings</h3>
+          <h3 class="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Active Port Mappings</h3>
           {status.isPending ? (
             <div class="flex justify-center py-6">
               <Spinner />

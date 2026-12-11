@@ -26,7 +26,7 @@ describe('Add-ons on the System page', () => {
     const list = await systemList();
     const wireguard = within(list).getByText('WireGuard VPN').closest('li')!;
     expect(wireguard.textContent).toMatch(/Installed/);
-    expect(within(list).getByRole('button', { name: 'Install Ad blocking' })).toBeTruthy();
+    expect(within(list).getByRole('button', { name: 'Install Ad Blocking' })).toBeTruthy();
     expect(within(list).getAllByRole('listitem')).toHaveLength(16);
   });
 
@@ -78,7 +78,7 @@ describe('Add-ons on the System page', () => {
   it('never offers to remove the full WiFi package', async () => {
     seedPackages(router, '', { mesh: true });
     const list = await systemList();
-    expect(within(list).getByText('Full WiFi package (mesh)').closest('li')!.textContent).toMatch(/Installed/);
+    expect(within(list).getByText('Full WiFi Package (Mesh)').closest('li')!.textContent).toMatch(/Installed/);
     expect(within(list).queryByRole('button', { name: /Remove Full WiFi/ })).toBeNull();
   });
 
@@ -97,14 +97,14 @@ describe('Add-ons on an access point', () => {
     const drawer = await screen.findByRole('complementary', { name: 'Office AP' });
     const list = await within(drawer).findByRole('list', { name: 'Add-ons' });
     expect(within(list).getAllByRole('listitem').map((li) => li.firstElementChild!.firstElementChild!.textContent)).toEqual([
-      'Full WiFi package (mesh)',
-      'Client steering',
-      'Firmware updates',
+      'Full WiFi Package (Mesh)',
+      'Client Steering',
+      'Firmware Updates',
     ]);
-    fireEvent.click(within(list).getByRole('button', { name: 'Install Client steering' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Install Client steering on Office AP?' });
+    fireEvent.click(within(list).getByRole('button', { name: 'Install Client Steering' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Install Client Steering on Office AP?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Install' }));
-    expect(await within(dialog).findByText('Client steering is installed.', {}, { timeout: 8000 })).toBeTruthy();
+    expect(await within(dialog).findByText('Client Steering is installed.', {}, { timeout: 8000 })).toBeTruthy();
     expect(relayed()).toContainEqual(['install', 'steering']);
     // The gateway's own packages are untouched.
     expect(router.calls.some((c) => c.object === 'netui.packages' && c.method === 'install')).toBe(false);

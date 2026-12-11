@@ -72,7 +72,7 @@ function ConnectionCheck() {
   const failed = steps?.find((s) => s.state === 'fail');
   return (
     <Card
-      title="Connection check"
+      title="Connection Check"
       actions={
         <Button variant="primary" onClick={run} disabled={running || !network.data || !ifaces.data}>
           {input ? 'Run Again' : 'Run Check'}

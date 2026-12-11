@@ -390,7 +390,7 @@ function Settings({ c, subnets, dhcp, fw }: { c: Client; subnets: Subnet[]; dhcp
 
   return (
     <div class="px-5">
-      <FormSection title="Client settings">
+      <FormSection title="Client Settings">
         <Field label="Alias" stacked hint="Shown here and used as the device's DNS name.">
           {(id) => (
             <input

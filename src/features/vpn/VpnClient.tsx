@@ -70,7 +70,7 @@ export function VpnClientSection({ network, firewall, dump, wg, noWireguard, now
   return (
     <>
       <h2 class="inline-flex items-center gap-2 pt-2 text-[15px] font-semibold">
-        VPN service {noWireguard && !client && <NotInstalled />}
+        VPN Service {noWireguard && !client && <NotInstalled />}
       </h2>
       {dhcpQuery.error && (
         <Banner tone="bad" role="alert">
@@ -323,7 +323,7 @@ function ClientDrawer({
 
   return (
     <Drawer
-      title={client ? 'VPN service' : 'Set up a VPN service'}
+      title={client ? 'VPN Service' : 'Set Up a VPN Service'}
       subtitle={client ? client.endpoint : 'With your provider’s WireGuard configuration file'}
       icon={<IconGlobe size={20} />}
       onClose={onClose}

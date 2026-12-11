@@ -54,7 +54,7 @@ export function AdBlockingCard({ filtered }: { filtered: boolean }) {
   if (cfg.isPending) return null;
   if (!cfg.data) {
     return (
-      <AddonCard addon="adblock" title="Ad blocking">Block ads and trackers for every device, without apps on them.</AddonCard>
+      <AddonCard addon="adblock" title="Ad Blocking">Block ads and trackers for every device, without apps on them.</AddonCard>
     );
   }
   // The draft follows a render later: not "not installed", just not ready.
@@ -67,7 +67,7 @@ export function AdBlockingCard({ filtered }: { filtered: boolean }) {
     update({ lists: on ? [...draft.lists, section] : draft.lists.filter((s) => s !== section) });
 
   return (
-    <Card title="Ad blocking" actions={<StatusLine on={a.enabled} />}>
+    <Card title="Ad Blocking" actions={<StatusLine on={a.enabled} />}>
       <ToggleRow
         label="Block ads and trackers"
         hint="For every device on your networks, through the router's DNS. Devices set to their own DNS, and apps using DNS over HTTPS, are not covered."

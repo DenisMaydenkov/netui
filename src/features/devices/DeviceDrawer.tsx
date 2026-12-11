@@ -111,7 +111,7 @@ function ForgetManaged({ device, onClose, onForget }: { device: ManagedDevice; o
                 <span class="block text-fg">Keep it as an access point</span>
                 <span class="block text-xs">
                   It keeps broadcasting the WiFi it has, but this router stops managing it. It shows up under{' '}
-                  <Pill>Ready to adopt</Pill> again.
+                  <Pill>Ready to Adopt</Pill> again.
                 </span>
               </span>
             </label>
@@ -133,7 +133,7 @@ function ForgetManaged({ device, onClose, onForget }: { device: ManagedDevice; o
         ) : (
           <p>
             It stays an access point and keeps broadcasting the WiFi it has, but this router stops managing it. It shows up
-            under <Pill>Ready to adopt</Pill> again.
+            under <Pill>Ready to Adopt</Pill> again.
           </p>
         )}
         {!(restore && backup) && (
@@ -311,7 +311,7 @@ export function DeviceDrawer({ device, onClose }: { device: ManagedDevice; onClo
             <Banner tone="warn">
               {monitor
                 ? 'The connection to this access point is not encrypted: it kept its own web certificate, or has no HTTPS. To encrypt it, forget it and monitor it again with Secure connection on.'
-                : 'The connection to this access point is not encrypted: it has no HTTPS. Install Secure access (HTTPS) under its Add-ons below; netui then uses it by itself.'}
+                : 'The connection to this access point is not encrypted: it has no HTTPS. Install Secure Access (HTTPS) under its Add-ons below; netui then uses it by itself.'}
             </Banner>
           </div>
         )}

@@ -131,7 +131,7 @@ function PortForwardForm({
             )}
           </Field>
         </FormSection>
-        <FormSection title="From the internet">
+        <FormSection title="From the Internet">
           <Field label="External port" stacked error={show('externalPort')} hint="A port or range, e.g. 443 or 8000-8100.">
             {(id) => (
               <input
@@ -155,7 +155,7 @@ function PortForwardForm({
             )}
           </Field>
         </FormSection>
-        <FormSection title="To this device">
+        <FormSection title="To This Device">
           <Field label="Device IP" stacked error={show('destIp')}>
             {(id) => (
               <>

@@ -116,7 +116,7 @@ Open a browser and go to **https://192.168.1.1/netui/**. The first time, the
 browser warns about the router's certificate: the router made it itself, which
 is normal for a home router, so accept it. (If that address does not answer,
 your router has no HTTPS yet: use **http://192.168.1.1/netui/** and add it
-under **Settings → System → Secure access**.) Sign in as `netui` with the
+under **Settings → System → Secure Access**.) Sign in as `netui` with the
 password you just chose.
 
 ![The dashboard](screenshots/dashboard.png)
@@ -156,7 +156,7 @@ Every setting that changes how your network works goes through the same
 three steps, so a mistake can never cut you off for good:
 
 1. You change something and click **Apply Changes**.
-2. netui shows **Review changes**: exactly what will change. Check it and
+2. netui shows **Review Changes**: exactly what will change. Check it and
    click **Apply Changes** again (or **Discard**).
 3. The router makes the change with a **30-second safety timer**. netui then
    checks that it can still reach the router and confirms. If it cannot (say
@@ -207,7 +207,7 @@ put it back as netui left it. The router keeps about the last 100 changes.
   provider for a public IPv4 address, put the other router in bridge mode, or
   use Tailscale or Cloudflare Tunnel ([section 11](#11-reaching-home-from-away-vpn)),
   which work without one.
-- **Speed test.** Click **Run speed test** to measure your internet speed from
+- **Speed Test.** Click **Run speed test** to measure your internet speed from
   the router itself, without WiFi getting in the way. It takes about 40
   seconds. It also grades **bufferbloat** (A+ to F): how much ping rises
   while the line is busy (F if ping goes unanswered). A C or worse means
@@ -291,7 +291,7 @@ less crowded channel.
 **WiFi schedule** turns WiFi off at night, for example. (An
 add-on.)
 
-**Client steering** (needs `usteer`) moves devices to the best band and the
+**Client Steering** (needs `usteer`) moves devices to the best band and the
 nearest access point.
 
 ## 7. A guest network
@@ -306,7 +306,7 @@ printers and cameras. That takes two steps, and an optional third.
    "Smith Guests", give it a password, turn on **Guest network** and choose the
    `guest` network. Apply.
 3. **Optional: a sign-in page.** Like hotel WiFi, guests then see a page
-   before they get internet. **Settings → Networks → Guest portal:** turn on
+   before they get internet. **Settings → Networks → Guest Portal:** turn on
    **Show guests a sign-in page**, choose the `guest` network, give the page a
    name, and choose how long a sign-in lasts and how fast each guest may go.
    The **Guests** list shows who is signed in; you can let someone in or sign
@@ -374,7 +374,7 @@ your WiFi keeps it as long as it does not forget the network.
 
 **Settings → Firewall & Security.**
 
-**Ad blocking** (tab *Ad Blocking & Filtering*) blocks ads, trackers and
+**Ad Blocking** (tab *Ad Blocking & Filtering*) blocks ads, trackers and
 known bad sites for every device in the house, including smart TVs and
 phones, without installing anything on them. Turn on **Block ads and
 trackers**, keep the suggested list, and apply; the lists download in about a
@@ -444,7 +444,7 @@ from your main router, so you set everything up in one place.
 2. **Plug it in.** Connect any of its ports to a LAN port of your main router
    with a cable.
 3. **Adopt it.** Open **Devices** in netui. After a few seconds it appears
-   under **Ready to adopt**. Click **Adopt**, give it a name ("Upstairs"), and
+   under **Ready to Adopt**. Click **Adopt**, give it a name ("Upstairs"), and
    enter its current root password. It restarts its network and then
    broadcasts your WiFi networks. Not there after a minute? Click **Scan
    again**: a device that did not answer the first time is otherwise checked
@@ -462,7 +462,7 @@ The main router talks to an access point over an encrypted connection that
 only that access point can answer, set up with a secret the two share since
 adoption. Another device on your network cannot pose as it or read what passes
 between them. An access point without HTTPS says so in its panel (install
-**Secure access (HTTPS)** among its add-ons), and one with an older
+**Secure Access (HTTPS)** among its add-ons), and one with an older
 `netui-agent` asks for the current one.
 
 ![An access point's panel](screenshots/access-point.png)
@@ -528,7 +528,7 @@ To manage it fully later, Forget it and adopt it again with **Manage it**.
 Removing `netui-agent` from a monitored access point leaves the login;
 `sh /etc/netui-agent/monitor/undo.sh` removes it.
 
-**Wireless mesh.** Once adopted with a cable, an access point can also
+**Wireless Mesh.** Once adopted with a cable, an access point can also
 connect to the main router over WiFi. Turn on **Settings → WiFi → Wireless
 mesh**. Then you can move the access point somewhere without a cable: it
 finds the main router through the air. With the cable plugged in it uses the
@@ -582,7 +582,7 @@ router's pages included) with an Access policy there. **Turn Off** stops the
 tunnel and keeps the token; **Remove** forgets it (the tunnel itself stays in
 your account).
 
-**Using a VPN service** (the other way round): **Settings → VPN → VPN service
+**Using a VPN service** (the other way round): **Settings → VPN → VPN Service
 → Set Up** sends your home's internet traffic through a VPN provider, for
 privacy or to appear in another country. Download a **WireGuard**
 configuration file from your provider (choose a server location there) and
@@ -644,7 +644,7 @@ gone:
   neighboring networks use it. Use **Scan** and follow the suggestion if
   your channel is crowded.
 - **Insights → Traffic:** what is using your connection right now.
-- **Insights → Usage history:** how much each device and each application
+- **Insights → Usage History:** how much each device and each application
   used this month and in earlier months. Turn on **Keep history across
   restarts** so a restart does not erase it. (An add-on.)
 
@@ -669,7 +669,7 @@ that the file is made for your router and shows its checksum (compare it with
 the one on the download page) before anything is installed. Settings are
 kept.
 
-**Router password.** **Settings → System → Router password** sets the
+**Router Password.** **Settings → System → Router Password** sets the
 password for `ssh` and LuCI. A new router has none, so anyone on your network
 could sign in to it: set one.
 

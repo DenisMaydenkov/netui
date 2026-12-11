@@ -11,7 +11,7 @@ vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRoute
 
 async function card() {
   renderApp('#/settings/networks');
-  return (await screen.findByRole('heading', { name: /^Guest portal/ })).closest('section') as HTMLElement;
+  return (await screen.findByRole('heading', { name: /^Guest Portal/ })).closest('section') as HTMLElement;
 }
 
 describe('guest portal', () => {

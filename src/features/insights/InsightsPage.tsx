@@ -34,7 +34,7 @@ export function InsightsPage() {
           tabs={[
             { value: 'rf', label: 'WiFi Environment' },
             { value: 'traffic', label: 'Traffic' },
-            { value: 'usage', label: 'Usage history' },
+            { value: 'usage', label: 'Usage History' },
           ]}
         />
       </div>
@@ -327,7 +327,7 @@ function TrafficInsights() {
         </div>
       </Card>
       <div class="grid gap-4 lg:grid-cols-3">
-        <Card title="Top clients">
+        <Card title="Top Clients">
           <Bars
             empty="Collecting… numbers appear after the second poll."
             rows={usage.slice(0, 10).map((u) => ({
@@ -344,10 +344,10 @@ function TrafficInsights() {
             }))}
           />
         </Card>
-        <Card title="Top services">
+        <Card title="Top Services">
           <Bars empty="No traffic yet." rows={topBytes(traffic.services, 10).map(([k, v]) => ({ key: k, label: k, value: v }))} />
         </Card>
-        <Card title="Top destinations">
+        <Card title="Top Destinations">
           <Bars
             empty="No traffic yet."
             rows={topBytes(traffic.remotes, 10).map(([k, v]) => ({

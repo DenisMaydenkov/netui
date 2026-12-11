@@ -103,7 +103,7 @@ export function GuestPortalCard({ networks }: { networks: Network[] }) {
   if (cfg.isPending) return null;
   if (!cfg.data) {
     return (
-      <AddonCard addon="portal" title="Guest portal">Show guests a sign-in page before they get internet.</AddonCard>
+      <AddonCard addon="portal" title="Guest Portal">Show guests a sign-in page before they get internet.</AddonCard>
     );
   }
   // The draft follows a render later: not "not installed", just not ready.
@@ -126,7 +126,7 @@ export function GuestPortalCard({ networks }: { networks: Network[] }) {
   );
 
   return (
-    <Card title="Guest portal" actions={state}>
+    <Card title="Guest Portal" actions={state}>
       <ToggleRow
         label="Show guests a sign-in page"
         hint="Devices on the chosen network get internet only after they accept the portal, like hotel WiFi. They can always reach the router itself."

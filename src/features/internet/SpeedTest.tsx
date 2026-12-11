@@ -104,7 +104,7 @@ export function SpeedTestCard({ fw, sqm }: { fw?: UciConfig; sqm?: UciConfig }) 
   if (!s) return null;
   if (!s.available) {
     return (
-      <AddonCard addon="speedtest" title="Speed test">Test the internet speed from the router, without WiFi in the way.</AddonCard>
+      <AddonCard addon="speedtest" title="Speed Test">Test the internet speed from the router, without WiFi in the way.</AddonCard>
     );
   }
   const [last, ...earlier] = s.history;
@@ -120,7 +120,7 @@ export function SpeedTestCard({ fw, sqm }: { fw?: UciConfig; sqm?: UciConfig }) 
 
   return (
     <Card
-      title="Speed test"
+      title="Speed Test"
       actions={
         <Button variant="primary" disabled={s.running} onClick={() => void run()}>
           {s.running ? (

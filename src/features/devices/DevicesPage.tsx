@@ -105,7 +105,7 @@ function PendingCard({ pending, onAdopt }: { pending: ReturnType<typeof usePendi
   };
   return (
     <Card
-      title="Ready to adopt"
+      title="Ready to Adopt"
       flush
       actions={
         <span class="inline-flex items-center gap-3 text-xs text-muted">

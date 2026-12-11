@@ -144,7 +144,7 @@ describe('VPN', () => {
     type(drawer, 'Name', 'Laptop');
     fireEvent.click(within(drawer).getByRole('button', { name: 'Add' }));
     fireEvent.click(within(await review()).getByRole('button', { name: 'Apply Changes' }));
-    const done = await screen.findByRole('dialog', { name: 'Changes not applied' });
+    const done = await screen.findByRole('dialog', { name: 'Changes Not Applied' });
     fireEvent.click(within(done).getByRole('button', { name: 'OK' }));
 
     expect(await screen.findByText(/keys were discarded/)).toBeDefined();
@@ -184,7 +184,7 @@ describe('VPN', () => {
   });
 });
 
-describe('VPN service (the router as a client)', () => {
+describe('VPN Service (the router as a client)', () => {
   beforeEach(() => {
     resetRouter();
   });
@@ -458,7 +458,7 @@ describe('without WireGuard', () => {
     expect(within(server).getByRole('button', { name: 'Install' })).toBeTruthy();
     expect(within(server).queryByRole('button', { name: /Create VPN Server/ })).toBeNull();
 
-    const service = (await screen.findByRole('heading', { name: /^VPN service\s*Not installed/ })).nextElementSibling as HTMLElement;
+    const service = (await screen.findByRole('heading', { name: /^VPN Service\s*Not installed/ })).nextElementSibling as HTMLElement;
     expect(within(service).getByRole('button', { name: 'Install' })).toBeTruthy();
     expect(within(service).queryByRole('button', { name: 'Set Up' })).toBeNull();
     // Not installed is no error (a 24.10 router showed "Live status unavailable: JSON-RPC -32000").

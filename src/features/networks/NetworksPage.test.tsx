@@ -92,7 +92,7 @@ describe('apply dialog', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'Apply Changes' }));
     fireEvent.click(within(await review()).getByRole('button', { name: 'Apply Changes' }));
 
-    const done = await screen.findByRole('dialog', { name: 'Changes not applied' });
+    const done = await screen.findByRole('dialog', { name: 'Changes Not Applied' });
     expect(done.textContent).toMatch(/revert/i);
     expect(router.configs.dhcp!.lan!.start).toBe('100');
     // The restored staged changes were reverted, so nothing is left behind.
@@ -111,7 +111,7 @@ describe('apply dialog', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'Apply Changes' }));
     fireEvent.click(within(await review()).getByRole('button', { name: 'Apply Changes' }));
 
-    const blocked = await screen.findByRole('dialog', { name: 'Changes not applied' });
+    const blocked = await screen.findByRole('dialog', { name: 'Changes Not Applied' });
     expect(router.configs.dhcp!.lan!.start).toBe('100');
     busy = false;
     fireEvent.click(within(blocked).getByRole('button', { name: 'Try again' }));

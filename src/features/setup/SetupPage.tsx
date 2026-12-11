@@ -19,7 +19,7 @@ import { wifiQrPayload } from '../../model/wifi';
 import { QrCode } from '../../components/QrCode';
 import { Banner, Button, Card, Detail, Field, Page, Spinner } from '../../components/ui';
 
-const STEPS = ['WiFi', 'Internet', 'Time and name', 'Router password', 'Review'] as const;
+const STEPS = ['WiFi', 'Internet', 'Time and Name', 'Router Password', 'Review'] as const;
 const PLAN = { returnTo: '/setup' };
 
 function Text(p: {
@@ -120,7 +120,7 @@ export function SetupPage() {
 
   if (!wireless.data || !network.data || !system.data || !sys || !wanD || !time || !zones || rootSet.isPending) {
     return (
-      <Page title="Set up your router">
+      <Page title="Set Up Your Router">
         <Spinner />
       </Page>
     );
@@ -165,7 +165,7 @@ export function SetupPage() {
   };
 
   return (
-    <Page title="Set up your router" subtitle={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}>
+    <Page title="Set Up Your Router" subtitle={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}>
       <Card class="max-w-xl">
         <ol class="mb-4 flex gap-1" aria-label="Steps">
           {STEPS.map((s, i) => (

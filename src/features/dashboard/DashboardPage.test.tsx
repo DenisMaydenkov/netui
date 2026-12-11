@@ -36,7 +36,7 @@ describe('Dashboard', () => {
       ],
     });
     renderApp('#/');
-    const aps = await screen.findByRole('list', { name: 'Access points' });
+    const aps = await screen.findByRole('list', { name: 'Access Points' });
     const rows = within(aps).getAllByRole('listitem');
     expect(rows.map((r) => r.textContent)).toEqual([expect.stringMatching(/^Office APMonitored\d+$/), 'Attic AP—']);
     await waitFor(() => expect(rows[0]!.textContent).toBe('Office APMonitored1'));
@@ -45,7 +45,7 @@ describe('Dashboard', () => {
   it('has no access point card without access points', async () => {
     renderApp('#/');
     await screen.findByRole('list', { name: 'Radios' });
-    expect(screen.queryByRole('list', { name: 'Access points' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Access Points' })).toBeNull();
   });
 
   it('shows gateway health, ports, radios and recent events', async () => {

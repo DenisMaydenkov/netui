@@ -178,7 +178,7 @@ describe('Ports of an access point', () => {
     fireEvent.click(within(drawer).getByRole('tab', { name: 'Block All' }));
     fireEvent.click(within(drawer).getByRole('button', { name: 'Apply Changes' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Review changes' });
+    const dialog = await screen.findByRole('dialog', { name: 'Review Changes' });
     expect(dialog.textContent).toContain('VLAN 10 on br-lan');
     expect(dialog.textContent).toContain('Office AP applies these');
     // Staged on the access point, not on the gateway.

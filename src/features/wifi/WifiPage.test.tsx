@@ -374,7 +374,7 @@ describe('WiFi', () => {
   it('offers WiFi schedules and client steering to install when their packages are missing', async () => {
     renderApp('#/settings/wifi');
     await screen.findByText('Home');
-    for (const title of ['WiFi Schedule', 'Client steering']) {
+    for (const title of ['WiFi Schedule', 'Client Steering']) {
       const c = (await screen.findByRole('heading', { name: new RegExp(`^${title}\\s*Not installed`) })).closest('section') as HTMLElement;
       expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
     }

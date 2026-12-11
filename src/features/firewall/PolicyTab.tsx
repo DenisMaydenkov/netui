@@ -135,7 +135,7 @@ function CellDialog({
         )}
         {c.rules.length > 0 && (
           <div>
-            <h3 class="pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Rules for this pair</h3>
+            <h3 class="pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Rules for This Pair</h3>
             <ul class="divide-y divide-line rounded-md border border-line">
               {c.rules.map((r) => (
                 <li key={r.section} class="flex h-9 items-center gap-2 px-3">
@@ -166,7 +166,7 @@ function RouterAccess({ fw }: { fw: UciConfig }) {
         disabled={apply.busy}
         onChange={(on) => void apply.start(pingOps(fw, on), PLAN)}
       />
-      <h3 class="pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Other rules opening the router to the internet</h3>
+      <h3 class="pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Other Rules Opening the Router to the Internet</h3>
       {others.length === 0 ? (
         <p class="text-muted">None.</p>
       ) : (

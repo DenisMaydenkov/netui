@@ -450,7 +450,7 @@ function TrafficCard() {
   return (
     <Card
       class="lg:col-span-2"
-      title="Internet traffic"
+      title="Internet Traffic"
       icon={<IconInsights size={16} />}
       actions={
         <span class="flex items-center gap-3 text-muted">
@@ -691,7 +691,7 @@ function TopClients() {
   return (
     <Card
       class="lg:col-span-2"
-      title="Top clients"
+      title="Top Clients"
       icon={<IconClients size={16} />}
       actions={
         <Link href="/clients" class="text-accent hover:underline">
@@ -746,7 +746,7 @@ function AccessPoints() {
   const sorted = [...aps].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
   return (
     <Card
-      title="Access points"
+      title="Access Points"
       icon={<IconAccessPoint size={16} />}
       actions={
         <Link href="/devices" class="text-accent hover:underline">
@@ -754,7 +754,7 @@ function AccessPoints() {
         </Link>
       }
     >
-      <ul class="divide-y divide-line" aria-label="Access points">
+      <ul class="divide-y divide-line" aria-label="Access Points">
         {sorted.map((d) => (
           <li key={d.mac}>
             <Link href={`/devices/${d.mac}`} class="flex h-10 items-center gap-2.5 hover:text-accent">

@@ -35,7 +35,7 @@ describe('secure access', () => {
 
   it('offers HTTPS on the System page, and the add-on where it is missing', async () => {
     renderApp('#/settings/system');
-    const card = (await screen.findByText('Secure access (HTTPS)')).closest('section, div.rounded-xl, div')!;
+    const card = (await screen.findByText('Secure Access (HTTPS)')).closest('section, div.rounded-xl, div')!;
     expect(await within(card.parentElement!).findByRole('button', { name: 'Open over HTTPS' })).toBeTruthy();
   });
 

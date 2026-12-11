@@ -25,7 +25,7 @@ export function SteeringCard() {
 
   if (usteer.error) {
     return (
-      <AddonCard addon="steering" title="Client steering">
+      <AddonCard addon="steering" title="Client Steering">
         Move devices to the best band and the nearest access point.
       </AddonCard>
     );
@@ -34,7 +34,7 @@ export function SteeringCard() {
   const ops = steeringOps(draft, usteer.data, wireless.data, !basicWifi);
 
   return (
-    <Card title="Client steering">
+    <Card title="Client Steering">
       <ToggleRow
         label="Band steering"
         hint="Nudge devices that support both bands to 5 GHz, which is faster and less crowded."

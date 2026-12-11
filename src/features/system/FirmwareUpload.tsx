@@ -64,7 +64,7 @@ export function FirmwareUpload({ onClose }: { onClose: () => void }) {
 
   if (phase) {
     return (
-      <BusyOverlay label="Installing firmware" title="Installing firmware…" timedOut={phase === 'timeout'}>
+      <BusyOverlay label="Installing firmware" title="Installing Firmware…" timedOut={phase === 'timeout'}>
         {phase === 'flashing'
           ? 'Writing the new firmware. Do not unplug the router: this takes a few minutes.'
           : phase !== 'timeout' && PHASE_TEXT[phase]}
@@ -75,7 +75,7 @@ export function FirmwareUpload({ onClose }: { onClose: () => void }) {
   const ok = !!check?.valid;
   return (
     <Modal
-      title="Install a firmware file"
+      title="Install a Firmware File"
       onClose={onClose}
       footer={
         <>

@@ -347,7 +347,7 @@ export function ApplyDialog({
 
   if (s.step === 'staging') {
     return (
-      <Modal title="Preparing changes" onClose={() => {}} locked>
+      <Modal title="Preparing Changes" onClose={() => {}} locked>
         <div class="flex items-center gap-3 py-3 text-muted">
           <Spinner /> Staging changes on the router…
         </div>
@@ -359,7 +359,7 @@ export function ApplyDialog({
     const empty = Object.keys(s.changes).length === 0;
     return (
       <Modal
-        title="Review changes"
+        title="Review Changes"
         wide
         onClose={ctl.discard}
         footer={
@@ -414,7 +414,7 @@ export function ApplyDialog({
 
   if (s.step === 'running') {
     return (
-      <Modal title="Applying changes" onClose={() => {}} locked>
+      <Modal title="Applying Changes" onClose={() => {}} locked>
         <div class="flex items-start gap-3 py-3">
           <Spinner class="mt-0.5" />
           <p role="status">{phaseText(s.phase, target)}</p>
@@ -439,7 +439,7 @@ export function ApplyDialog({
     const busy = s.result.outcome === 'busy';
     return (
       <Modal
-        title={s.result.outcome === 'confirmed' ? 'Done' : 'Changes not applied'}
+        title={s.result.outcome === 'confirmed' ? 'Done' : 'Changes Not Applied'}
         onClose={busy ? ctl.discard : ctl.close}
         footer={
           busy ? (

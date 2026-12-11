@@ -62,7 +62,7 @@ export function UsageInsights() {
   if (config.isPending) return <Spinner />;
   if (!config.data) {
     return (
-      <AddonCard addon="usage" title="Usage history">Keep per-device and per-application usage by month.</AddonCard>
+      <AddonCard addon="usage" title="Usage History">Keep per-device and per-application usage by month.</AddonCard>
     );
   }
   const own = new Set(Object.values(devices.data ?? {}).flatMap((d) => (d.macaddr ? [d.macaddr.toLowerCase()] : [])));
@@ -104,7 +104,7 @@ export function UsageInsights() {
         !usage.error && <Spinner />
       ) : (
         <div class="grid gap-4 lg:grid-cols-2">
-          <Card title="Top devices">
+          <Card title="Top Devices">
             {hosts.length === 0 ? (
               <Empty>No traffic counted in this period yet.</Empty>
             ) : (
@@ -131,7 +131,7 @@ export function UsageInsights() {
               />
             )}
           </Card>
-          <Card title="Top applications">
+          <Card title="Top Applications">
             {data.apps.length === 0 ? (
               <Empty>No traffic counted in this period yet.</Empty>
             ) : (

@@ -177,7 +177,7 @@ export function FirmwarePanel({
         <div role="alertdialog" aria-label="Updating firmware" class="fixed inset-0 z-50 flex items-center justify-center bg-bg/95">
           <div class="max-w-sm space-y-3 text-center">
             <Spinner class="size-8" />
-            <h2 class="text-lg font-semibold">Updating firmware…</h2>
+            <h2 class="text-lg font-semibold">Updating Firmware…</h2>
             <p class="text-muted">
               The {what} is installing the new firmware and restarting. This takes about five minutes. Do not unplug it.
             </p>

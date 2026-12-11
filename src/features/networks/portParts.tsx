@@ -303,7 +303,7 @@ export function PortEditor({
                 </Banner>
               </div>
             )}
-            <FormSection title="Native network">
+            <FormSection title="Native Network">
               <Field label="Untagged traffic" stacked hint="Devices plugged into this port join this network.">
                 {(id) => (
                   <select id={id} class="input" value={draft.native} onChange={(e) => update({ native: e.currentTarget.value })}>

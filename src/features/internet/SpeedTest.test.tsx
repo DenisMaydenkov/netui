@@ -15,7 +15,7 @@ beforeEach(() => {
 
 async function card() {
   renderApp('#/settings/internet');
-  return (await screen.findByRole('heading', { name: /^Speed test/ })).closest('section') as HTMLElement;
+  return (await screen.findByRole('heading', { name: /^Speed Test/ })).closest('section') as HTMLElement;
 }
 
 describe('speed test', () => {

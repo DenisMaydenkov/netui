@@ -32,7 +32,7 @@ export function SpeedLimit({ c, name, fw, returnTo }: { c: Client; name: string;
   );
 
   return (
-    <FormSection title="Speed limit">
+    <FormSection title="Speed Limit">
       <p class="pt-1 text-xs text-muted">
         Caps this device's internet speed. Traffic to other devices on the same network is not limited.
       </p>

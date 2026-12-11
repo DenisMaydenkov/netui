@@ -112,7 +112,7 @@ export function HealthPage() {
         </Card>
 
         {ignoredFindings.length > 0 && (
-          <Card title="Ignored in this browser" flush>
+          <Card title="Ignored in This Browser" flush>
             <ul class="divide-y divide-line">
               {ignoredFindings.map((f) => (
                 <FindingRow key={f.id} f={f} ignored onIgnore={() => setIgnore(f.id, false)} />

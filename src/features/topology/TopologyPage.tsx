@@ -176,7 +176,7 @@ function RadioLane({ r }: { r: TopoRadio }) {
       icon={<IconWifi size={18} />}
       tone={r.enabled ? 'up' : 'off'}
       live={r.clients.length > 0}
-      title={`${r.band} radio`}
+      title={`${r.band} Radio`}
       href="/settings/wifi"
       label={`${r.band} radio settings`}
       meta={r.enabled ? [r.channel && `Channel ${r.channel}`, r.width].filter(Boolean).join(' · ') : 'Disabled'}
@@ -436,7 +436,7 @@ export function TopologyPage() {
                     icon={<IconWifi size={18} />}
                     tone="up"
                     live
-                    title="Other wireless"
+                    title="Other Wireless"
                     count={plural(topo.otherWireless.length, 'device')}
                   >
                     <Chips clients={topo.otherWireless} />
