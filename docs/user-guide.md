@@ -635,8 +635,10 @@ gone:
 
 ## 12. Keeping an eye on things
 
-- **Dashboard:** internet status and speed, the router's health, the last
-  speed test and recent events.
+- **Dashboard:** whether the internet is up, in a sentence, with the live
+  speed and the path from the internet to your WiFi, wired devices and access
+  points; the router's health, the last speed test, recent activity and the
+  busiest devices.
 - **Topology:** who is connected where, at a glance.
 - **Insights → WiFi Environment:** how busy each WiFi channel is and which
   neighboring networks use it. Use **Scan** and follow the suggestion if

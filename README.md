@@ -93,7 +93,7 @@ OpenWrt 24.10, a router without internet access or adding access points, see
 
 | | |
 |---|---|
-| ![Dashboard](docs/screenshots/dashboard.png) **Dashboard**: gateway health, internet throughput, the last speed test, ports, WiFi, top clients and recent events | ![Review changes](docs/screenshots/apply-review.png) **Every change is reviewed** and applied with a safety timer: if it cuts netui off, the router undoes it |
+| ![Dashboard](docs/screenshots/dashboard.png) **Dashboard**: the internet in a sentence with live rates and the path to every device, router health, the last speed test, recent activity, top clients, WiFi and ports | ![Review changes](docs/screenshots/apply-review.png) **Every change is reviewed** and applied with a safety timer: if it cuts netui off, the router undoes it |
 | ![Topology](docs/screenshots/topology.png) **Topology**: internet, gateway, ports, radios, access points and the clients on each | ![Devices](docs/screenshots/devices.png) **Devices**: the gateway and adopted access points with their uplink (cable or mesh), and routers ready to adopt |
 | ![An access point's panel](docs/screenshots/access-point.png) **An access point's panel**: its firmware, add-ons, radios (channel and power per access point) and WiFi clients | ![WiFi settings](docs/screenshots/wifi.png) **WiFi**: SSIDs, radios with live utilization and noise, wireless mesh, client steering |
 | ![Client details](docs/screenshots/client-connections.png) **Client devices**: live activity, usage and open connections per client | ![Insights](docs/screenshots/insights.png) **Insights**: channel utilization, nearby networks per channel and a channel suggestion |
