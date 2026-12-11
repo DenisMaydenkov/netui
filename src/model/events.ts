@@ -299,13 +299,13 @@ const dropbear: Rule = (text, r) => {
   let m = /^(?:(?:Password|Pubkey) auth|Auth) succeeded (with blank password )?for '([^']+)'.* from (\S+)$/.exec(text);
   if (m) {
     const ip = stripPort(m[3]!);
-    const user = m[2] === 'root' ? '' : `, ${m[2]}`;
+    const user = m[2] === 'root' ? '' : ` as ${m[2]}`;
     const blank = !!m[1];
     return {
       category: 'admin',
       severity: blank ? 'warning' : 'info',
       kind: 'admin-login',
-      parts: ['Admin login from ', ...r.host(ip), ` (SSH${user}${blank ? ', no password set' : ''})`],
+      parts: ['Admin login over SSH from ', ...r.host(ip), `${user}${blank ? ', with no password set' : ''}`],
       ip,
       important: true,
     };
@@ -317,7 +317,7 @@ const dropbear: Rule = (text, r) => {
       category: 'admin',
       severity: 'warning',
       kind: 'admin-login-failed',
-      parts: ['Failed admin login from ', ...r.host(ip), m[1] ? ` (SSH, ${m[1]})` : ' (SSH, unknown user)'],
+      parts: ['Failed admin login over SSH from ', ...r.host(ip), m[1] ? ` as ${m[1]}` : ', unknown user'],
       ip,
       important: true,
     };
@@ -331,12 +331,12 @@ const luci: Rule = (text, r) => {
   if (!m) return undefined;
   const ok = m[1] === 'accepted';
   const ip = m[3]!;
-  const user = m[2] === 'root' ? '' : `, ${m[2]}`;
+  const user = m[2] === 'root' ? '' : ` as ${m[2]}`;
   return {
     category: 'admin',
     severity: ok ? 'info' : 'warning',
     kind: ok ? 'admin-login' : 'admin-login-failed',
-    parts: [ok ? 'Admin login from ' : 'Failed admin login from ', ...r.host(ip), ` (LuCI${user})`],
+    parts: [ok ? 'Admin login to LuCI from ' : 'Failed admin login to LuCI from ', ...r.host(ip), user],
     ip,
     important: true,
   };

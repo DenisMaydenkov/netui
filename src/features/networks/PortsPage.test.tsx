@@ -30,8 +30,8 @@ describe('Ports on a VLAN-filtering bridge', () => {
     renderApp('#/settings/ports');
     const row = (name: string) => screen.getAllByRole('row').find((r) => r.querySelector('td')?.textContent?.trim().startsWith(name))!;
     await screen.findByRole('button', { name: 'Port eth4' });
-    expect(row('eth4').textContent).toContain('IOT (20)');
-    expect(row('eth2').textContent).toMatch(/LAN \(1\)IOT \(20\)/);
+    expect(row('eth4').textContent).toContain('IoT (20)');
+    expect(row('eth2').textContent).toMatch(/LAN \(1\)IoT \(20\)/);
     expect(row('eth1').textContent).toContain('Internet');
   });
 
@@ -145,7 +145,7 @@ describe('Ports of an access point', () => {
     seedDevices(router, { managed: [recorded.device] });
     await openAp();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Carry them now/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Carry Them Now/ }));
     await waitFor(() => expect(relayed('uci', 'apply')).toEqual([{ rollback: true, timeout: 60 }]), { timeout: 5000 });
     expect(relayed('uci', 'add')).toEqual([
       expect.objectContaining({ config: 'network', type: 'bridge-vlan', values: expect.objectContaining({ vlan: '1' }) }),
@@ -157,7 +157,7 @@ describe('Ports of an access point', () => {
     await waitFor(() => expect(plugin('sync')).toEqual([{ mac: recorded.device.mac }]));
 
     // The gateway's mesh predates its IoT network.
-    const mesh = await screen.findByText(/The wireless mesh does not carry IOT \(10\)/);
+    const mesh = await screen.findByText(/The wireless mesh does not carry IoT \(10\)/);
     fireEvent.click(within(mesh.closest('[role="status"]') as HTMLElement).getByRole('button', { name: 'Fix' }));
     await applyReviewed();
     expect(router.configs.wireless!.netui_mesh!.network_vlan).toEqual(['10:t']);
@@ -169,8 +169,8 @@ describe('Ports of an access point', () => {
     vlanGateway();
     seedDevices(router, { managed: [recorded.device], apNetwork: synced() });
     const table = await openAp();
-    expect(screen.queryByRole('button', { name: /Carry them now/ })).toBeNull();
-    await waitFor(() => expect(within(table).getByText('lan3').closest('tr')!.textContent).toContain('IOT (10)'));
+    expect(screen.queryByRole('button', { name: /Carry Them Now/ })).toBeNull();
+    await waitFor(() => expect(within(table).getByText('lan3').closest('tr')!.textContent).toContain('IoT (10)'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Port lan3' }));
     const drawer = await screen.findByRole('complementary', { name: 'lan3' });

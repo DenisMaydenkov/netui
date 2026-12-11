@@ -66,7 +66,7 @@ export function MeshCard() {
   return (
     <Card title={basicWifi ? <TitleWithPill title="Wireless Mesh" pill={<NotInstalled label="Needs the full WiFi package" />} /> : 'Wireless Mesh'}>
       <ToggleRow
-        label="Wireless meshing"
+        label="Enabled"
         hint="Access points without a cable connect to this router over WiFi. With a cable they use it and keep the mesh as a backup. Turning it off disconnects access points that have no cable."
         checked={mesh.enabled}
         disabled={apply.busy}

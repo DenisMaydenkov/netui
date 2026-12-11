@@ -297,7 +297,7 @@ describe('attachedSubnets', () => {
 
 describe('networkLabel', () => {
   it('upper-cases the usual abbreviations and capitalizes the rest', () => {
-    expect(['lan', 'wan6', 'iot', 'guest', 'guest_wifi'].map(networkLabel)).toEqual(['LAN', 'WAN6', 'IOT', 'Guest', 'Guest wifi']);
+    expect(['lan', 'wan6', 'iot', 'guest', 'guest_wifi'].map(networkLabel)).toEqual(['LAN', 'WAN6', 'IoT', 'Guest', 'Guest wifi']);
   });
 });
 

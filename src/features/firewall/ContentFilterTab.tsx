@@ -44,7 +44,7 @@ export function ContentFilterTab({
             Devices pick it up when they renew their address.
           </p>
           <p>
-            Not covered: DNS-over-HTTPS in browsers and apps, VPNs, and devices set by hand to use the router for DNS.
+            Not covered: DNS over HTTPS in browsers and apps, VPNs, and devices set by hand to use the router for DNS.
             Local names like <span class="font-mono">nas.lan</span> stop resolving on a filtered network.
           </p>
         </div>

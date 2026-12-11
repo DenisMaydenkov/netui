@@ -24,7 +24,7 @@ export function zoneLabel(z: Zone | string | undefined, zones: Zone[]): string {
   const zone = typeof z === 'string' ? zones.find((x) => x.name === z) : z;
   if (!zone) return String(z);
   // The VPN client's zone masquerades like WAN; call it what it is.
-  if (zone.section === clientSection.zone || zone.name === CLIENT_IFACE) return 'VPN';
+  if (zone.section === clientSection.zone || zone.name === CLIENT_IFACE) return 'VPN Service';
   if (!zone.internet) return networkLabel(zone.name);
   // More than one uplink zone: name the others, so no two read "Internet".
   const another = zones.some((x) => x !== zone && x.internet && x.name !== CLIENT_IFACE && x.section !== clientSection.zone);

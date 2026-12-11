@@ -87,7 +87,7 @@ function ServerCard({ server, onEdit }: { server: VpnServer; onEdit: () => void 
               null
             ),
           ],
-          ['Gateway IP/Subnet', server.address && <span class="font-mono">{`${server.address}/${server.prefix}`}</span>],
+          ['Gateway IP/subnet', server.address && <span class="font-mono">{`${server.address}/${server.prefix}`}</span>],
           ['DNS for clients', server.dns.length ? <span class="font-mono">{server.dns.join(', ')}</span> : null],
           ['Access', ACCESS_LABEL[server.access]],
         ]}

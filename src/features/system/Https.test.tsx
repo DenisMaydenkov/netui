@@ -22,7 +22,7 @@ describe('secure access', () => {
     renderApp('#/');
     const banner = (await screen.findByText(/This connection is not encrypted/)).closest('div')!;
     expect(within(banner).getByRole('link', { name: 'Open netui over HTTPS' }).getAttribute('href')).toMatch(/^https:\/\/localhost\//);
-    fireEvent.click(within(banner).getByRole('button', { name: 'Not now' }));
+    fireEvent.click(within(banner).getByRole('button', { name: 'Not Now' }));
     expect(screen.queryByText(/This connection is not encrypted/)).toBeNull();
   });
 

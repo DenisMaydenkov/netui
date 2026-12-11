@@ -159,7 +159,7 @@ export function BackupCard() {
             <>
               <Button onClick={() => setPending(null)}>Cancel</Button>
               <Button variant="danger" onClick={() => void restore()}>
-                Restore and restart
+                Restore and Restart
               </Button>
             </>
           }

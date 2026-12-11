@@ -58,7 +58,7 @@ describe('backup', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Restore this backup?' });
     expect(dialog.textContent).toMatch(/192\.168\.1\.1/);
     expect(dialog.textContent).toMatch(/network, rpcd, system/);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore and restart' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore and Restart' }));
     expect(await screen.findByText('The backup was restored and the router restarted. Sign in again to continue.')).toBeTruthy();
     const steps = router.calls.filter((x) => ['cgi-io', 'file', 'system'].includes(x.object) && x.method !== 'board' && x.method !== 'info');
     expect(steps.map((x) => `${x.object} ${x.method}`)).toEqual(['cgi-io upload', 'file exec', 'system reboot']);
@@ -78,7 +78,7 @@ describe('backup', () => {
     // The fake router's LAN (dev-container recording) is 10.231.1.2.
     expect(dialog.textContent).toMatch(/moves from 10\.231\.1\.2 to 10\.0\.0\.1/);
     expect(dialog.textContent).toMatch(/cannot sign in to netui afterwards/);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore and restart' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore and Restart' }));
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\/10\.0\.0\.1(:\d+)?\//)));
   });
 

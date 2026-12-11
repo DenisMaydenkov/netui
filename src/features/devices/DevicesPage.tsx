@@ -47,7 +47,7 @@ function GatewayRow() {
       </td>
       <td><span class="inline-flex items-center gap-1.5"><Dot tone="ok" /> Online</span></td>
       <td>{board.data?.model ?? '—'}</td>
-      <td><Pill tone="accent">Gateway</Pill></td>
+      <td><Pill>Gateway</Pill></td>
       <td>{viaLan ? `Through the ${networkLabel(viaLan.name)}` : 'Internet (WAN)'}</td>
       <td class="font-mono">{lan ?? location.hostname}</td>
       <td>{clients}</td>
@@ -114,7 +114,7 @@ function PendingCard({ pending, onAdopt }: { pending: ReturnType<typeof usePendi
             {unchecked > 0 ? `Checking the LAN: ${unchecked} devices to go` : 'Scanning the LAN every 15 s'}
           </span>
           <Button disabled={rescanning} onClick={() => void rescan()}>
-            Scan again
+            Scan Again
           </Button>
         </span>
       }

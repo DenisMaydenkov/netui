@@ -34,6 +34,7 @@ import {
   Pill,
   Spinner,
   Tabs,
+  cx,
   ToggleRow,
 } from '../../components/ui';
 import { ContentFilterTab } from './ContentFilterTab';
@@ -108,7 +109,7 @@ function PortForwardForm({
       <div class="px-5">
         {stale && (
           <div class="mt-4">
-            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
               This rule was changed on the router while you were editing.
             </Banner>
           </div>
@@ -294,7 +295,7 @@ function PortForwards({ fw, subnets, hosts }: { fw: UciConfig; subnets: Subnet[]
                         {p.destIp}:{p.internalPort}
                         {host && <span class="ml-2 font-sans text-muted">{host.name}</span>}
                       </td>
-                      <td class="font-mono text-xs text-muted">{p.srcIp ?? 'Anywhere'}</td>
+                      <td class={cx('text-muted', p.srcIp && 'font-mono text-xs')}>{p.srcIp ?? 'Anywhere'}</td>
                     </tr>
                   );
                 })}
@@ -333,8 +334,8 @@ export function FirewallPage() {
   return (
     <Page title="Firewall & Security" subtitle="Zone policies, traffic rules, port forwarding and content filtering">
       <LoadError error={error} />
-      <div class="-mx-5 mb-4">
-        <Tabs value={tab} onChange={setTab} tabs={TABS} />
+      <div class="mb-4">
+        <Tabs flush value={tab} onChange={setTab} tabs={TABS} />
       </div>
       {!fw ? (
         <Loading />

@@ -27,7 +27,7 @@ describe('System Log', () => {
     const main = await openLogs();
     expect(router.calls).toContainEqual({ object: 'log', method: 'read', args: { lines: 500, stream: false, oneshot: true } });
     expect(within(main).getByText('Internet connected')).toBeTruthy();
-    expect(within(main).getAllByText(/Admin login from 192\.168\.1\.137 \(SSH, no password set\)/).length).toBeGreaterThan(0);
+    expect(within(main).getAllByText(/Admin login over SSH from 192\.168\.1\.137, with no password set/).length).toBeGreaterThan(0);
     // Repeated ssh logins collapse into one row with a count.
     expect(within(main).getAllByText(/^×\d+$/).length).toBeGreaterThan(0);
     // Kernel chatter stays out of the event list.

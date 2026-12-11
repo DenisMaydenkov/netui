@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import type { DeviceStatus, InterfaceStatus, UciConfig } from '../../api/types';
-import { networkLabel, type Uplink } from '../../model/network';
+import { PROTO_LABEL, networkLabel, type Uplink } from '../../model/network';
 import { useApply } from '../../api/useApply';
 import { validateWan, wanDraft, wanOps, type Wan, type WanDraft } from '../../model/internet';
 import { formatDuration } from '../../lib/format';
@@ -12,13 +12,6 @@ import { Banner, Button, Card, Detail, Dot, Field, FormSection, Pill, Stat, Togg
 
 export const PLAN = { returnTo: '/settings/internet' };
 
-export const PROTO_LABEL: Record<string, string> = {
-  dhcp: 'DHCP',
-  static: 'Static IP',
-  pppoe: 'PPPoE',
-  dhcpv6: 'DHCPv6',
-  none: 'Unmanaged',
-};
 
 const hasDefaultRoute = (i?: InterfaceStatus) => !!i?.route?.some((r) => r.target === '0.0.0.0' && r.mask === 0);
 
@@ -57,11 +50,8 @@ export function WanStatusCard({
   const tone = online ? 'ok' : live?.pending ? 'warn' : idle ? 'neutral' : 'bad';
   return (
     <Card
-      title={
-        <span class="inline-flex items-center gap-2">
-          <IconGlobe size={16} class="text-muted" /> Primary (WAN1)
-        </span>
-      }
+      title="Primary (WAN1)"
+      icon={<IconGlobe size={16} />}
       actions={
         <>
           <Pill tone={tone}>
@@ -119,11 +109,8 @@ export function LanUplinkCard({ uplink, online }: { uplink: Uplink; online: bool
   const tone = online ? 'ok' : 'bad';
   return (
     <Card
-      title={
-        <span class="inline-flex items-center gap-2">
-          <IconGlobe size={16} class="text-muted" /> Internet through the LAN
-        </span>
-      }
+      title="Internet through the LAN"
+      icon={<IconGlobe size={16} />}
       actions={
         <Pill tone={tone}>
           <Dot tone={tone} /> {online ? 'Online' : 'Offline'}
@@ -240,7 +227,7 @@ export function WanDrawer({
       <div class="px-5">
         {stale && (
           <div class="mt-4">
-            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
               The WAN was changed on the router while you were editing.
             </Banner>
           </div>

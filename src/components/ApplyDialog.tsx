@@ -446,7 +446,7 @@ export function ApplyDialog({
             <>
               <Button onClick={ctl.discard}>Discard</Button>
               <Button variant="primary" onClick={ctl.confirm}>
-                Try again
+                Try Again
               </Button>
             </>
           ) : (
@@ -475,7 +475,7 @@ export function ApplyDialog({
       onClose={ctl.discard}
       footer={
         <Button variant="primary" onClick={ctl.discard}>
-          Discard staged changes
+          Discard Staged Changes
         </Button>
       }
     >

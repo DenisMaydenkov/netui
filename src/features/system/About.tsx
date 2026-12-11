@@ -110,10 +110,10 @@ export function AboutCard() {
         ]}
       />
       <p class="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-xs">
-        <Link href={RELEASES_PAGE}>All releases</Link>
-        <Link href={`${REPO}/issues`}>Report a problem</Link>
+        <Link href={RELEASES_PAGE}>All Releases</Link>
+        <Link href={`${REPO}/issues`}>Report a Problem</Link>
         {/* Written next to index.html by the build (vite.config.ts). */}
-        <Link href="licenses.txt">Third-party licenses</Link>
+        <Link href="licenses.txt">Third-Party Licenses</Link>
       </p>
     </Card>
   );

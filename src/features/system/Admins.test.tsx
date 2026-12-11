@@ -14,7 +14,7 @@ beforeEach(() => {
 
 async function card() {
   renderApp('#/settings/system');
-  return (await screen.findByRole('heading', { name: 'Admins' })).closest('section') as HTMLElement;
+  return (await screen.findByRole('heading', { name: 'Users' })).closest('section') as HTMLElement;
 }
 
 const users = () => router.calls.filter((c) => c.object === 'netui.users' && c.method !== 'list' && c.method !== 'root');
@@ -28,8 +28,8 @@ describe('admins', () => {
     expect((within(me).getByRole('button', { name: 'Remove' }) as HTMLButtonElement).disabled).toBe(true);
     expect((within(me).getByRole('combobox') as HTMLSelectElement).disabled).toBe(true);
 
-    fireEvent.click(within(c).getByRole('button', { name: 'Add user' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Add user' });
+    fireEvent.click(within(c).getByRole('button', { name: 'Add User' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add User' });
     type(dialog, 'Username', 'guest_admin');
     type(dialog, 'Password', 'short');
     expect(within(dialog).getByText('At least 8 characters.')).toBeTruthy();
@@ -56,7 +56,7 @@ describe('read-only users', () => {
     fireEvent.input(name, { target: { value: 'changed' } });
     expect((screen.getByRole('button', { name: 'Apply Changes' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('heading', { name: 'Backup' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Admins' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Users' })).toBeNull();
     expect(router.calls.some((c) => c.object === 'netui.users')).toBe(false);
   });
 });

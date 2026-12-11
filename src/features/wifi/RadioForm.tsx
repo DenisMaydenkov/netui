@@ -102,7 +102,7 @@ export function RadioForm({
       <div class="px-5">
         {stale && (
           <div class="mt-4">
-            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
               This radio was changed on the router while you were editing.
             </Banner>
           </div>

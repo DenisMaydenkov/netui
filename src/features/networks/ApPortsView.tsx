@@ -125,7 +125,7 @@ export function ApPortsView({ device, sw }: { device: ManagedDevice; sw: Switch 
           role="status"
           actions={
             <Button disabled={syncing} onClick={() => void carry()}>
-              {syncing && <Spinner />} Carry them now
+              {syncing && <Spinner />} Carry Them Now
             </Button>
           }
         >

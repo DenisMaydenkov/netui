@@ -145,7 +145,7 @@ export function WlanForm({
             </Button>
           )}
           <Button onClick={dirty ? reset : onClose} disabled={apply.busy}>
-            {dirty ? 'Reset' : 'Cancel'}
+            {dirty ? 'Reset' : 'Close'}
           </Button>
           <Button variant="primary" disabled={!canApply} onClick={() => apply.start(wlanOps(draft, wlan, wireless), { ...WIFI_PLAN, onConfirmed: onClose })}>
             {wlan ? 'Apply Changes' : 'Add WiFi'}
@@ -156,7 +156,7 @@ export function WlanForm({
       <div class="px-5">
         {stale && (
           <div class="mt-4">
-            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
               This WiFi network was changed on the router while you were editing.
             </Banner>
           </div>
@@ -377,7 +377,7 @@ export function WlanForm({
             label="BSS transition"
             hint={
               basicHere
-                ? 'Needs the full WiFi package (System, Add-ons); the basic one this router has cannot start a WiFi with it on.'
+                ? 'Needs the full WiFi package (System, Add‑ons); the basic one this router has cannot start a WiFi with it on.'
                 : 'Steers devices to a better band (802.11v with 802.11k neighbor reports).'
             }
             checked={draft.bssTransition}

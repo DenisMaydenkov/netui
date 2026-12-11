@@ -32,7 +32,7 @@ describe('System', () => {
     const name = (await screen.findByLabelText('Device name')) as HTMLInputElement;
     expect(name.value).toBe('OpenWrt');
     type(document.body, 'Device name', 'gateway');
-    type(document.body, 'Timezone', 'Europe/Amsterdam');
+    type(document.body, 'Time zone', 'Europe/Amsterdam');
     fireEvent.click(screen.getByRole('switch', { name: 'Act as NTP server for clients' }));
     fireEvent.click(screen.getByRole('button', { name: 'Apply Changes' }));
 
@@ -48,7 +48,7 @@ describe('System', () => {
   it('rejects a timezone that is not in the list', async () => {
     renderApp('#/settings/system');
     await screen.findByLabelText('Device name');
-    type(document.body, 'Timezone', 'Mars/Olympus');
+    type(document.body, 'Time zone', 'Mars/Olympus');
     expect(await screen.findByText('Pick a timezone from the list.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Apply Changes' }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -80,7 +80,7 @@ describe('firmware file', () => {
   async function upload(answer: unknown) {
     router.overrides.push((c) => (c.object === 'system' && c.method === 'validate_firmware_image' ? answer : undefined));
     renderApp('#/settings/system');
-    fireEvent.click(await screen.findByRole('button', { name: 'Install it by hand' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Install It by Hand' }));
     const dialog = await screen.findByRole('dialog', { name: 'Install a Firmware File' });
     const input = within(dialog).getByLabelText('Firmware file');
     Object.defineProperty(input, 'files', { value: [image], configurable: true });

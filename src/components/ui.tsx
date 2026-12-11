@@ -250,7 +250,7 @@ export function ToggleRow({
 export function FormSection({ title, children }: { title: string; children: ComponentChildren }) {
   return (
     <section class="border-b border-line pb-3 last:border-0">
-      <h3 class="pt-4 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">{title}</h3>
+      <h3 class="pt-4 pb-1 text-[13px] font-semibold text-fg">{title}</h3>
       {children}
     </section>
   );
@@ -293,13 +293,16 @@ export function Tabs<T extends string>({
   value,
   onChange,
   tabs,
+  flush,
 }: {
   value: T;
   onChange: (v: T) => void;
   tabs: { value: T; label: string }[];
+  /** On a page: no inset, so the rule spans the content's width (inside a panel it is inset like the panel's text). */
+  flush?: boolean;
 }) {
   return (
-    <div role="tablist" class="flex gap-5 border-b border-line px-5">
+    <div role="tablist" class={cx('flex gap-5 border-b border-line', !flush && 'px-5')}>
       {tabs.map((t) => (
         <button
           key={t.value}
@@ -388,11 +391,15 @@ export function Empty({ children }: { children: ComponentChildren }) {
 }
 
 /** Thin horizontal usage bar. */
-export function Meter({ value, tone = 'accent' }: { value: number; tone?: Tone }) {
+/** `both`: download and upload together, in the brand's blue-to-cyan (as the dashboard's top clients). */
+export function Meter({ value, tone = 'accent' }: { value: number; tone?: Tone | 'both' }) {
   return (
     <div class="h-1.5 w-full overflow-hidden rounded-full bg-subtle" role="meter" aria-valuenow={Math.round(value * 100)}>
       <div
-        class={cx('h-full rounded-full transition-[width] duration-700', tone === 'neutral' ? 'bg-muted' : DOT[tone])}
+        class={cx(
+          'h-full rounded-full transition-[width] duration-700',
+          tone === 'both' ? 'bg-linear-to-r from-accent to-live' : tone === 'neutral' ? 'bg-muted' : DOT[tone],
+        )}
         style={{ width: `${Math.min(100, Math.max(0, value * 100))}%` }}
       />
     </div>

@@ -128,7 +128,7 @@ export function SpeedTestCard({ fw, sqm }: { fw?: UciConfig; sqm?: UciConfig }) 
               <Spinner /> Testing…
             </>
           ) : (
-            'Run speed test'
+            'Run Speed Test'
           )}
         </Button>
       }

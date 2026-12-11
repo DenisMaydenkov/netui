@@ -105,7 +105,7 @@ function EditDrawer({
       <div class="px-5">
         {stale && (
           <div class="mt-4">
-            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
               This was changed on the router while you were editing.
             </Banner>
           </div>
@@ -361,7 +361,7 @@ function RoutesTab({ network }: { network: UciConfig | undefined }) {
                   <td>
                     {networkLabel(r.interface)} <span class="font-mono text-xs text-muted">{r.device}</span>
                   </td>
-                  <td>{r.kind === 'connected' ? <Pill>Connected</Pill> : <Pill tone="accent">Route</Pill>}</td>
+                  <td>{r.kind === 'connected' ? <Pill>Connected</Pill> : <Pill>Route</Pill>}</td>
                 </tr>
               ))}
             </tbody>
@@ -513,7 +513,7 @@ function DnsSettingsCard({ dhcp, fw, network }: { dhcp: UciConfig; fw?: UciConfi
     rebindAllowed: draft.rebindProtection ? splitList(draft.rebindAllowed) : settings.rebindAllowed,
   };
   const errors = validateDnsSettings(next);
-  if (custom && next.servers.length === 0) errors.servers = 'Enter at least one server, or use your ISP’s.';
+  if (custom && next.servers.length === 0) errors.servers = 'Enter at least one server, or use your internet provider’s.';
   // The redirects also follow networks added since (missing) and the router's
   // own DNS servers on local networks, without a change here. Those come from
   // the live interfaces: until they load, force DNS is left as it is, and
@@ -548,7 +548,7 @@ function DnsSettingsCard({ dhcp, fw, network }: { dhcp: UciConfig; fw?: UciConfi
       }
     >
       {stale && (
-        <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+        <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
           These settings were changed on the router while you were editing.
         </Banner>
       )}
@@ -562,7 +562,7 @@ function DnsSettingsCard({ dhcp, fw, network }: { dhcp: UciConfig; fw?: UciConfi
               value={custom ? 'custom' : 'auto'}
               onChange={(v) => update({ custom: v === 'custom' })}
               options={[
-                { value: 'auto', label: 'Auto (ISP)' },
+                { value: 'auto', label: 'Auto (provider)' },
                 { value: 'custom', label: 'Custom' },
               ]}
             />
@@ -573,7 +573,7 @@ function DnsSettingsCard({ dhcp, fw, network }: { dhcp: UciConfig; fw?: UciConfi
         <Field
           label="DNS servers"
           error={errors.servers}
-          hint="Separate with spaces, e.g. 1.1.1.1 9.9.9.9. The ISP's servers are no longer used."
+          hint="Separate with spaces, e.g. 1.1.1.1 9.9.9.9. Your internet provider's servers are no longer used."
         >
           {(id) => (
             <input

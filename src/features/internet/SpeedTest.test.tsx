@@ -22,7 +22,7 @@ describe('speed test', () => {
   it('runs a test on the router and shows the result', async () => {
     const c = await card();
     expect(within(c).getByText(/No speed test yet/)).toBeTruthy();
-    fireEvent.click(within(c).getByRole('button', { name: 'Run speed test' }));
+    fireEvent.click(within(c).getByRole('button', { name: 'Run Speed Test' }));
     expect(await within(c).findByText(/takes about 40 seconds/)).toBeTruthy();
     expect(await within(c).findByText('913 Mbps', {}, { timeout: 8_000 })).toBeTruthy();
     expect(within(c).getByText('40 Mbps')).toBeTruthy();

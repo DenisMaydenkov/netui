@@ -43,7 +43,7 @@ export function SpeedLimit({ c, name, fw, returnTo }: { c: Client; name: string;
       )}
       {stale && (
         <div class="my-2">
-          <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+          <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
             This device's speed limit changed on the router.
           </Banner>
         </div>

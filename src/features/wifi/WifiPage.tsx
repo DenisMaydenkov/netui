@@ -149,7 +149,7 @@ export function WifiPage() {
   return (
     <Page
       title="WiFi"
-      subtitle={aps ? 'Wireless networks broadcast by this router and its access points' : 'Wireless networks broadcast by this router'}
+      subtitle={aps ? 'WiFi networks broadcast by this router and its access points' : 'WiFi networks broadcast by this router'}
       actions={
         <Button variant="primary" onClick={() => setSel({ kind: 'new' })} disabled={!wifi}>
           <IconPlus size={14} /> Create New
@@ -210,7 +210,7 @@ export function WifiPage() {
                           <span class="flex items-center gap-2.5 font-medium">
                             <IconWifi size={16} class={w.enabled && !w.radioOff ? 'text-accent' : 'text-faint'} />
                             {w.ssid || <span class="text-muted">(no name)</span>}
-                            {w.isolate && isolated.includes(w.network[0] ?? '') && <Pill tone="accent">Guest</Pill>}
+                            {w.isolate && isolated.includes(w.network[0] ?? '') && <Pill>Guest</Pill>}
                             {w.apsOnly && <Pill>Access points only</Pill>}
                             {w.hidden && <Pill>Hidden</Pill>}
                           </span>

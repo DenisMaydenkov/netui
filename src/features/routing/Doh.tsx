@@ -82,7 +82,7 @@ export function DohCard({ dhcp }: { dhcp: UciConfig }) {
       }
     >
       {stale && (
-        <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+        <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
           These settings were changed on the router while you were editing.
         </Banner>
       )}

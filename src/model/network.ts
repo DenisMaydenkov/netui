@@ -251,10 +251,30 @@ export function attachedSubnets(local: Subnet[], dump: InterfaceDump | undefined
 }
 
 /** Display name for a UCI interface name: "lan" -> "LAN", "guest" -> "Guest". */
+const NETWORK_NAMES: Record<string, string> = { iot: 'IoT', vpnclient: 'VPN Service', tailscale: 'Tailscale' };
+
+/**
+ * A network's name for people: LAN, WAN2, IoT, Guest, VPN Service. A name
+ * that is not a plain word (wg0, br-lan.10) is shown as it is, never
+ * capitalized into "Wg0".
+ */
 export function networkLabel(id: string): string {
-  if (/^(lan|wan|iot|vpn|dmz)\d*$/i.test(id)) return id.toUpperCase();
-  return id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' ');
+  const known = NETWORK_NAMES[id.toLowerCase()];
+  if (known) return known;
+  if (/^(lan|wan|vpn|dmz)\d*$/i.test(id)) return id.toUpperCase();
+  if (/^iot\d+$/i.test(id)) return `IoT${id.slice(3)}`;
+  if (/^[a-z]+(_[a-z]+)*$/i.test(id)) return id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' ');
+  return id;
 }
+
+/** How an interface gets its address: dhcp -> DHCP, pppoe -> PPPoE. */
+export const PROTO_LABEL: Record<string, string> = {
+  dhcp: 'DHCP',
+  static: 'Static IP',
+  pppoe: 'PPPoE',
+  dhcpv6: 'DHCPv6',
+  none: 'Unmanaged',
+};
 
 /** "12h", "30m", "2d", "3600" (seconds) -> seconds. Null for "infinite" or garbage. */
 export function parseLeasetime(v: string): number | null {

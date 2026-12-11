@@ -199,7 +199,7 @@ export function CreateServerDrawer({
           <Field label="Name" stacked error={show('name')}>
             {(id) => <input id={id} class="input font-mono" value={d.name} onInput={(e) => update({ name: e.currentTarget.value.trim() })} />}
           </Field>
-          <Field label="Gateway IP/Subnet" stacked error={show('cidr')}>
+          <Field label="Gateway IP/subnet" stacked error={show('cidr')}>
             {(id) => <input id={id} class="input font-mono" value={d.cidr} onInput={(e) => update({ cidr: e.currentTarget.value.trim() })} />}
           </Field>
         </FormSection>
@@ -258,7 +258,7 @@ export function EditServerDrawer({
       <div class="px-5">
         {stale && (
           <div class="mt-4">
-            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
               This server was changed on the router while you were editing.
             </Banner>
           </div>

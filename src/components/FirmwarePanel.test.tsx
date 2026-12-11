@@ -36,7 +36,7 @@ describe('router firmware', () => {
   it('checks for updates and offers the package updates owut found', async () => {
     const card = await firmwareCard();
     expect(within(card).getByText('Not checked for updates yet.')).toBeTruthy();
-    fireEvent.click(within(card).getByRole('button', { name: 'Check for updates' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Check for Updates' }));
     expect(await within(card).findByText('35 package updates available.')).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'Update' })).toBeTruthy();
     expect(fwCalls()).toContain('check');

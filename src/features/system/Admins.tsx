@@ -57,10 +57,10 @@ export function AdminsCard() {
 
   return (
     <Card
-      title="Admins"
+      title="Users"
       actions={
         <Button onClick={() => open({ kind: 'add' })}>
-          Add user
+          Add User
         </Button>
       }
     >
@@ -99,7 +99,7 @@ export function AdminsCard() {
 
       {editing && (
         <Modal
-          title={editing.kind === 'add' ? 'Add user' : editing.kind === 'password' ? `New password for ${editing.username}` : `Remove ${editing.username}?`}
+          title={editing.kind === 'add' ? 'Add User' : editing.kind === 'password' ? `New password for ${editing.username}` : `Remove ${editing.username}?`}
           onClose={() => setEditing(null)}
           footer={
             <>
@@ -117,7 +117,7 @@ export function AdminsCard() {
               )}
               {editing.kind === 'password' && (
                 <Button variant="primary" disabled={busy || !pwOk} onClick={() => void run(() => setPassword(editing.username, form.password))}>
-                  Change password
+                  Change Password
                 </Button>
               )}
               {editing.kind === 'remove' && (

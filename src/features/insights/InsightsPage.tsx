@@ -27,8 +27,9 @@ export function InsightsPage() {
   const [tab, setTab] = useState<Tab>('rf');
   return (
     <Page title="Insights" subtitle="WiFi environment and where the traffic goes">
-      <div class="-mx-5 mb-4">
+      <div class="mb-4">
         <Tabs
+          flush
           value={tab}
           onChange={setTab}
           tabs={[
@@ -107,7 +108,7 @@ function WifiEnvironment() {
       </div>
       <Card
         flush
-        title={`Neighboring networks${neighbors.length ? ` (${neighbors.length})` : ''}`}
+        title={`Neighboring Networks${neighbors.length ? ` (${neighbors.length})` : ''}`}
         actions={
           <Segmented
             label="Band"
@@ -281,7 +282,7 @@ function Bars({ rows, empty }: { rows: { key: string; label: preact.ComponentChi
               {formatBytes(r.value)}
             </span>
           </div>
-          <Meter value={r.value / max} />
+          <Meter value={r.value / max} tone="both" />
         </li>
       ))}
     </ul>

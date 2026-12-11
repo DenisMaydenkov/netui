@@ -93,7 +93,7 @@ export function AdBlockingCard({ filtered }: { filtered: boolean }) {
             )}
           </Field>
           <div class="grid gap-x-4 sm:grid-cols-2">
-            <Field label="Never block" stacked error={errors.allowed} hint="One domain per line, e.g. a shop a list breaks.">
+            <Field label="Never block" stacked error={errors.allowed} hint="One domain per line, e.g. a shop that a block list breaks.">
               {(id) => <textarea id={id} rows={3} class="input font-mono" value={draft.allowed} onInput={(e) => update({ allowed: e.currentTarget.value })} />}
             </Field>
             <Field label="Also block" stacked error={errors.blocked} hint="One domain per line.">

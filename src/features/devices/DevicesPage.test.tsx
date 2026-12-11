@@ -101,7 +101,7 @@ describe('Devices', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: /Copy WiFi/ }));
     expect(await within(drawer).findByText(/Copied 2 WiFi networks/)).toBeTruthy();
 
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Show SSH password' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Show SSH Password' }));
     expect(await within(drawer).findByText('root / ap-root-secret')).toBeTruthy();
 
     fireEvent.click(within(drawer).getByRole('button', { name: /Forget/ }));
@@ -162,14 +162,14 @@ describe('Devices', () => {
     expect(await within(forget).findByText(/Could not ask it whether it kept its settings/)).toBeTruthy();
     expect(within(forget).queryByRole('radio')).toBeNull();
     router.overrides.splice(router.overrides.indexOf(down), 1);
-    fireEvent.click(within(forget).getByRole('button', { name: 'Try again' }));
+    fireEvent.click(within(forget).getByRole('button', { name: 'Try Again' }));
     expect(await within(forget).findByRole('radio', { name: /Put back its settings/ })).toBeTruthy();
     expect(within(forget).queryByText(/Could not ask/)).toBeNull();
   });
 
   it('says so when scanning again fails', async () => {
     renderApp('#/devices');
-    const button = await screen.findByRole('button', { name: 'Scan again' });
+    const button = await screen.findByRole('button', { name: 'Scan Again' });
     router.overrides.push((c) => (c.object === 'netui.devices' && c.method === 'discover' && c.args.rescan ? { error: 'busy' } : undefined));
     fireEvent.click(button);
     expect(await screen.findByText('Could not scan again: busy')).toBeTruthy();
@@ -179,7 +179,7 @@ describe('Devices', () => {
     seedDevices(router, { managed: [recorded.device] });
     renderApp(`#/devices/${recorded.device.mac}`);
     const drawer = await screen.findByRole('complementary', { name: 'Office AP' });
-    fireEvent.click(await within(drawer).findByRole('button', { name: 'Keep this address' }));
+    fireEvent.click(await within(drawer).findByRole('button', { name: 'Keep This Address' }));
     await applyReviewed();
     const added = router.calls.find((c) => c.object === 'uci' && c.method === 'add' && (c.args as { config?: string }).config === 'dhcp');
     expect(added?.args).toMatchObject({ type: 'host', values: { mac: ['8C:DE:F9:B6:F3:24'], name: 'Office-AP', ip: '192.168.1.166' } });
@@ -189,13 +189,13 @@ describe('Devices', () => {
     seedDevices(router, { managed: [recorded.device], backup: true });
     renderApp(`#/devices/${recorded.device.mac}`, undefined, { readOnly: true });
     const drawer = await screen.findByRole('complementary', { name: 'Office AP' });
-    for (const name of [/Forget/, /Restart/, /Copy WiFi/, 'Show SSH password'])
+    for (const name of [/Forget/, /Restart/, /Copy WiFi/, 'Show SSH Password'])
       expect((within(drawer).getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('checks the LAN again on request', async () => {
     renderApp('#/devices');
-    fireEvent.click(await screen.findByRole('button', { name: 'Scan again' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Scan Again' }));
     await waitFor(() => expect(calls('discover')).toContainEqual({ rescan: true }));
   });
 
@@ -274,9 +274,9 @@ describe('monitored access points', () => {
     const radios = await within(drawer).findByRole('table', { name: 'Radios' });
     expect(within(radios).getAllByRole('row').length).toBeGreaterThan(1);
     expect(within(radios).queryByRole('button', { name: /Edit/ })).toBeNull();
-    for (const name of [/Restart/, /Copy WiFi/, 'Show SSH password']) expect(within(drawer).queryByRole('button', { name })).toBeNull();
+    for (const name of [/Restart/, /Copy WiFi/, 'Show SSH Password']) expect(within(drawer).queryByRole('button', { name })).toBeNull();
     expect(within(drawer).queryByText('Firmware', { selector: 'h2,h3' })).toBeNull();
-    expect(within(drawer).getByRole('link', { name: 'View ports' })).toBeTruthy();
+    expect(within(drawer).getByRole('link', { name: 'View Ports' })).toBeTruthy();
     // Nothing that writes was relayed to it.
     expect(router.calls.filter((c) => c.object === 'netui.devices' && c.method === 'call' && !/^(system|iwinfo|network|uci|hostapd|netui\.agent)$/.test(String(c.args.object)))).toEqual([]);
     expect(router.calls.some((c) => c.method === 'call' && c.args.object === 'netui.firmware')).toBe(false);
@@ -310,7 +310,7 @@ describe('monitored access points', () => {
     seedDevices(router, { managed: [watched] });
     renderApp(`#/settings/ports/${watched.mac}`);
     expect(await screen.findByText(/Office AP is monitored only: its ports are shown as they are/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Carry them now/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Carry Them Now/ })).toBeNull();
   });
 });
 
@@ -383,7 +383,7 @@ describe('wireless mesh', () => {
     resetRouter({ wireless: wrxFixtures('plain').uci.wireless() });
     renderApp('#/settings/wifi');
     const card = (await screen.findByText('Wireless Mesh')).closest('section, div.rounded-lg') as HTMLElement;
-    fireEvent.click(within(card).getByRole('switch', { name: 'Wireless meshing' }));
+    fireEvent.click(within(card).getByRole('switch', { name: 'Enabled' }));
     await applyReviewed();
     expect(router.configs.wireless!.netui_mesh).toMatchObject({ mode: 'mesh', device: 'radio0', encryption: 'sae', network: 'lan' });
     const bridge = Object.values(router.configs.network!).find((x) => x.name === 'br-lan');
@@ -565,6 +565,6 @@ describe('access point ports in the drawer', () => {
     renderApp(`#/devices/${recorded.device.mac}`);
     const drawer = await screen.findByRole('complementary', { name: 'Office AP' });
     expect(await within(drawer).findByText('4 ports · all on LAN')).toBeTruthy();
-    expect(within(drawer).getByRole('link', { name: 'Manage ports' }).getAttribute('href')).toContain(`/settings/ports/${recorded.device.mac}`);
+    expect(within(drawer).getByRole('link', { name: 'Manage Ports' }).getAttribute('href')).toContain(`/settings/ports/${recorded.device.mac}`);
   });
 });

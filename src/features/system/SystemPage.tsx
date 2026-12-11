@@ -117,14 +117,14 @@ function GeneralCard() {
       }
     >
       {stale && (
-        <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+        <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
           These settings were changed on the router while you were editing.
         </Banner>
       )}
       <Field label="Device name" error={errors.hostname} hint="Shown in the header and to devices on the network.">
         {(id) => <input id={id} class="input" value={draft.hostname} onInput={(e) => update({ hostname: e.currentTarget.value.trim() })} />}
       </Field>
-      <Field label="Timezone" error={errors.zonename} hint={zone && zone.name !== 'UTC' ? zone.tz : undefined}>
+      <Field label="Time zone" error={errors.zonename} hint={zone && zone.name !== 'UTC' ? zone.tz : undefined}>
         {(id) => (
           <>
             <input
@@ -182,7 +182,7 @@ function usage(u: { used: number; total: number }) {
       <div class="text-xs tabular-nums">
         {formatBytes(u.used)} of {formatBytes(u.total)}
       </div>
-      <Meter value={u.total ? u.used / u.total : 0} />
+      <Meter value={u.total ? u.used / u.total : 0} tone={u.total && u.used / u.total > 0.85 ? 'warn' : 'neutral'} />
     </div>
   );
 }
@@ -242,7 +242,7 @@ function FirmwareCard() {
         <p class="mt-3 border-t border-line pt-3 text-xs text-muted">
           Have an image file?{' '}
           <button type="button" class="text-accent hover:underline" onClick={() => setUploading(true)}>
-            Install it by hand
+            Install It by Hand
           </button>
         </p>
       )}

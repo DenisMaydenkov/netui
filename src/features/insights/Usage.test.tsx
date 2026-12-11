@@ -33,7 +33,7 @@ describe('usage history', () => {
 
   it('ranks devices and applications for this period', async () => {
     await usageTab();
-    const devices = (await screen.findByRole('heading', { name: 'Top Devices' })).closest('section')!;
+    const devices = (await screen.findByRole('heading', { name: 'Top Clients' })).closest('section')!;
     const rows = await within(devices).findAllByRole('listitem');
     // The recorded router WAN traffic is largest; the dev-container laptop is a named client.
     expect(rows[0]!.textContent).toMatch(/f4:52:46:08:dc:a5|This router/);

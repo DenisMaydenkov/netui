@@ -24,7 +24,7 @@ export function ApplyBar({
     <div class="sticky bottom-0 z-10 -mx-6 mt-4 border-t border-line bg-surface/95 px-6 py-3 backdrop-blur">
       {stale && (
         <div class="mb-3">
-          <Banner tone="warn" role="status" actions={<Button onClick={onReset}>Load latest</Button>}>
+          <Banner tone="warn" role="status" actions={<Button onClick={onReset}>Load Latest</Button>}>
             These settings were changed on the router (LuCI, ssh or another session) while you were editing.
           </Banner>
         </div>

@@ -46,7 +46,7 @@ export function SteeringCard() {
         label="Roaming assistant"
         hint={
           basicWifi
-            ? `Ask devices whose signal drops below ${ROAM_TRIGGER_DBM} dBm to move to a closer access point. BSS transition, which lets devices follow the request, needs the full WiFi package (System, Add-ons).`
+            ? `Ask devices whose signal drops below ${ROAM_TRIGGER_DBM} dBm to move to a closer access point. BSS transition, which lets devices follow the request, needs the full WiFi package (System, Add‑ons).`
             : `Ask devices whose signal drops below ${ROAM_TRIGGER_DBM} dBm to move to a closer access point. Turns on BSS transition and 802.11k on the WiFi networks so devices can follow the request.`
         }
         checked={draft.roaming}

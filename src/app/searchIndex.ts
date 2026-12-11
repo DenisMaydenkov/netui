@@ -55,7 +55,7 @@ const ENTRIES: Entry[] = [
   // System
   ['Device Name and Time Zone', '/settings/system', 'System', undefined, 'General', 'hostname timezone time clock ntp'],
   ['Router Password', '/settings/system', 'System', undefined, 'Router password', 'root password ssh luci'],
-  ['Admins and Read-Only Users', '/settings/system', 'System', undefined, 'Admins', 'users accounts viewer roles login'],
+  ['Admins and Read-Only Users', '/settings/system', 'System', undefined, 'Users', 'users accounts viewer roles login'],
   ['Secure Access (HTTPS)', '/settings/system', 'System', undefined, 'Secure access (HTTPS)', 'https ssl tls certificate redirect'],
   ['Firmware Updates', '/settings/system', 'System', undefined, 'Firmware', 'update upgrade sysupgrade flash image'],
   ['Backup and Restore', '/settings/system', 'System', undefined, 'Backup', 'backup restore export import settings'],

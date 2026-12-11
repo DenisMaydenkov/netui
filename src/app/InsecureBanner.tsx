@@ -38,7 +38,7 @@ export function InsecureBanner() {
           setHidden(true);
         }}
       >
-        Not now
+        Not Now
       </button>
     </div>
   );

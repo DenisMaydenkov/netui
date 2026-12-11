@@ -248,7 +248,7 @@ function PersonForm({
       <div class="px-5">
         {stale && (
           <div class="mt-3">
-            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
               This person changed on the router.
             </Banner>
           </div>

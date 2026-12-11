@@ -37,7 +37,7 @@ function Rows({ rows }: { rows: { key: string; label: preact.ComponentChildren; 
               {formatBytes(r.rx)} down · {formatBytes(r.tx)} up
             </span>
           </div>
-          <Meter value={(r.rx + r.tx) / max} />
+          <Meter value={(r.rx + r.tx) / max} tone="both" />
         </li>
       ))}
     </ul>
@@ -104,7 +104,7 @@ export function UsageInsights() {
         !usage.error && <Spinner />
       ) : (
         <div class="grid gap-4 lg:grid-cols-2">
-          <Card title="Top Devices">
+          <Card title="Top Clients">
             {hosts.length === 0 ? (
               <Empty>No traffic counted in this period yet.</Empty>
             ) : (

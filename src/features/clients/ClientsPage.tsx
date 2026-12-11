@@ -320,7 +320,7 @@ function Overview({ c }: { c: Client }) {
           [
             'MAC address',
             <span class="inline-flex items-center gap-2">
-              {c.randomMac && <Pill tone="accent">Private</Pill>}
+              {c.randomMac && <Pill>Private</Pill>}
               <span class="font-mono text-xs">{c.mac}</span>
             </span>,
           ],
@@ -422,7 +422,7 @@ function Settings({ c, subnets, dhcp, fw }: { c: Client; subnets: Subnet[]; dhcp
         )}
         {stale && (
           <div class="my-2">
-            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load latest</Button>}>
+            <Banner tone="warn" role="status" actions={<Button onClick={reset}>Load Latest</Button>}>
               This client's settings changed on the router.
             </Banner>
           </div>

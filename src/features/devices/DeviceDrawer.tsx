@@ -7,7 +7,7 @@ import { useApply } from '../../api/useApply';
 import { gatewayVlans, hasVlans } from '../../model/apPorts';
 import { vlanLabel } from '../../components/vlanStyle';
 import type { DeviceBackup, DeviceCredentials, ManagedDevice, SyncOutcome } from '../../api/types';
-import { apAddressKind, firmwareVersion, reserveApOps } from '../../model/devices';
+import { apAddressKind, reserveApOps } from '../../model/devices';
 import { displayName } from '../../model/clients';
 import { useClients, useSwitch } from '../../model/hooks';
 import { Link } from 'wouter-preact';
@@ -96,7 +96,7 @@ function ForgetManaged({ device, onClose, onForget }: { device: ManagedDevice; o
     >
       <div class="space-y-3 py-2 text-muted">
         {backupError && (
-          <Banner tone="warn" actions={<Button onClick={askBackup}>Try again</Button>}>
+          <Banner tone="warn" actions={<Button onClick={askBackup}>Try Again</Button>}>
             Could not ask it whether it kept its settings from before adoption ({backupError}). If it did, forgetting it now
             leaves them on it: <code>netui-agent restore</code> on the access point still puts them back.
           </Banner>
@@ -178,7 +178,7 @@ function AddressRow({ device }: { device: ManagedDevice }) {
         dhcp &&
         net.data && (
           <button type="button" class="text-xs text-accent hover:underline" disabled={apply.busy} onClick={keep}>
-            Keep this address
+            Keep This Address
           </button>
         )
       )}
@@ -216,7 +216,7 @@ function PortsSummary({ mac, online, monitor }: { mac: string; online: boolean; 
     <div class="flex items-center justify-between gap-4 py-2.5">
       <p class="text-muted">{text}</p>
       <Link href={`/settings/ports/${mac}`} class="shrink-0 font-medium text-accent hover:underline">
-        {monitor ? 'View ports' : 'Manage ports'}
+        {monitor ? 'View Ports' : 'Manage Ports'}
       </Link>
     </div>
   );
@@ -329,7 +329,6 @@ export function DeviceDrawer({ device, onClose }: { device: ManagedDevice; onClo
               ['Uplink', device.online ? uplinkLabel(uplinkOf(links.data, radios.data)) : '—'],
               ['IP address', <AddressRow device={device} />],
               ['MAC address', <span class="font-mono">{device.mac}</span>],
-              ['Firmware', `OpenWrt ${firmwareVersion(system.data?.board.release.description ?? device.release) ?? '—'}`],
               ['Uptime', info ? formatDuration(info.uptime) : '—'],
               ['Memory', mem !== undefined ? formatPercent(mem) : '—'],
             ]}
@@ -426,7 +425,7 @@ export function DeviceDrawer({ device, onClose }: { device: ManagedDevice; onClo
                   </span>
                 ) : (
                   <Button disabled={!!busy || readOnly} onClick={() => void run('creds', async () => setCreds(await deviceCredentials(device.mac)))}>
-                    Show SSH password
+                    Show SSH Password
                   </Button>
                 )}
               </div>

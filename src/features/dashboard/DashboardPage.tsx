@@ -2,7 +2,7 @@ import { useMemo } from 'preact/hooks';
 import { lazy, Suspense } from 'preact/compat';
 import { Link } from 'wouter-preact';
 import { firstError, useInterfaces, useManagedDevices, useSystemBoard, useSystemInfo, useThroughput, useUci } from '../../api/queries';
-import { findUplink, lanUplink, networkLabel, normalizeSystem, uplinkOnline, wanNetworks } from '../../model/network';
+import { PROTO_LABEL, findUplink, lanUplink, networkLabel, normalizeSystem, uplinkOnline, wanNetworks } from '../../model/network';
 import { clientAddresses, displayName, isOffline, type Client } from '../../model/clients';
 import { averageExperience } from '../../model/experience';
 import { topClientsByUsage } from '../../model/traffic';
@@ -124,7 +124,7 @@ function Hero() {
           <p class="mt-0.5 text-muted">
             {viaLan ? `${label} address` : 'WAN'} <span class="font-mono text-xs">{uplink.address}</span>
             {uplink.gateway && ` · via ${uplink.gateway}`}
-            {!viaLan && uplink.proto && ` · ${uplink.proto}`}
+            {!viaLan && uplink.proto && ` · ${PROTO_LABEL[uplink.proto] ?? uplink.proto}`}
           </p>
         )}
         <div class="mt-4 flex gap-8">
@@ -695,7 +695,7 @@ function TopClients() {
       icon={<IconClients size={16} />}
       actions={
         <Link href="/clients" class="text-accent hover:underline">
-          All clients
+          All Clients
         </Link>
       }
     >

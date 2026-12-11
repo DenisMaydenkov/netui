@@ -411,7 +411,7 @@ function ExtrasFields({
               label="Prefix size"
               stacked
               error={errors.ip6assign}
-              hint="Carved from the ISP's delegated prefix and the router's ULA prefix."
+              hint="Carved from the prefix your internet provider delegates and the router's ULA prefix."
             >
               {(id) => (
                 <select
@@ -672,7 +672,7 @@ function NetworkForm({
             <Banner
               tone="warn"
               role="status"
-              actions={<Button onClick={reset}>Load latest</Button>}
+              actions={<Button onClick={reset}>Load Latest</Button>}
             >
               This network was changed on the router while you were editing.
             </Banner>
@@ -1050,7 +1050,7 @@ export function NetworksPage() {
               setCreating(true);
             }}
           >
-            <IconPlus size={14} /> Create New Network
+            <IconPlus size={14} /> Create New
           </Button>
         ) : (
           sw && (

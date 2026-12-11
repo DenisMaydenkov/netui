@@ -76,7 +76,7 @@ export function FirmwarePanel({
             </Button>
           )}
           <Button disabled={busy} onClick={() => void fw.check()}>
-            {v.checking ? <Spinner /> : 'Check for updates'}
+            {v.checking ? <Spinner /> : 'Check for Updates'}
           </Button>
         </div>
       </div>
