@@ -655,9 +655,9 @@
   const boot = $('boot');
   const ticks = $('ticks');
   ticks.innerHTML = ROUTERS.map(() => '<i></i>').join('');
-  // Ease in and out: a calm start, quicker through the middle, then slowing
-  // down again so the last few can be read, the final one held before the UI.
-  const HOLD = [900, 750, 650, 580, 550, 550, 600, 700, 850, 1100];
+  // A steady beat, long enough to read each one; the last one is held a
+  // little longer before the UI.
+  const HOLD = [650, 650, 650, 650, 650, 650, 650, 650, 650, 1100];
   let introTimer = 0;
   function intro() {
     clearTimeout(introTimer);
