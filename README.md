@@ -708,6 +708,7 @@ Serve over HTTPS where possible; the session id is a bearer token (see Security)
 netui is released under the MIT license (see [LICENSE](LICENSE)).
 
 netui is an independent open-source project. It is not affiliated with,
-endorsed by or sponsored by any router or network equipment maker. OpenWrt
-and all other product names are trademarks of their respective owners and
-are used only to describe compatibility.
+endorsed by or sponsored by [OpenWrt](https://openwrt.org/) or any router or
+network equipment maker. *OpenWrt* is a registered trademark owned by
+Software Freedom Conservancy (SFC). All other product names are trademarks of
+their respective owners and are used only to describe compatibility.

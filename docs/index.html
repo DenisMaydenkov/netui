@@ -75,11 +75,17 @@
   .hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:3.5rem;align-items:center}
   .badge{display:inline-flex;align-items:center;gap:.55rem;padding:.3rem .75rem;border:1px solid var(--line);border-radius:99px;background:var(--surface);font-size:.85rem;font-weight:500;color:var(--fg2)}
   .badge .sep{color:var(--faint)}
+  a.badge{text-decoration:none} a.badge:hover{border-color:var(--accent);color:var(--fg)} .badge .arrow{color:var(--muted)}
+  /* The OpenWrt logo: official artwork, unmodified, at least 70 px wide, with a
+     quarter of its height clear around it, and always a link to openwrt.org. */
+  .madefor{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;margin:1.7rem 0 0;color:var(--muted);font-size:.92rem}
+  .owlogo{display:inline-block;padding:10px;margin:-10px 0;border-radius:8px} .owlogo:hover{background:var(--surface)}
+  .owlogo img{display:block;width:134px;height:40px}
   h1{font-size:clamp(2.4rem,4.6vw,3.55rem);line-height:1.05;letter-spacing:-.035em;font-weight:700;margin:1.1rem 0 1.1rem;text-wrap:balance}
   h1 .soft{color:var(--muted)} h1 .nb{white-space:nowrap}
   .lead{font-size:1.15rem;color:var(--fg2);margin:0 0 1.8rem;max-width:34rem}
   .cta{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center}
-  .facts{display:flex;flex-wrap:wrap;gap:.25rem 1.3rem;margin-top:1.6rem;color:var(--muted);font-size:.92rem}
+  .facts{display:flex;flex-wrap:wrap;gap:.25rem 1.3rem;margin-top:1.2rem;color:var(--muted);font-size:.92rem}
   .facts span{white-space:nowrap;display:inline-flex;align-items:center;gap:.5rem}
   .facts span::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--line-strong)}
 
@@ -287,13 +293,16 @@
 <header class="hero" id="top">
   <div class="wrap">
     <div>
-      <span class="badge"><span class="dot pulse"></span><span class="ver">v0.5.2</span><span class="sep">·</span>For OpenWrt 24.10 and 25.x</span>
+      <a class="badge" href="https://github.com/msjonker/netui/releases/latest"><span class="dot pulse"></span>Latest release <span class="ver">v0.5.2</span><span class="arrow">→</span></a>
       <h1>The <span class="nb">user-friendly</span> interface <span class="soft">for OpenWrt.</span></h1>
       <p class="lead">netui is a modern web interface for OpenWrt. Manage the router, WiFi, guests, extra access points and wireless mesh from one place, in plain language. No cloud, no account, and every change can be undone.</p>
       <div class="cta">
         <a class="btn btn-primary" href="#install">Install in a few minutes</a>
         <a class="btn btn-ghost" href="demo/">Try the live demo <span class="arrow">→</span></a>
       </div>
+      <p class="madefor">Made for
+        <a class="owlogo" href="https://openwrt.org/" title="OpenWrt, the project netui is made for (openwrt.org)"><picture><source srcset="assets/openwrt/openwrt_logo_text_horizontal_white.svg" media="(prefers-color-scheme: dark)"><img src="assets/openwrt/openwrt_logo_text_horizontal_blue_and_dark_blue.svg" width="134" height="40" alt="OpenWrt"></picture></a>
+        <span>versions 24.10 and 25.x</span></p>
       <p class="facts"><span>Free and open source (MIT)</span><span>Loads under 190 KB</span><span>Runs alongside LuCI</span><span>Any router hardware</span></p>
     </div>
 
@@ -557,7 +566,7 @@
   <div class="wrap">
     <div>
       <p><b style="color:var(--fg)">netui</b> is released under the MIT license.</p>
-      <p>netui is an independent open-source project. It is not affiliated with, endorsed by or sponsored by any router or network equipment maker. OpenWrt and all other product names are trademarks of their respective owners and are used only to describe compatibility.</p>
+      <p>netui is an independent open-source project. It is not affiliated with, endorsed by or sponsored by <a href="https://openwrt.org/">OpenWrt</a> or any router or network equipment maker. <i>OpenWrt</i> is a registered trademark owned by Software Freedom Conservancy (SFC); its logo appears here only as a link to <a href="https://openwrt.org/">openwrt.org</a>. All other product names are trademarks of their respective owners and are used only to describe compatibility.</p>
     </div>
     <ul>
       <li><a href="https://github.com/msjonker/netui">Source</a></li>
