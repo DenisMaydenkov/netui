@@ -6,7 +6,7 @@ import { router } from './fakeRouter';
 
 /** Waits for the review dialog and returns its text. */
 export async function review(): Promise<HTMLElement> {
-  return screen.findByRole('dialog', { name: 'Review changes' });
+  return screen.findByRole('dialog', { name: 'Review Changes' });
 }
 
 /** Applies from the review dialog and waits for the confirmed result. */
