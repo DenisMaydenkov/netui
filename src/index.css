@@ -8,30 +8,35 @@
  * than raw colors so both themes stay consistent.
  */
 :root {
-  --bg: #f3f5f8;
+  --bg: #f4f5f7;
   --surface: #ffffff;
-  --subtle: #f6f6f8;
-  --hover: #f0f1f3;
-  --line: #e5e8ec;
-  --line-strong: #d3d7dd;
-  --fg: #0f172a;
+  --subtle: #f7f8fa;
+  --hover: #f0f2f5;
+  --line: #e6e8ec;
+  --line-strong: #d6d9df;
+  --fg: #12151b;
   --logo: url(/logo-light.webp);
-  --muted: #6b7380;
-  --faint: #b6bbc2;
-  --accent: #0b6bff;
-  --accent-hover: #0056d6;
-  --accent-soft: #eaf2ff;
-  --ok: #38cc65;
-  --ok-soft: #e6f8ec;
-  --warn: #ff8f1f;
-  --warn-soft: #fff3e5;
-  --bad: #f03a3e;
-  --bad-soft: #feebec;
-  --violet: #8f55ee;
-  --violet-soft: #f2ebfe;
+  --muted: #6b7280;
+  --faint: #a7adb7;
+  /*
+   * One brand hue, from the logo's blue -> cyan: the blue end for actions,
+   * links and download; the cyan end ("live") for upload and things in motion.
+   * Everything else is neutral; green/amber/red only ever mean ok/warning/problem.
+   */
+  --accent: #1557f0;
+  --accent-hover: #0f47cc;
+  --accent-soft: #edf2fe;
+  --live: #0891b2;
+  --live-soft: #e6f7fa;
+  --ok: #16a34a;
+  --ok-soft: #e8f6ed;
+  --warn: #d97706;
+  --warn-soft: #fdf3e3;
+  --bad: #dc2626;
+  --bad-soft: #fdecec;
   --rail: #ffffff;
   --shadow: 0 8px 24px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.04);
-  --card: 0 1px 2px rgb(16 24 40 / 0.04), 0 2px 8px rgb(16 24 40 / 0.04);
+  --card: 0 1px 2px rgb(16 24 40 / 0.04);
   /* The ports front panel: a light bezel with white sockets. */
   --port-panel: #e8ebef;
   --port-socket: #ffffff;
@@ -40,27 +45,27 @@
 
 /* Dark: chosen in the account menu (data-theme), or the system's choice. */
 :root[data-theme="dark"] {
-  --bg: #0f1012;
-  --surface: #18191c;
-  --subtle: #1f2023;
-  --hover: #24262a;
+  --bg: #0d0f13;
+  --surface: #15181e;
+  --subtle: #1b1f26;
+  --hover: #22262e;
   --line: rgb(255 255 255 / 0.07);
   --line-strong: rgb(255 255 255 / 0.12);
-  --fg: #f4f5f6;
-  --muted: #a1a6ae;
-  --faint: #5d626a;
-  --accent: #4797ff;
-  --accent-hover: #6aabff;
-  --accent-soft: rgb(77 148 255 / 0.14);
-  --ok: #4ad677;
-  --ok-soft: #15301f;
-  --warn: #ffa046;
-  --warn-soft: #3a2812;
+  --fg: #eef0f3;
+  --muted: #9198a3;
+  --faint: #59606b;
+  --accent: #4c8dff;
+  --accent-hover: #74a6ff;
+  --accent-soft: rgb(76 141 255 / 0.13);
+  --live: #22d3ee;
+  --live-soft: rgb(34 211 238 / 0.1);
+  --ok: #34d399;
+  --ok-soft: rgb(52 211 153 / 0.12);
+  --warn: #fbbf24;
+  --warn-soft: rgb(251 191 36 / 0.12);
   --bad: #ff5a5e;
-  --bad-soft: #3b1b1c;
-  --violet: #a67bff;
-  --violet-soft: rgb(166 123 255 / 0.14);
-  --rail: #1a1b1e;
+  --bad-soft: rgb(255 90 94 / 0.13);
+  --rail: #111318;
   --shadow: 0 8px 24px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
   --card: inset 0 1px 0 rgb(255 255 255 / 0.03);
   --port-panel: #1f2228;
@@ -71,27 +76,27 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0f1012;
-    --surface: #18191c;
-    --subtle: #1f2023;
-    --hover: #24262a;
+    --bg: #0d0f13;
+    --surface: #15181e;
+    --subtle: #1b1f26;
+    --hover: #22262e;
     --line: rgb(255 255 255 / 0.07);
     --line-strong: rgb(255 255 255 / 0.12);
-    --fg: #f4f5f6;
-    --muted: #a1a6ae;
-    --faint: #5d626a;
-    --accent: #4797ff;
-    --accent-hover: #6aabff;
-    --accent-soft: rgb(77 148 255 / 0.14);
-    --ok: #4ad677;
-    --ok-soft: #15301f;
-    --warn: #ffa046;
-    --warn-soft: #3a2812;
+    --fg: #eef0f3;
+    --muted: #9198a3;
+    --faint: #59606b;
+    --accent: #4c8dff;
+    --accent-hover: #74a6ff;
+    --accent-soft: rgb(76 141 255 / 0.13);
+    --live: #22d3ee;
+    --live-soft: rgb(34 211 238 / 0.1);
+    --ok: #34d399;
+    --ok-soft: rgb(52 211 153 / 0.12);
+    --warn: #fbbf24;
+    --warn-soft: rgb(251 191 36 / 0.12);
     --bad: #ff5a5e;
-    --bad-soft: #3b1b1c;
-    --violet: #a67bff;
-    --violet-soft: rgb(166 123 255 / 0.14);
-    --rail: #1a1b1e;
+    --bad-soft: rgb(255 90 94 / 0.13);
+    --rail: #111318;
     --shadow: 0 8px 24px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
     --card: inset 0 1px 0 rgb(255 255 255 / 0.03);
     --port-panel: #1f2228;
@@ -120,8 +125,8 @@
   --color-warn-soft: var(--warn-soft);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
-  --color-violet: var(--violet);
-  --color-violet-soft: var(--violet-soft);
+  --color-live: var(--live);
+  --color-live-soft: var(--live-soft);
   --color-rail: var(--rail);
   --color-port-panel: var(--port-panel);
   --color-port-socket: var(--port-socket);
@@ -185,6 +190,34 @@
   .table tbody tr[aria-selected="true"] {
     @apply bg-accent-soft;
   }
+}
+
+/*
+ * Motion: a status dot that breathes while things are live, and dashes that
+ * run along a link while traffic flows. Off for anyone who asks for less motion.
+ */
+.pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: pulse 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes pulse {
+  0% { transform: scale(1); opacity: 0.55; }
+  80%, 100% { transform: scale(2.6); opacity: 0; }
+}
+.flow {
+  stroke-dasharray: 3 11;
+  stroke-linecap: round;
+  animation: flow 1.2s linear infinite;
+}
+@keyframes flow {
+  to { stroke-dashoffset: -14; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse::after, .flow { animation: none; }
 }
 
 /* uPlot */

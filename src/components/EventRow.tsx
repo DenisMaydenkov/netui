@@ -21,18 +21,9 @@ const ICON: Record<EventCategory, (p: { size?: number; class?: string }) => JSX.
 export function EventIcon({ e, size = 16 }: { e: Pick<NetEvent, 'category' | 'severity'>; size?: number }) {
   const Icon = ICON[e.category];
   const tone =
-    e.severity === 'error'
-      ? 'bg-bad-soft text-bad'
-      : e.severity === 'warning'
-        ? 'bg-warn-soft text-warn'
-        : e.category === 'internet' || e.category === 'clients'
-          ? 'bg-accent-soft text-accent'
-          : 'bg-subtle text-muted';
+    e.severity === 'error' ? 'bg-bad-soft text-bad' : e.severity === 'warning' ? 'bg-warn-soft text-warn' : 'bg-subtle text-muted';
   return (
-    <span
-      class={cx('flex size-7 shrink-0 items-center justify-center rounded-full', tone)}
-      title={CATEGORY_LABEL[e.category]}
-    >
+    <span class={cx('flex size-7 shrink-0 items-center justify-center rounded-full', tone)} title={CATEGORY_LABEL[e.category]}>
       <Icon size={size} />
     </span>
   );

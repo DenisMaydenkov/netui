@@ -15,10 +15,6 @@ function resolve(color: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(color).trim() || '#808893';
 }
 
-function withAlpha(hex: string, alpha: string): string {
-  return /^#[0-9a-f]{6}$/i.test(hex) ? `${hex}${alpha}` : hex;
-}
-
 /**
  * x range in seconds. uPlot widens a zero-width span by orders of magnitude, so
  * with fewer than two samples a single timestamp spans years; show the last
@@ -37,6 +33,17 @@ export function xRange(min: number | null, max: number | null, now = Date.now() 
  */
 export function drawable(data: uPlot.AlignedData): uPlot.AlignedData {
   return data[0].length < 2 ? (data.map(() => []) as unknown as uPlot.AlignedData) : data;
+}
+
+/** The series color fading from the top of the plot to nothing at the axis. */
+function fade(color: string): uPlot.Series.Fill {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
+  return (u) => {
+    const g = u.ctx.createLinearGradient(0, u.bbox.top, 0, u.bbox.top + u.bbox.height);
+    g.addColorStop(0, `${color}38`);
+    g.addColorStop(1, `${color}00`);
+    return g;
+  };
 }
 
 /** Re-render when the theme changes: the account menu's choice or the system's. */
@@ -72,7 +79,8 @@ export function TimeSeriesChart({
     const host = el.current!;
     const line = resolve('--line');
     const muted = resolve('--muted');
-    const grid = { stroke: line, width: 1 };
+    const grid = { stroke: line, width: 1, dash: [2, 4] };
+    const smooth = uPlot.paths?.spline?.();
     const opts: uPlot.Options = {
       width: host.clientWidth || 300,
       height,
@@ -100,8 +108,9 @@ export function TimeSeriesChart({
           return {
             label: s.label,
             stroke: c,
-            fill: withAlpha(c, '1f'),
+            fill: fade(c),
             width: 1.75,
+            paths: smooth,
             points: { show: false },
           };
         }),

@@ -162,7 +162,7 @@ export function SpeedTestCard({ fw, sqm }: { fw?: UciConfig; sqm?: UciConfig }) 
               <Stat
                 label="Upload"
                 value={
-                  <span class="inline-flex items-center gap-1 text-violet">
+                  <span class="inline-flex items-center gap-1 text-live">
                     <IconArrowUp size={16} />
                     {mbps(last.upload)}
                   </span>

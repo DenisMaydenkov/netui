@@ -1,8 +1,9 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useId } from 'preact/hooks';
 
-// Shared presentational primitives: flat white
-// cards with 1px borders, dense 13px type, blue primary actions.
+// Shared presentational primitives: flat cards with 1px borders, dense 13px
+// type, one brand blue for actions. Color carries meaning (status, live data),
+// never decoration: card icons stay neutral.
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ');
@@ -50,15 +51,15 @@ export function Card({
   class?: string;
   /** No body padding, for tables. */
   flush?: boolean;
-  /** Small tinted icon before the title. */
+  /** Small neutral icon before the title. */
   icon?: ComponentChildren;
 }) {
   return (
     <section class={cx('rounded-lg border border-line bg-surface shadow-card', flush && 'overflow-hidden', cls)}>
       {(title || actions) && (
         <header class={cx('flex h-14 items-center justify-between gap-2 px-5', flush && 'border-b border-line')}>
-          <h2 class="flex items-center gap-2.5 text-sm font-semibold">
-            {icon && <span class="grid size-7 place-items-center rounded-lg bg-accent-soft text-accent">{icon}</span>}
+          <h2 class="flex items-center gap-2 text-sm font-semibold">
+            {icon && <span class="text-muted">{icon}</span>}
             {title}
           </h2>
           {actions && <div class="flex items-center gap-2 text-xs">{actions}</div>}
@@ -343,8 +344,9 @@ const DOT: Record<Tone, string> = {
   accent: 'bg-accent',
 };
 
-export function Dot({ tone }: { tone: Tone }) {
-  return <span class={cx('inline-block size-2 shrink-0 rounded-full', DOT[tone])} aria-hidden="true" />;
+/** A status dot; `pulse` makes it breathe, for things that are live right now. */
+export function Dot({ tone, pulse }: { tone: Tone; pulse?: boolean }) {
+  return <span class={cx('relative inline-block size-2 shrink-0 rounded-full', DOT[tone], pulse && 'pulse')} aria-hidden="true" />;
 }
 
 export function Banner({
@@ -385,7 +387,10 @@ export function Empty({ children }: { children: ComponentChildren }) {
 export function Meter({ value, tone = 'accent' }: { value: number; tone?: Tone }) {
   return (
     <div class="h-1.5 w-full overflow-hidden rounded-full bg-subtle" role="meter" aria-valuenow={Math.round(value * 100)}>
-      <div class={cx('h-full rounded-full', DOT[tone])} style={{ width: `${Math.min(100, Math.max(0, value * 100))}%` }} />
+      <div
+        class={cx('h-full rounded-full transition-[width] duration-700', tone === 'neutral' ? 'bg-muted' : DOT[tone])}
+        style={{ width: `${Math.min(100, Math.max(0, value * 100))}%` }}
+      />
     </div>
   );
 }
@@ -399,5 +404,26 @@ export function LoadError({ error }: { error: Error | null }) {
         Could not read from the router: {error.message}
       </Banner>
     </div>
+  );
+}
+
+/** A tiny trend line in the current text color; nothing until there are two points. */
+export function Sparkline({ values, class: cls }: { values: number[]; class?: string }) {
+  if (values.length < 2) return null;
+  const W = 96;
+  const H = 28;
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  // A flat line sits in the middle, not along the bottom.
+  if (max - min < 1e-9) [min, max] = [min - 1, max + 1];
+  const pts = values.map((v, i) => [2 + (i / (values.length - 1)) * (W - 6), H - 3 - ((v - min) / (max - min)) * (H - 8)] as const);
+  const line = 'M' + pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L');
+  const [lx, ly] = pts[pts.length - 1]!;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} class={cx('h-7 w-24 shrink-0', cls)} aria-hidden="true">
+      <path d={`${line}L${lx},${H}L2,${H}Z`} fill="currentColor" opacity="0.08" />
+      <path d={line} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+      <circle cx={lx} cy={ly} r="2.2" fill="currentColor" />
+    </svg>
   );
 }

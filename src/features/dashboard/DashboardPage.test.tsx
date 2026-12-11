@@ -65,11 +65,20 @@ describe('Dashboard', () => {
     expect(screen.getAllByRole('link', { name: 'System Log' })).toHaveLength(2);
   });
 
+  it('says how the internet is doing in a sentence, with the same device count as the health strip', async () => {
+    renderApp('#/');
+    const hero = await screen.findByRole('region', { name: 'Internet connection' });
+    await waitFor(() => expect(within(hero).getByRole('heading').textContent).toMatch(/^Your internet is up, \d+ devices? connected$/));
+    const said = Number(/(\d+) device/.exec(within(hero).getByRole('heading').textContent!)![1]);
+    expect(Number(screen.getByText('Devices online').nextElementSibling!.textContent)).toBe(said);
+    expect(within(hero).getByText(/^Online for /)).toBeTruthy();
+  });
+
   it('counts the clients connected now, as the Clients page does, not a known device that is away', async () => {
     // A named host with no lease and no association: known, but not here.
     router.configs.dhcp!.away = { '.anonymous': false, '.index': 99, '.name': 'away', '.type': 'host', name: 'tablet', mac: ['02:00:00:00:00:99'] };
     renderApp('#/');
-    const total = () => Number((screen.getByText('Total').parentElement!.textContent ?? '').replace(/\D/g, ''));
+    const total = () => Number(screen.getByText('Devices online').nextElementSibling!.textContent!.replace(/\D/g, ''));
     await waitFor(() => expect(total()).toBeGreaterThan(0));
     const dashboard = total();
     location.hash = '#/clients';

@@ -12,7 +12,6 @@ import { SpeedLimit } from './SpeedLimit';
 import { useApply } from '../../api/useApply';
 import {
   clientAddresses,
-  clientKind,
   clientSettings,
   clientSettingsOps,
   displayName,
@@ -30,26 +29,14 @@ import { traffic } from '../../model/traffic';
 import type { UciConfig } from '../../api/types';
 import { formatBitrate, formatBytes, formatDuration } from '../../lib/format';
 import { normalizeMac } from '../../lib/mac';
-import { useFullOuiTable, vendorLabel, type DeviceKind } from '../../lib/oui';
+import { useFullOuiTable, vendorLabel } from '../../lib/oui';
 import { useDraft } from '../../lib/useDraft';
 import { Drawer, Modal } from '../../components/overlay';
 import { TimeSeriesChart } from '../../components/TimeSeriesChart';
+import { ClientIcon } from '../../components/ClientIcon';
 import {
   IconBlock,
-  IconCamera,
-  IconChip,
-  IconClients,
-  IconEthernet,
-  IconGamepad,
-  IconLaptop,
-  IconPhone,
-  IconPrinter,
-  IconRouter,
   IconSearch,
-  IconServer,
-  IconSpeaker,
-  IconTv,
-  IconWifi,
   SignalBars,
 } from '../../components/icons';
 import {
@@ -116,26 +103,6 @@ function Connection({ c }: { c: Client }) {
   );
 }
 
-const KIND_ICON: Record<DeviceKind, (p: { size?: number; class?: string }) => preact.JSX.Element> = {
-  phone: IconPhone,
-  computer: IconLaptop,
-  tv: IconTv,
-  console: IconGamepad,
-  speaker: IconSpeaker,
-  iot: IconChip,
-  camera: IconCamera,
-  printer: IconPrinter,
-  network: IconRouter,
-  nas: IconServer,
-};
-
-function ClientIcon({ c, size = 16 }: { c: Client; size?: number }) {
-  if (c.block?.enabled) return <IconBlock size={size} class="text-bad" />;
-  const kind = clientKind(c);
-  const Icon = kind ? KIND_ICON[kind] : c.wireless ? IconWifi : c.wired ? IconEthernet : IconClients;
-  return <Icon size={size} class={c.wireless ? 'text-accent' : isOffline(c) ? 'text-faint' : 'text-muted'} />;
-}
-
 const experienceOf = clientExperience;
 
 function Experience({ c }: { c: Client }) {
@@ -156,7 +123,7 @@ function Activity({ c }: { c: Client }) {
   if (st && (st.down != null || st.up != null)) {
     return (
       <span class="tabular-nums">
-        <span class="text-accent">↓</span> {rate(st.down)} <span class="ml-1 text-violet">↑</span> {rate(st.up)}
+        <span class="text-accent">↓</span> {rate(st.down)} <span class="ml-1 text-live">↑</span> {rate(st.up)}
       </span>
     );
   }

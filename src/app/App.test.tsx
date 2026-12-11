@@ -80,7 +80,7 @@ describe('App', () => {
 
   it('renders the dashboard from the recorded router', async () => {
     renderApp();
-    await screen.findByText('Online');
+    await screen.findByText(/^Online for /);
     // Hostname from system.board, the LAN subnet from the live interface.
     const board = (await import('../../test/fixtures')).fixtures.systemBoard();
     expect((await screen.findAllByText(board.hostname)).length).toBeGreaterThan(0);

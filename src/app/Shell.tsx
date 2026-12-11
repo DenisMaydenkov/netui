@@ -43,7 +43,10 @@ function RailLink({ href, label, active, children }: { href: string; label: stri
       aria-current={active ? 'page' : undefined}
       class={cx(
         'group relative flex size-10 items-center justify-center rounded-lg transition-colors',
-        active ? 'bg-accent text-white shadow-sm shadow-accent/30' : 'text-muted hover:bg-hover hover:text-fg',
+        // Active: a soft tint and a brand bar on the rail's edge (along the top on phones).
+        active
+          ? 'bg-accent-soft text-accent before:absolute before:-top-2 before:h-[3px] before:w-5 before:rounded-b before:bg-linear-to-r before:from-accent before:to-live md:before:top-2.5 md:before:-left-2 md:before:h-5 md:before:w-[3px] md:before:rounded-r md:before:rounded-bl-none md:before:bg-linear-to-b'
+          : 'text-muted hover:bg-hover hover:text-fg',
       )}
     >
       {children}
@@ -62,7 +65,7 @@ function InternetStatus() {
   const online = uplinkOnline(up, devices.data);
   return (
     <span class="hidden h-7 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs font-medium sm:inline-flex">
-      <Dot tone={online ? 'ok' : 'bad'} />
+      <Dot tone={online ? 'ok' : 'bad'} pulse={online} />
       {online ? 'Internet' : 'Offline'}
     </span>
   );
@@ -163,7 +166,7 @@ export function Shell({
           <Notifications />
           <details class="relative">
             <summary
-              class="flex size-7 cursor-pointer list-none items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent uppercase [&::-webkit-details-marker]:hidden"
+              class="flex size-7 cursor-pointer list-none items-center justify-center rounded-full bg-linear-to-br from-accent to-live text-xs font-semibold text-white uppercase [&::-webkit-details-marker]:hidden"
               title={`Signed in as ${username}${readOnly ? ' (read-only)' : ''}`}
               aria-label="Account"
             >
