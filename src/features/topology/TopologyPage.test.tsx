@@ -60,10 +60,12 @@ describe('Topology', () => {
     expect(within(internet).getByText('Online')).toBeTruthy();
   });
 
-  it('draws links down the left edge, with an elbow into each branch', () => {
-    // Straight down, a rounded corner, then across into the node.
-    expect(wirePath({ x: 28, y: 100 }, { x: 70, y: 300 })).toBe('M28,100V286Q28,300 42,300H70');
-    // Internet to gateway: one above the other.
-    expect(wirePath({ x: 28, y: 40 }, { x: 28, y: 120 })).toBe('M28,40V120');
+  it('draws links top down on a wide screen, and as elbows down the left edge on a phone', () => {
+    // Top down: a short drop, then an S from the gateway into a branch.
+    expect(wirePath({ x: 500, y: 100 }, { x: 200, y: 200 }, true)).toBe('M500,100V112C500,156 200,156 200,200');
+    // On a phone: straight down, a rounded corner, then across into the node.
+    expect(wirePath({ x: 28, y: 100 }, { x: 70, y: 300 }, false)).toBe('M28,100V286Q28,300 42,300H70');
+    // One right above the other: straight.
+    expect(wirePath({ x: 28, y: 40 }, { x: 28, y: 120 }, true)).toBe('M28,40V120');
   });
 });

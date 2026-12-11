@@ -23,11 +23,11 @@ import { Dot, LoadError, Page, Pill, Spinner, cx } from '../../components/ui';
 
 // Topology, drawn like the dashboard's connection card: round nodes with a
 // status dot, curved links between them, and dashes running along a link
-// while it carries devices. Internet -> gateway -> one lane per branch (the
-// wired ports, each radio, each access point) with its devices as chips.
-// A tree down the left edge at every width.
-// The links are measured from the laid-out nodes (data-node), so the layout
-// stays plain HTML.
+// while it carries devices. Top down: the internet, the gateway, then a column
+// per branch (the wired ports, each radio, each access point) with its devices
+// listed under it. On a phone the same tree runs down the left edge. The links
+// are measured from the laid-out nodes (data-node), so the layout stays plain
+// HTML.
 
 type Tone = 'up' | 'down' | 'off';
 
@@ -72,10 +72,10 @@ function ClientChip({ c }: { c: TopoClient }) {
     <Link
       href={`/clients/${c.mac}`}
       title={[c.name, c.ip, c.port && (c.port === 'mesh' ? 'through the mesh' : `port ${c.port}`), c.ssid].filter(Boolean).join(' · ')}
-      class="inline-flex h-8 max-w-60 items-center gap-1.5 rounded-full border border-line bg-subtle pr-3 pl-2.5 transition-colors hover:border-accent hover:text-accent"
+      class="inline-flex h-8 max-w-60 items-center gap-1.5 rounded-full border border-line bg-subtle pr-3 pl-2.5 transition-colors hover:border-accent hover:text-accent md:flex md:w-full md:max-w-none"
     >
       {c.signal != null ? <SignalBars dbm={c.signal} /> : <IconEthernet size={13} class="shrink-0 text-muted" />}
-      <span class="truncate">{c.name}</span>
+      <span class="min-w-0 flex-1 truncate">{c.name}</span>
       {c.port && <span class="shrink-0 font-mono text-[11px] text-muted">{c.port}</span>}
     </Link>
   );
@@ -84,7 +84,7 @@ function ClientChip({ c }: { c: TopoClient }) {
 function Chips({ clients, empty = 'No devices connected.' }: { clients: TopoClient[]; empty?: string }) {
   if (clients.length === 0) return <p class="text-xs text-faint">{empty}</p>;
   return (
-    <ul class="flex flex-wrap gap-1.5">
+    <ul class="flex flex-wrap gap-1.5 md:flex-col md:flex-nowrap">
       {clients.map((c) => (
         <li key={c.mac}>
           <ClientChip c={c} />
@@ -94,7 +94,7 @@ function Chips({ clients, empty = 'No devices connected.' }: { clients: TopoClie
   );
 }
 
-/** One branch off the gateway: its node on the line, a card with what hangs off it. */
+/** One branch off the gateway: its node, what it is, and the devices on it (a column on wide screens). */
 function Lane({
   node,
   icon,
@@ -119,35 +119,34 @@ function Lane({
   children?: ComponentChildren;
 }) {
   return (
-    <div class="flex items-start gap-3">
-      <div class="pt-2.5">
-        <Bead node={node} icon={icon} tone={tone} />
-      </div>
-      <section class="min-w-0 flex-1 rounded-lg border border-line bg-surface p-4 shadow-card">
-        <header class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <div class="min-w-0">
-            {href ? (
-              <Link href={href} aria-label={label} class="font-semibold hover:text-accent">
-                {title}
-              </Link>
-            ) : (
-              <span class="font-semibold">{title}</span>
-            )}
-            {meta && <span class="ml-2 text-xs text-muted">{meta}</span>}
+    <section class="flex items-start gap-3 md:w-60 md:shrink-0 md:flex-col md:items-center md:gap-2.5">
+      <Bead node={node} icon={icon} tone={tone} />
+      <div class="min-w-0 flex-1 md:w-full">
+        <header class="md:text-center">
+          {href ? (
+            <Link href={href} aria-label={label} class="font-semibold hover:text-accent">
+              {title}
+            </Link>
+          ) : (
+            <span class="font-semibold">{title}</span>
+          )}
+          <div class="text-xs text-muted">
+            {meta}
+            {meta && count != null && ' · '}
+            {count}
           </div>
-          {count != null && <span class="text-xs text-muted tabular-nums">{count}</span>}
         </header>
-        {extra && <div class="mt-2.5">{extra}</div>}
+        {extra && <div class="mt-2 md:flex md:justify-center">{extra}</div>}
         {children && <div class="mt-3">{children}</div>}
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }
 
 function Ssids({ ssids, empty }: { ssids: string[]; empty: string }) {
   if (ssids.length === 0) return <p class="text-xs text-faint">{empty}</p>;
   return (
-    <div class="flex flex-wrap gap-1">
+    <div class="flex flex-wrap gap-1 md:justify-center">
       {ssids.map((s) => (
         <Pill key={s} tone="accent">
           {s}
@@ -211,9 +210,18 @@ function AccessPointLane({ d, clients }: { d: ManagedDevice; clients: TopoClient
 type Wire = { from: string; to: string; up: boolean; busy: boolean; color: string };
 type Pt = { x: number; y: number };
 
-/** Down the spine from one node, then a rounded elbow across into the next. */
-export function wirePath(s: Pt, t: Pt): string {
+/**
+ * Top down (`down`): an S from one node down into the next. On a phone: down
+ * the spine, then a rounded elbow across into the node.
+ */
+export function wirePath(s: Pt, t: Pt, down: boolean): string {
   if (Math.abs(t.x - s.x) < 1) return `M${s.x},${s.y}V${t.y}`;
+  if (down) {
+    // A short drop first, so the fan starts below the node's label.
+    const y0 = Math.min(s.y + 12, t.y);
+    const my = (y0 + t.y) / 2;
+    return `M${s.x},${s.y}V${y0}C${s.x},${my} ${t.x},${my} ${t.x},${t.y}`;
+  }
   const r = Math.min(14, Math.abs(t.y - s.y), Math.abs(t.x - s.x));
   const dir = t.x > s.x ? 1 : -1;
   return `M${s.x},${s.y}V${t.y - r}Q${s.x},${t.y} ${s.x + dir * r},${t.y}H${t.x}`;
@@ -229,17 +237,21 @@ function useWires(box: { current: HTMLDivElement | null }, wires: Wire[]) {
     if (!el) return;
     const draw = () => {
       const base = el.getBoundingClientRect();
-      const at = (id: string): Pt | undefined => {
+      const at = (id: string): (Pt & { r: number }) | undefined => {
         const n = el.querySelector(`[data-node="${id}"]`);
         if (!n) return undefined;
         const r = n.getBoundingClientRect();
-        return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2 };
+        return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2, r: r.height / 2 };
       };
+      // The columns sit side by side from md (768 px) up, as the classes below say.
+      const down = typeof matchMedia === 'function' && matchMedia('(min-width: 768px)').matches;
       setPaths(
         latest.current.flatMap((w) => {
           const s = at(w.from);
           const t = at(w.to);
-          return s && t ? [{ ...w, d: wirePath(s, t) }] : [];
+          if (!s || !t) return [];
+          // Top down, a link leaves the bottom of a node and enters the top of the next.
+          return [{ ...w, d: down ? wirePath({ x: s.x, y: s.y + s.r }, { x: t.x, y: t.y - t.r }, true) : wirePath(s, t, false) }];
         }),
       );
     };
@@ -321,90 +333,99 @@ export function TopologyPage() {
           <Spinner />
         </div>
       ) : (
-        <div ref={box} class="relative">
-          <svg class="pointer-events-none absolute inset-0 size-full overflow-visible" fill="none" stroke-width="2" aria-hidden="true">
-            {wires.map((w) => (
-              <g key={`${w.from}>${w.to}`}>
-                <path d={w.d} stroke={w.up ? 'var(--line-strong)' : 'var(--faint)'} stroke-dasharray={w.up ? undefined : '4 5'} />
-                {w.busy && <path d={w.d} stroke={w.color} class="flow" />}
-              </g>
-            ))}
-          </svg>
+        <div class="overflow-x-auto pb-4">
+          <div ref={box} class="relative md:mx-auto md:w-max md:min-w-full">
+            <svg class="pointer-events-none absolute inset-0 size-full overflow-visible" fill="none" stroke-width="2" aria-hidden="true">
+              {wires.map((w) => (
+                <g key={`${w.from}>${w.to}`}>
+                  <path d={w.d} stroke={w.up ? 'var(--line-strong)' : 'var(--faint)'} stroke-dasharray={w.up ? undefined : '4 5'} />
+                  {w.busy && <path d={w.d} stroke={w.color} class="flow" />}
+                </g>
+              ))}
+            </svg>
 
-          <div class="relative flex flex-col gap-6">
-            <Link href="/settings/internet" aria-label="Internet settings" class="group flex items-center gap-3 self-start">
-              <Bead node="internet" icon={<IconGlobe size={22} />} tone={internet.online ? 'up' : 'down'} size="lg" />
-              <span class="min-w-0">
-                <span class="block font-semibold group-hover:text-accent">Internet</span>
-                <span class={cx('inline-flex items-center gap-1.5 text-xs font-medium', internet.online ? 'text-ok' : 'text-bad')}>
-                  <Dot tone={internet.online ? 'ok' : 'bad'} pulse={internet.online} />
-                  <span>{internet.online ? 'Online' : 'Offline'}</span>
-                </span>
-                <span class="block text-xs break-words text-muted">{internetLine}</span>
-              </span>
-            </Link>
-
-            <Link href="/" aria-label="Gateway dashboard" class="group flex items-center gap-3 self-start">
-              <Bead node="gateway" icon={<IconRouter size={24} />} tone="up" main size="lg" />
-              <span class="min-w-0">
-                <span class="block font-semibold group-hover:text-accent">{gateway.name ?? 'Gateway'}</span>
-                <span class="block text-xs text-muted">
-                  {[gateway.model, gateway.firmware && `OpenWrt ${gateway.firmware}`].filter(Boolean).join(' · ')}
-                </span>
-                {gateway.uptime != null && <span class="block text-xs text-muted">Up {formatDuration(gateway.uptime)}</span>}
-              </span>
-            </Link>
-
-            <div class="flex flex-col gap-4 pl-6 sm:pl-12">
-              <Lane
-                node="wired"
-                icon={<IconEthernet size={18} />}
-                tone={topo.ports.some((p) => p.carrier) || wiredCount > 0 ? 'up' : 'off'}
-                title="Wired"
-                meta={topo.ports.length ? `${topo.ports.filter((p) => p.carrier).length} of ${topo.ports.length} ports linked` : undefined}
-                count={plural(wiredCount, 'device')}
-                extra={
-                  topo.ports.length > 0 ? (
-                    <PortPanel>
-                      {topo.ports.map((p) => (
-                        <PortTile key={p.name} p={p} />
-                      ))}
-                    </PortPanel>
-                  ) : (
-                    <p class="text-xs text-faint">No ports reported.</p>
-                  )
-                }
+            <div class="relative flex flex-col gap-6 md:gap-12">
+              {/* On wide screens the nodes stand on the center line, their labels beside them. */}
+              <Link
+                href="/settings/internet"
+                aria-label="Internet settings"
+                class="group relative flex items-center gap-3 self-start md:self-center"
               >
-                {topo.wired.length === 0 ? (
-                  <Chips clients={[]} empty="No wired devices." />
-                ) : (
-                  <div class="space-y-3">
-                    {topo.wired.map((g) => (
-                      <section key={g.network} aria-label={`${g.label} clients`}>
-                        <h3 class="mb-1.5 text-xs font-semibold text-muted">{g.label}</h3>
-                        <Chips clients={g.clients} />
-                      </section>
-                    ))}
-                  </div>
-                )}
-              </Lane>
-              {topo.radios.map((r) => (
-                <RadioLane key={r.section} r={r} />
-              ))}
-              {apList.map(({ d, clients: cs }) => (
-                <AccessPointLane key={d.mac} d={d} clients={cs} />
-              ))}
-              {topo.otherWireless.length > 0 && (
+                <Bead node="internet" icon={<IconGlobe size={22} />} tone={internet.online ? 'up' : 'down'} size="lg" />
+                <span class="min-w-0 md:absolute md:top-1/2 md:left-full md:ml-3 md:w-64 md:-translate-y-1/2">
+                  <span class="block font-semibold group-hover:text-accent">Internet</span>
+                  <span class={cx('inline-flex items-center gap-1.5 text-xs font-medium', internet.online ? 'text-ok' : 'text-bad')}>
+                    <Dot tone={internet.online ? 'ok' : 'bad'} pulse={internet.online} />
+                    <span>{internet.online ? 'Online' : 'Offline'}</span>
+                  </span>
+                  <span class="block text-xs break-words text-muted">{internetLine}</span>
+                </span>
+              </Link>
+
+              <Link href="/" aria-label="Gateway dashboard" class="group relative flex items-center gap-3 self-start md:self-center">
+                <Bead node="gateway" icon={<IconRouter size={24} />} tone="up" main size="lg" />
+                <span class="min-w-0 md:absolute md:top-1/2 md:left-full md:ml-3 md:w-64 md:-translate-y-1/2">
+                  <span class="block font-semibold group-hover:text-accent">{gateway.name ?? 'Gateway'}</span>
+                  <span class="block text-xs text-muted">
+                    {[gateway.model, gateway.firmware && `OpenWrt ${gateway.firmware}`].filter(Boolean).join(' · ')}
+                  </span>
+                  {gateway.uptime != null && <span class="block text-xs text-muted">Up {formatDuration(gateway.uptime)}</span>}
+                </span>
+              </Link>
+
+              <div class="flex flex-col gap-5 pl-6 sm:pl-12 md:flex-row md:items-start md:justify-center md:gap-8 md:pl-0">
                 <Lane
-                  node="other"
-                  icon={<IconWifi size={18} />}
-                  tone="up"
-                  title="Other wireless"
-                  count={plural(topo.otherWireless.length, 'device')}
+                  node="wired"
+                  icon={<IconEthernet size={18} />}
+                  tone={topo.ports.some((p) => p.carrier) || wiredCount > 0 ? 'up' : 'off'}
+                  title="Wired"
+                  meta={
+                    topo.ports.length ? `${topo.ports.filter((p) => p.carrier).length} of ${topo.ports.length} ports linked` : undefined
+                  }
+                  count={plural(wiredCount, 'device')}
+                  extra={
+                    topo.ports.length > 0 ? (
+                      <PortPanel>
+                        {topo.ports.map((p) => (
+                          <PortTile key={p.name} p={p} />
+                        ))}
+                      </PortPanel>
+                    ) : (
+                      <p class="text-xs text-faint">No ports reported.</p>
+                    )
+                  }
                 >
-                  <Chips clients={topo.otherWireless} />
+                  {topo.wired.length === 0 ? (
+                    <Chips clients={[]} empty="No wired devices." />
+                  ) : (
+                    <div class="space-y-3">
+                      {topo.wired.map((g) => (
+                        <section key={g.network} aria-label={`${g.label} clients`}>
+                          <h3 class="mb-1.5 text-xs font-semibold text-muted">{g.label}</h3>
+                          <Chips clients={g.clients} />
+                        </section>
+                      ))}
+                    </div>
+                  )}
                 </Lane>
-              )}
+                {topo.radios.map((r) => (
+                  <RadioLane key={r.section} r={r} />
+                ))}
+                {apList.map(({ d, clients: cs }) => (
+                  <AccessPointLane key={d.mac} d={d} clients={cs} />
+                ))}
+                {topo.otherWireless.length > 0 && (
+                  <Lane
+                    node="other"
+                    icon={<IconWifi size={18} />}
+                    tone="up"
+                    title="Other wireless"
+                    count={plural(topo.otherWireless.length, 'device')}
+                  >
+                    <Chips clients={topo.otherWireless} />
+                  </Lane>
+                )}
+              </div>
             </div>
           </div>
         </div>
