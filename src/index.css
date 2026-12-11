@@ -11,9 +11,6 @@
   --bg: #f4f5f7;
   --surface: #ffffff;
   --subtle: #f7f8fa;
-  /* Table header band: a step darker than a row, its label close to the text color. */
-  --thead: #e9ecf1;
-  --thead-fg: #262c37;
   --hover: #f0f2f5;
   --line: #e1e4e9;
   --line-strong: #c9ced6;
@@ -52,8 +49,6 @@
   --bg: #0d0f13;
   --surface: #15181e;
   --subtle: #1b1f26;
-  --thead: #222833;
-  --thead-fg: #d5d9e0;
   --hover: #22262e;
   --line: rgb(255 255 255 / 0.07);
   --line-strong: rgb(255 255 255 / 0.12);
@@ -85,8 +80,6 @@
     --bg: #0d0f13;
     --surface: #15181e;
     --subtle: #1b1f26;
-    --thead: #222833;
-    --thead-fg: #d5d9e0;
     --hover: #22262e;
     --line: rgb(255 255 255 / 0.07);
     --line-strong: rgb(255 255 255 / 0.12);
@@ -118,8 +111,6 @@
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-subtle: var(--subtle);
-  --color-thead: var(--thead);
-  --color-thead-fg: var(--thead-fg);
   --color-hover: var(--hover);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
@@ -183,7 +174,7 @@
     @apply w-full border-collapse text-left;
   }
   .table th {
-    @apply sticky top-0 z-[1] h-10 border-b border-line-strong bg-thead px-3 text-[11.5px] font-bold tracking-[0.05em] whitespace-nowrap text-thead-fg uppercase;
+    @apply sticky top-0 z-[1] h-9 border-b border-line bg-subtle px-3 text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted uppercase;
   }
   .table td {
     @apply h-11 border-b border-line px-3 whitespace-nowrap;
