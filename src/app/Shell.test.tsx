@@ -5,6 +5,7 @@ import { renderApp } from '../../test/renderApp';
 import synthetic from '../../test/fixtures/ubus/dl-wrx36/log.read.synthetic.json';
 import type { LogRead } from '../api/types';
 import { PAGES, searchItems, type SearchItem } from './Search';
+import { SETTINGS } from './searchIndex';
 
 vi.mock('../api/ubus', async (orig) => (await import('../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -31,10 +32,23 @@ describe('searchItems', () => {
     expect(searchItems(items, 'lap').map((i) => i.label)).toEqual(['laptop', 'my-laptop']);
     expect(searchItems(items, '024E55').map((i) => i.label)).toEqual(['laptop']);
     expect(searchItems(items, '10.231.1.10').map((i) => i.label)).toEqual(['laptop']);
-    expect(searchItems(items, 'wifi').map((i) => `${i.group}:${i.label}`)).toEqual(['WiFi:Home', 'Pages:WiFi']);
+    // The page named WiFi first: its label matches, the network only by keyword.
+    expect(searchItems(items, 'wifi').map((i) => `${i.group}:${i.label}`)).toEqual(['Pages:WiFi', 'WiFi:Home']);
     expect(searchItems(items, 'firewall rules').map((i) => i.href)).toEqual(['/settings/security']);
     expect(searchItems(items, 'acceleration').map((i) => i.href)).toEqual(['/settings/internet']);
     expect(searchItems(items, 'bufferbloat').map((i) => i.href)).toEqual(['/settings/internet']);
+  });
+
+  it('finds settings inside pages by name and by the words people use for them', () => {
+    const find = (q: string) => searchItems([...PAGES, ...SETTINGS], q).filter((i) => i.group === 'Settings');
+    expect(find('tailscale').map((i) => [i.label, i.href, i.detail])).toEqual([['Tailscale', '/settings/vpn', 'VPN']]);
+    expect(find('port forward')[0]).toMatchObject({ label: 'Port forwarding', tab: 'Port Forwarding', find: 'Port Forwarding' });
+    expect(find('reservation').map((i) => i.label)).toEqual(['Fixed IP addresses']);
+    expect(find('bufferbloat').map((i) => i.label)).toEqual(['Smart Queues']);
+    expect(find('kill switch').map((i) => i.label)).toEqual(['VPN service']);
+    // A setting named so comes before a page that only lists the words.
+    expect(searchItems([...PAGES, ...SETTINGS], 'port forward')[0]).toMatchObject({ group: 'Settings', label: 'Port forwarding' });
+    expect(searchItems([...PAGES, ...SETTINGS], 'vpn')[0]).toMatchObject({ group: 'Pages', label: 'VPN' });
   });
 });
 
@@ -71,6 +85,21 @@ describe('global search', () => {
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
     fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Search netui' }), { key: 'Escape' });
     expect(screen.queryByRole('combobox', { name: 'Search netui' })).toBeNull();
+  });
+});
+
+describe('search lands on a setting', () => {
+  it('opens the page and the tab a setting is on', async () => {
+    renderApp('#/clients');
+    fireEvent.click(await screen.findByRole('button', { name: 'Search' }));
+    const box = await screen.findByRole('combobox', { name: 'Search netui' });
+    fireEvent.input(box, { target: { value: 'dmz' } });
+    await screen.findByRole('option', { name: /DMZ/ });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(location.hash).toBe('#/settings/security'));
+    // The Port Forwarding tab is opened and the DMZ card outlined.
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Port Forwarding' }).getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(document.querySelector('.search-hit')?.textContent).toMatch(/^DMZ/));
   });
 });
 

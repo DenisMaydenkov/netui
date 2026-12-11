@@ -216,8 +216,17 @@
 @keyframes flow {
   to { stroke-dashoffset: -14; }
 }
+/* Where search landed: an outline that fades. */
+.search-hit {
+  animation: search-hit 2.6s ease-out;
+}
+@keyframes search-hit {
+  0%, 45% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 5px var(--accent); }
+  100% { box-shadow: 0 0 0 2px transparent, 0 0 0 5px transparent; }
+}
 @media (prefers-reduced-motion: reduce) {
   .pulse::after, .flow { animation: none; }
+  .search-hit { animation: none; outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 
 /* uPlot */

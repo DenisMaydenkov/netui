@@ -4,13 +4,14 @@ import { useLocation } from 'wouter-preact';
 import { displayName, isOffline } from '../model/clients';
 import { useClients, useNetworks, useSwitch, useWifiModel } from '../model/hooks';
 import { networkLabel } from '../model/network';
-import { IconClients, IconEthernet, IconNetwork, IconSearch, IconSettings, IconWifi } from '../components/icons';
+import { IconClients, IconEthernet, IconNetwork, IconSearch, IconSettings, IconSliders, IconWifi } from '../components/icons';
 import { cx } from '../components/ui';
 
-// Global search (Cmd/Ctrl+K): clients, networks, SSIDs, ports and pages in a
+// Global search (Cmd/Ctrl+K): clients, networks, SSIDs, ports, pages and the
+// settings inside pages (searchIndex.ts, loaded when the box opens) in a
 // native <dialog> command palette. Data hooks mount only while it is open.
 
-export type SearchGroup = 'Clients' | 'Networks' | 'WiFi' | 'Ports' | 'Pages';
+export type SearchGroup = 'Clients' | 'Networks' | 'WiFi' | 'Ports' | 'Pages' | 'Settings';
 
 export interface SearchItem {
   group: SearchGroup;
@@ -19,6 +20,9 @@ export interface SearchItem {
   href: string;
   /** Extra text that matches but is not the label (IP, MAC, ...). */
   keywords?: string[];
+  /** Settings: the tab to open and the heading or setting to land on. */
+  tab?: string;
+  find?: string;
 }
 
 // [label, path under /settings or absolute, keywords]
@@ -50,12 +54,15 @@ export const PAGES: SearchItem[] = PAGE_LIST.map(([label, path, kw]) =>
     : { group: 'Pages', label, detail: 'Settings', href: `/settings/${path}`, keywords: [kw] },
 );
 
-const GROUP_ORDER: SearchGroup[] = ['Clients', 'Networks', 'WiFi', 'Ports', 'Pages'];
+const GROUP_ORDER: SearchGroup[] = ['Clients', 'Networks', 'WiFi', 'Ports', 'Pages', 'Settings'];
 const PER_GROUP = 6;
 
 /**
  * Items matching every word of `query`, best first within each group: label
- * prefix, then label substring, then keyword match. An empty query lists pages.
+ * prefix, then label substring, then keyword match. Groups come in the order
+ * of their best match ("port forward": the setting named so before the page
+ * that only lists it as a keyword), ties in GROUP_ORDER. An empty query lists
+ * pages.
  */
 export function searchItems(items: SearchItem[], query: string): SearchItem[] {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -69,7 +76,9 @@ export function searchItems(items: SearchItem[], query: string): SearchItem[] {
     const score = label.startsWith(q) ? 0 : label.includes(q) ? 1 : 2;
     scored.push({ item, score });
   }
-  return GROUP_ORDER.flatMap((g) =>
+  const best = (g: SearchGroup) => Math.min(...scored.filter((s) => s.item.group === g).map((s) => s.score));
+  const groups = GROUP_ORDER.filter((g) => scored.some((s) => s.item.group === g)).sort((a, b) => best(a) - best(b));
+  return groups.flatMap((g) =>
     scored
       .filter((s) => s.item.group === g)
       .sort((a, b) => a.score - b.score || a.item.label.localeCompare(b.item.label))
@@ -83,7 +92,9 @@ function macForms(mac: string): string[] {
   return [mac, mac.replace(/:/g, ''), mac.replace(/:/g, '-')];
 }
 
-function useSearchItems(): SearchItem[] {
+type Index = typeof import('./searchIndex');
+
+function useSearchItems(index: Index | undefined): SearchItem[] {
   const { clients } = useClients();
   const { networks } = useNetworks();
   const { model: wifi } = useWifiModel();
@@ -129,8 +140,9 @@ function useSearchItems(): SearchItem[] {
         }),
       ),
       ...PAGES,
+      ...(index?.SETTINGS ?? []),
     ],
-    [clients, networks, wifi, sw],
+    [clients, networks, wifi, sw, index],
   );
 }
 
@@ -140,6 +152,7 @@ const ICON: Record<SearchGroup, (p: { size?: number }) => JSX.Element> = {
   WiFi: IconWifi,
   Ports: IconEthernet,
   Pages: IconSettings,
+  Settings: IconSliders,
 };
 
 function Palette({ onClose }: { onClose: () => void }) {
@@ -148,7 +161,11 @@ function Palette({ onClose }: { onClose: () => void }) {
   const [, navigate] = useLocation();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const items = useSearchItems();
+  const [index, setIndex] = useState<Index>();
+  useEffect(() => {
+    void import('./searchIndex').then(setIndex);
+  }, []);
+  const items = useSearchItems(index);
   const results = useMemo(() => searchItems(items, query), [items, query]);
 
   useEffect(() => {
@@ -171,6 +188,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     if (!item) return;
     onClose();
     navigate(item.href);
+    index?.seek(item);
   };
 
   const onKey = (e: KeyboardEvent) => {

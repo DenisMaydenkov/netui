@@ -214,6 +214,16 @@ export const IconWarning = (p: P) => (
   </Svg>
 );
 
+/** A setting: three sliders. */
+export const IconSliders = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 5.5h12M4 10h12M4 14.5h12" />
+    <circle cx="7.5" cy="5.5" r="1.6" fill="var(--surface)" />
+    <circle cx="12.5" cy="10" r="1.6" fill="var(--surface)" />
+    <circle cx="9" cy="14.5" r="1.6" fill="var(--surface)" />
+  </Svg>
+);
+
 export const IconCheckCircle = (p: P) => (
   <Svg {...p}>
     <circle cx="10" cy="10" r="7.5" />
