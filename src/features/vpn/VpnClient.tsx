@@ -30,7 +30,7 @@ import { Drawer } from '../../components/overlay';
 import { IconGlobe, IconTrash } from '../../components/icons';
 import { Banner, Button, Card, Detail, Dot, Pill, Segmented, Stat, Toggle, ToggleRow } from '../../components/ui';
 import { ConfirmModal, PLAN } from './ServerForms';
-import { InstallAddon, NotInstalled } from '../../components/InstallAddon';
+import { InstallAddon, NotInstalled, TitleWithPill } from '../../components/InstallAddon';
 
 interface Props {
   network: UciConfig;
@@ -69,9 +69,6 @@ export function VpnClientSection({ network, firewall, dump, wg, noWireguard, now
 
   return (
     <>
-      <h2 class="inline-flex items-center gap-2 pt-2 text-[15px] font-semibold">
-        VPN Service {noWireguard && !client && <NotInstalled />}
-      </h2>
       {dhcpQuery.error && (
         <Banner tone="bad" role="alert">
           The DHCP settings could not be read ({dhcpQuery.error.message}), so the VPN service cannot be set up or changed
@@ -79,7 +76,7 @@ export function VpnClientSection({ network, firewall, dump, wg, noWireguard, now
         </Banner>
       )}
       {!client ? (
-        <Card>
+        <Card title={noWireguard ? <TitleWithPill title="VPN Service" pill={<NotInstalled />} /> : 'VPN Service'}>
           <div class="flex flex-wrap items-center gap-4">
             <p class="min-w-0 flex-1 text-muted">
               Send your network’s internet traffic through a VPN provider, for privacy or to appear in another country.
@@ -101,7 +98,7 @@ export function VpnClientSection({ network, firewall, dump, wg, noWireguard, now
         <Card
           title={
             <span class="inline-flex items-center gap-2">
-              VPN service{' '}
+              VPN Service{' '}
               <Pill tone={tone}>
                 <Dot tone={tone} /> {status}
               </Pill>
