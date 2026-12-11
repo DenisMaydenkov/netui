@@ -57,15 +57,19 @@ export function Card({
   return (
     <section class={cx('rounded-lg border border-line bg-surface shadow-card', flush && 'overflow-hidden', cls)}>
       {(title || actions) && (
-        <header class={cx('flex h-14 items-center justify-between gap-2 px-5', flush && 'border-b border-line')}>
-          <h2 class="flex items-center gap-2 text-sm font-semibold">
-            {icon && <span class="text-muted">{icon}</span>}
+        // The heading sits on its own band, ruled off from the content, with the
+        // icon in a small neutral tile.
+        <header class="flex min-h-14 items-center justify-between gap-2 border-b border-line px-5 py-2.5">
+          <h2 class="flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.01em] text-fg">
+            {icon && (
+              <span class="grid size-7 shrink-0 place-items-center rounded-md border border-line bg-subtle text-fg/80">{icon}</span>
+            )}
             {title}
           </h2>
           {actions && <div class="flex items-center gap-2 text-xs">{actions}</div>}
         </header>
       )}
-      <div class={flush ? '' : title || actions ? 'px-5 pb-5' : 'p-5'}>{children}</div>
+      <div class={flush ? '' : 'p-5'}>{children}</div>
     </section>
   );
 }
