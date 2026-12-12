@@ -60,7 +60,7 @@ export function HealthPage() {
   const passed = checks.filter((c) => !c.findings.length);
   const headline =
     s.risk + s.warn === 0
-      ? 'Nothing needs your attention.'
+      ? `Nothing needs your attention${s.info ? `; ${s.info === 1 ? 'one note' : `${s.info} notes`} below` : ''}.`
       : [s.risk && `${s.risk} ${s.risk === 1 ? 'risk' : 'risks'}`, s.warn && `${s.warn} to check`].filter(Boolean).join(', ') + '.';
 
   return (

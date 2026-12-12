@@ -101,7 +101,7 @@ function WifiEnvironment() {
           Scan on {failed.ifname} failed: {failed.error.message}
         </Banner>
       )}
-      <div class="grid gap-4 lg:grid-cols-2">
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {radios.map((r) => (
           <RadioCard key={r.ifname} radio={r} neighbors={neighbors.filter((n) => n.band === r.band)} scanned={!!scan.results.find((s) => s.ifname === r.ifname)?.at} />
         ))}
@@ -142,7 +142,7 @@ function RadioCard({ radio, neighbors, scanned }: { radio: WifiDeviceState & { b
 
   return (
     <Card title={`${BAND_LABEL[radio.band]} · ${info.ssid ?? radio.ifname}`} actions={<span class="text-muted">{radio.ifname}</span>}>
-      <div class="grid grid-cols-3 gap-4">
+      <div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <Stat label="Channel" value={info.channel ?? '—'} hint={[info.htmode, info.frequency && `${info.frequency} MHz`].filter(Boolean).join(' · ')} />
         <div class="min-w-0">
           <div class="text-xs text-muted">Utilization</div>
@@ -184,8 +184,9 @@ function OccupancyChart({ slots, current, width, band, empty }: { slots: Channel
         ))}
       </div>
       <div class="mt-1 flex gap-px text-[10px] text-muted tabular-nums">
-        {slots.map((s) => (
-          <div key={s.channel} class="min-w-0 flex-1 text-center">
+        {/* On a phone every other channel number, or they run together. */}
+        {slots.map((s, i) => (
+          <div key={s.channel} class={cx('min-w-0 flex-1 text-center', i % 2 === 1 && slots.length > 12 && 'max-sm:invisible')}>
             {s.channel}
           </div>
         ))}

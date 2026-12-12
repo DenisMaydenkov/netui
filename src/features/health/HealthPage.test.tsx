@@ -25,7 +25,7 @@ describe('Health Check', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Block' }));
     await applyReviewed();
     expect(wanZone().input).toBe('REJECT');
-    await screen.findByText('Nothing needs your attention.');
+    await screen.findByText(/^Nothing needs your attention/);
   });
 
   it('ignores a finding in this browser and can restore it', async () => {
@@ -33,7 +33,7 @@ describe('Health Check', () => {
     renderApp('#/settings/health');
     const title = await screen.findByText('The router has no root password');
     fireEvent.click(within(title.closest('li')!).getByRole('button', { name: 'Ignore' }));
-    await screen.findByText('Nothing needs your attention.');
+    await screen.findByText(/^Nothing needs your attention/);
     const ignored = screen.getByRole('heading', { name: 'Ignored in This Browser' }).closest('section')!;
     fireEvent.click(within(ignored).getByRole('button', { name: 'Restore' }));
     await screen.findByText('1 risk.');

@@ -302,7 +302,7 @@ export function Tabs<T extends string>({
   flush?: boolean;
 }) {
   return (
-    <div role="tablist" class={cx('flex gap-5 border-b border-line', !flush && 'px-5')}>
+    <div role="tablist" class={cx('flex gap-5 overflow-x-auto border-b border-line', !flush && 'px-5')}>
       {tabs.map((t) => (
         <button
           key={t.value}
@@ -311,7 +311,7 @@ export function Tabs<T extends string>({
           aria-selected={t.value === value}
           onClick={() => onChange(t.value)}
           class={cx(
-            '-mb-px h-10 border-b-2 text-[13px] transition-colors',
+            '-mb-px h-10 shrink-0 border-b-2 text-[13px] whitespace-nowrap transition-colors',
             t.value === value ? 'border-accent font-medium text-fg' : 'border-transparent text-muted hover:text-fg',
           )}
         >

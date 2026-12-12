@@ -167,7 +167,7 @@ export function WlanForm({
           </div>
         )}
         {wlan && (
-          <div class="mt-4">
+          <div class="mt-4 mb-2">
             <Button onClick={() => setSharing(true)}>
               <IconQr size={14} /> Share WiFi
             </Button>

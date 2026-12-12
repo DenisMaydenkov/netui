@@ -76,10 +76,10 @@ export function UsageInsights() {
     <div class="space-y-4">
       <Card>
         <div class="flex flex-wrap items-end justify-between gap-4">
-          <div class="grid flex-1 grid-cols-2 gap-4 md:grid-cols-4">
+          <div class="grid min-w-full flex-1 grid-cols-2 gap-4 sm:min-w-0 md:grid-cols-4">
             <Stat label="Downloaded" value={data ? formatBytes(data.rx) : '—'} />
             <Stat label="Uploaded" value={data ? formatBytes(data.tx) : '—'} />
-            <Stat label="Devices" value={data ? hosts.length : '—'} />
+            <Stat label="Clients" value={data ? hosts.length : '—'} />
             <Stat label="Applications" value={data?.apps.length ?? '—'} />
           </div>
           <label class="text-xs text-muted">
