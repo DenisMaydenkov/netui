@@ -64,12 +64,14 @@ export function InternetPage() {
   const sqmWan2 = useMemo(() => {
     const label = wan2Label(network.data);
     const s = network.data?.[WAN2];
-    if (!label || !s || !m2?.enabled) return undefined;
+    // undefined while multi-WAN is still loading (Smart Queues then leaves WAN2's queue alone), null without WAN2.
+    if (mwan3.isPending || !network.data) return undefined;
+    if (!label || !s || !m2?.enabled) return null;
     // A repeater has no device in network; its wifi-iface names it (older setups: once connected).
     const device = str(s.device) ?? str(wireless.data?.[STA]?.ifname) ?? '';
     const l3 = wanL3Device({ section: WAN2, proto: str(s.proto) ?? 'dhcp', device }, ifaces.data);
-    return l3 ? { label, l3 } : undefined;
-  }, [network.data, wireless.data, ifaces.data, m2?.enabled]);
+    return l3 ? { label, l3 } : null;
+  }, [network.data, wireless.data, ifaces.data, m2?.enabled, mwan3.isPending]);
   // mwan3's view of WAN1 (its tracking pings), as the router's standby script sees it; netifd's without it.
   const mwanStatus = useMwanStatus(!!m2?.enabled);
   const wan1Online =

@@ -2,7 +2,7 @@
 // its address and the mode. Loaded when it opens.
 
 import { useMemo } from 'preact/hooks';
-import { useWifiScan, useWifiState } from '../../api/queries';
+import { useUci, useWifiScan, useWifiState } from '../../api/queries';
 import { useApply } from '../../api/useApply';
 import { usePackages } from '../../api/packages';
 import type { UciConfig } from '../../api/types';
@@ -124,6 +124,7 @@ export function MultiWanDrawer({
 }) {
   const apply = useApply();
   const { sw } = useSwitch();
+  const sqm = useUci('sqm');
   const m = useMemo(() => readMultiWan(network, mwan3, wireless), [network, mwan3, wireless]);
   // Unknown (an older router, or still loading): say nothing.
   const tether = usePackages().data?.addons.usbtether?.installed;
@@ -139,7 +140,7 @@ export function MultiWanDrawer({
   const valid = Object.keys(errors).length === 0;
   const chosen = ports.find((p) => p.name === draft.port);
   const submit = () =>
-    void apply.start(multiWanOps(draft, { network, firewall, mwan3, sw, wireless }), { ...PLAN, onConfirmed: onClose });
+    void apply.start(multiWanOps(draft, { network, firewall, mwan3, sw, wireless, sqm: sqm.data }), { ...PLAN, onConfirmed: onClose });
   const text = (key: 'address' | 'prefix' | 'gateway' | 'dns', label: string, hint?: string) => (
     <Field label={label} stacked error={errors[key]} hint={hint}>
       {(id) => <input id={id} class="input font-mono" value={draft[key]} onInput={(e) => update({ [key]: e.currentTarget.value.trim() })} />}

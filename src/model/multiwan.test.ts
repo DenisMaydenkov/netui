@@ -200,6 +200,23 @@ describe('multi-WAN', () => {
     expect(removeMultiWanOps({ ...bench('plain').ctx, sqm: {} }).some((o) => o.config === 'sqm')).toBe(false);
   });
 
+  it("moves WAN2's Smart Queues queue along when WAN2 changes device", () => {
+    const sqm = { netui_wan2: { '.name': 'netui_wan2', '.type': 'queue', '.anonymous': false, '.index': 1, interface: 'lan4', enabled: '1' } } as never;
+    const sqmSet = (ops: ReturnType<typeof multiWanOps>) => ops.find((o) => o.config === 'sqm');
+    const b = bench('plain');
+    expect(sqmSet(multiWanOps({ ...draft, port: 'lan3' }, { ...b.ctx, sqm }))).toEqual({
+      op: 'set',
+      config: 'sqm',
+      section: 'netui_wan2',
+      values: { interface: 'lan3' },
+    });
+    expect(sqmSet(multiWanOps(repeater, { ...b.ctx, sqm }))).toMatchObject({ values: { interface: 'wanb-sta' } });
+    expect(sqmSet(multiWanOps({ ...draft, source: 'usb', port: '' }, { ...b.ctx, sqm }))).toMatchObject({ values: { interface: 'usbwan' } });
+    // Same device, or no queue: nothing.
+    expect(sqmSet(multiWanOps(draft, { ...b.ctx, sqm }))).toBeUndefined();
+    expect(sqmSet(multiWanOps({ ...draft, port: 'lan3' }, b.ctx))).toBeUndefined();
+  });
+
   it('maps scanned security to a client setting', () => {
     expect(staSecurityFor('Open')).toBe('none');
     expect(staSecurityFor('WPA2')).toBe('psk2');

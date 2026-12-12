@@ -70,7 +70,8 @@ export interface SqmWan2 {
   l3: string;
 }
 
-export function SqmCard({ cfg, wanL3, fw, wan2 }: { cfg: UciConfig; wanL3: string; fw?: UciConfig; wan2?: SqmWan2 }) {
+/** `wan2`: undefined while unknown (multi-WAN still loading): its queue is then left as it is. */
+export function SqmCard({ cfg, wanL3, fw, wan2 }: { cfg: UciConfig; wanL3: string; fw?: UciConfig; wan2?: SqmWan2 | null }) {
   const apply = useApply();
   const q = useMemo(() => normalizeSqm(cfg, wanL3), [cfg, wanL3]);
   const source = useMemo(() => ({ ...sqmDraft(q), ...sqmWan2Draft(cfg) }), [q, cfg]);
@@ -109,7 +110,7 @@ export function SqmCard({ cfg, wanL3, fw, wan2 }: { cfg: UciConfig; wanL3: strin
         dirty={dirty || (!!misplaced && draft.enabled)}
         valid={Object.keys(errors).length === 0}
         onReset={reset}
-        onApply={() => void apply.start([...sqmOps(draft, q, cfg, wanL3), ...(wan2 ? sqmWan2Ops(draft.enabled, draft, cfg, wan2.l3) : dropSqmWan2(cfg))], PLAN)}
+        onApply={() => void apply.start([...sqmOps(draft, q, cfg, wanL3), ...(wan2 ? sqmWan2Ops(draft.enabled, draft, cfg, wan2.l3) : wan2 === null ? dropSqmWan2(cfg) : [])], PLAN)}
       />
     </Card>
   );
