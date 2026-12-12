@@ -3,6 +3,7 @@
 	"tool": "librespeed",
 	"running": false,
 	"started": null,
+	"phase": null,
 	"error": null,
 	"history": [
 		{
@@ -12,9 +13,9 @@
 			"ping": 15.16,
 			"jitter": 1.1799999999999999,
 			"latency": {
-				"idle": 14.9,
-				"download": 41.2,
-				"upload": 17.3
+				"idle": 14.912,
+				"download": 41.237,
+				"upload": 17.284
 			},
 			"server": "Example City (LibreSpeed)"
 		}

@@ -67,8 +67,16 @@ rc=0
 ${join('', map(COMMAND[name], step))}echo $rc > exit
 `;
 
-// Median round trip of a ping log, in ms; null with too few replies.
-function median_ping(file) {
+// Round trip of a ping log at fraction q of its sorted replies (0.5 = the
+// median), in ms; null with too few replies.
+//
+// Under load the 75th percentile, not the median: a loaded phase's ping starts
+// with the test tool, which first fetches its server list and pings servers
+// (several seconds on a nearly idle line) before any transfer. Those low
+// replies pulled the median toward the idle figure; the 75th percentile lands
+// among the busy replies as long as the quiet stretch is under about half the
+// phase (librespeed-cli transfers for 10 s, speedtestcpp longer).
+function ping_at(file, q) {
 	const ms = [];
 	for (let l in split(readfile(`${DIR}/${file}`) ?? '', '\n')) {
 		const m = match(l, /time=([0-9.]+) ms/);
@@ -78,9 +86,10 @@ function median_ping(file) {
 	if (length(ms) < 3)
 		return null;
 	sort(ms, (a, b) => a - b);
-	const n = length(ms);
-	const h = int(n / 2);
-	return n % 2 ? ms[h] : (ms[h - 1] + ms[h]) / 2;
+	const i = q * (length(ms) - 1);
+	const lo = int(i);
+	const hi = lo + 1 < length(ms) ? lo + 1 : lo;
+	return ms[lo] + (ms[hi] - ms[lo]) * (i - lo);
 }
 
 function parse(s) {
@@ -117,9 +126,9 @@ function collect() {
 	// The upload-only run of librespeed-cli.
 	const up = lib ? parse(readfile(`${DIR}/up.json`))?.[0] : r;
 	const started = +(readfile(`${DIR}/started`) ?? 0);
-	const latency = { idle: median_ping('idle.ping') };
+	const latency = { idle: ping_at('idle.ping', 0.5) };
 	for (let k in (lib ? ['download', 'upload'] : ['loaded']))
-		latency[k] = median_ping(`${k == 'download' ? 'down' : k == 'upload' ? 'up' : k}.ping`);
+		latency[k] = ping_at(`${k == 'download' ? 'down' : k == 'upload' ? 'up' : k}.ping`, 0.75);
 	const h = history();
 	unshift(h, {
 		at: started || time(),

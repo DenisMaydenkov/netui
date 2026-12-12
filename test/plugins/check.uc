@@ -303,6 +303,35 @@ check(cfg() == rpcd_before, 'and removes the login again');
 const clock = call('netui.services', 'clock').r;
 check(type(clock?.running) == 'array', 'clock lists the running time services', sprintf('%J', clock));
 
+// --- Speed test: ping idle and under load ------------------------------------
+// A finished librespeed run left in the job directory, as the job writes it.
+// Only where no test ever ran (a router keeps its own directory and history).
+
+const ST = '/var/run/netui-speedtest';
+if (!readfile(`${ST}/started`)) {
+	const hist = readfile('/etc/netui/speedtest.json');
+	const replies = (ms) => join('', map(ms, (t) => `64 bytes from 1.1.1.1: seq=0 ttl=57 time=${t} ms\n`));
+	mkdir(ST, 0700);
+	writefile(`${ST}/started`, '1794690248');
+	writefile(`${ST}/out.json`, '[{"download":100,"ping":15,"jitter":1,"server":{"name":"Test"}}]');
+	writefile(`${ST}/up.json`, '[{"upload":20}]');
+	writefile(`${ST}/idle.ping`, replies([15.1, 14.9, 15.3, 15.0, 14.8]));
+	// Quiet while the tool picks a server, then busy.
+	writefile(`${ST}/down.ping`, replies([15.1, 14.9, 15.3, 15.0, 14.8, 80.1, 95.2, 88.0, 102.4, 91.7, 85.3, 99.9, 93.1, 87.6, 90.4]));
+	// The busy line dropped all but one reply.
+	writefile(`${ST}/up.ping`, replies([16.2]) + 'Request timeout\n');
+	writefile(`${ST}/exit`, '0');
+	const l = call('netui.speedtest', 'status').r?.history?.[0]?.latency;
+	check(l?.idle == 15.0, 'speed test: idle ping is the median', sprintf('%J', l));
+	check(l?.download == 92.4, 'loaded ping is the 75th percentile, past the quiet start', sprintf('%J', l));
+	check('upload' in l && l.upload === null, 'a loaded phase with under 3 replies is null', sprintf('%J', l));
+	sh(`rm -rf ${ST}`);
+	if (hist)
+		writefile('/etc/netui/speedtest.json', hist);
+	else
+		unlink('/etc/netui/speedtest.json');
+}
+
 // --- rpcd survived all of it -------------------------------------------------
 
 check(rpcd_pid() == pid, 'rpcd never restarted');

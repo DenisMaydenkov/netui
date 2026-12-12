@@ -3,6 +3,7 @@
   "tool": "librespeed",
   "running": true,
   "started": 1794690248,
+  "phase": "ping",
   "error": null,
   "history": []
 }
