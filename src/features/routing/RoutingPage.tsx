@@ -3,18 +3,18 @@ import type { UciConfig } from '../../api/types';
 import { firstError, useInterfaces, useUci } from '../../api/queries';
 import { sectionsOfType, type UciOp } from '../../api/uci';
 import { useApply } from '../../api/useApply';
+import { splitList } from '../../model/dns';
 import {
   dnsRecordOps,
   removeDnsRecordOps,
   dnsSettingsOps,
   normalizeDnsRecords,
   normalizeDnsSettings,
-  splitList,
   validateDnsRecord,
   validateDnsSettings,
   type DnsRecord,
   type DnsSettings,
-} from '../../model/dns';
+} from '../../model/dnsLocal';
 import { networkLabel } from '../../model/network';
 import {
   activeRoutes,

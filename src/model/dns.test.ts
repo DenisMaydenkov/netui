@@ -3,21 +3,16 @@ import type { UciConfig } from '../api/types';
 import dohDhcp from '../../test/fixtures/ubus/dl-wrx36/plain/uci.get.dhcp.doh-active.json';
 import { wrxFixtures } from '../../test/fixtures';
 import { stageOn, FakeRouter } from '../../test/fakeRouter';
+import { findDhcpOption, isHostname, isIPv6, readDhcpDns, readDhcpDomain, setDhcpOption } from './dns';
 import {
   dnsRecordOps,
   dnsSettingsOps,
-  findDhcpOption,
-  isHostname,
-  isIPv6,
   normalizeDnsRecords,
   removeDnsRecordOps,
   normalizeDnsSettings,
-  readDhcpDns,
-  readDhcpDomain,
-  setDhcpOption,
   validateDnsRecord,
   validateDnsSettings,
-} from './dns';
+} from './dnsLocal';
 
 const dhcp = () => wrxFixtures('plain').uci.dhcp();
 
