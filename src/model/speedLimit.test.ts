@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UciConfig, UciGet, UciSection } from '../api/types';
 import wrxFirewall from '../../test/fixtures/ubus/dl-wrx36/plain/uci.get.firewall.json';
-import { hardwareOffload, limitOps, limitSummary, normalizeLimits, validateLimit } from './speedLimit';
+import { limitOps, limitSummary, normalizeLimits, validateLimit } from './speedLimit';
 
 const fw = (): UciConfig => structuredClone((wrxFirewall as UciGet).values) as UciConfig;
 const section = (name: string, type: string, values: Record<string, string>): UciSection => ({
@@ -77,15 +77,8 @@ describe('validateLimit and helpers', () => {
     expect(validateLimit({ download: '20000', upload: '' })).toMatch(/at most/);
   });
 
-  it('summarizes and spots hardware offloading', () => {
+  it('summarizes', () => {
     expect(limitSummary({ download: '10', upload: '2' })).toBe('10 Mbit/s down, 2 Mbit/s up');
     expect(limitSummary({ download: '', upload: '2' })).toBe('2 Mbit/s up');
-    const cfg = fw();
-    const d = Object.values(cfg).find((s) => s['.type'] === 'defaults')!;
-    expect(hardwareOffload(cfg)).toBe(false);
-    Object.assign(d, { flow_offloading: '1' });
-    expect(hardwareOffload(cfg)).toBe(false);
-    Object.assign(d, { flow_offloading_hw: '1' });
-    expect(hardwareOffload(cfg)).toBe(true);
   });
 });

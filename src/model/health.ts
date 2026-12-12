@@ -8,8 +8,8 @@ import type { UciConfig } from '../api/types';
 import { HIDDEN_VALUE, bool, diffSection, list, sectionsOfType, str, type UciOp } from '../api/uci';
 import { networkLabel } from './network';
 import { cellOps, policyMatrix, ROUTER, wanInputRules, zoneList } from './policy';
-import { normalizePeople } from './people';
-import { normalizeLimits } from './speedLimit';
+import { readOffload } from './offload';
+import { hardwareBypasses } from './offloadBypasses';
 import { apOnlyBand, securityOf } from './wifi';
 import { normalizeDmz } from './firewall';
 
@@ -309,11 +309,8 @@ function upnp(cfg: UciConfig | undefined): Check {
 function offload(fw: UciConfig, sqm: UciConfig | undefined): Check {
   const findings: Finding[] = [];
   const d = sectionsOfType(fw, 'defaults')[0];
-  if (d && bool(d.flow_offloading, false) && bool(d.flow_offloading_hw, false)) {
-    const shaping = !!sqm && sectionsOfType(sqm, 'queue').some((q) => bool(q.enabled, false));
-    const limits = normalizeLimits(fw).some((l) => l.enabled && (l.download || l.upload));
-    const people = normalizePeople(fw).some((p) => p.macs.length && (p.paused || p.bedtimeOn));
-    const what = [shaping && 'Smart Queues', limits && 'speed limits', people && 'pauses and bedtimes'].filter(Boolean) as string[];
+  if (d && readOffload(fw) === 'hardware') {
+    const what = hardwareBypasses(fw, sqm);
     if (what.length) {
       findings.push({
         id: 'hw-offload',
@@ -324,7 +321,7 @@ function offload(fw: UciConfig, sqm: UciConfig | undefined): Check {
       });
     }
   }
-  return { id: 'offload', label: 'Traffic shaping, speed limits and pauses are not bypassed by hardware offloading', findings };
+  return { id: 'offload', label: 'Smart Queues and speed limits are not bypassed by hardware offloading', findings };
 }
 
 // Time services installed in place of the built-in client (procd names).

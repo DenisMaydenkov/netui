@@ -44,5 +44,14 @@ describe('offload', () => {
     const sqm = { eth1: { '.anonymous': false, '.index': 0, '.name': 'eth1', '.type': 'queue', enabled: '1' } } as UciConfig;
     expect(hardwareBypasses(fw())).toEqual([]);
     expect(hardwareBypasses(fw(), sqm)).toEqual(['Smart Queues']);
+    const cfg = fw();
+    cfg.l = { '.anonymous': false, '.index': 90, '.name': 'l', '.type': 'netui_limit', mac: '00:11:22:33:44:55', download: '5' };
+    expect(hardwareBypasses(cfg, sqm)).toEqual(['Smart Queues', 'speed limits']);
+  });
+
+  it('leaves pauses off the list: they block new connections either way', () => {
+    const cfg = fw();
+    cfg.p = { '.anonymous': false, '.index': 91, '.name': 'p', '.type': 'netui_person', name: 'Kid', mac: ['00:11:22:33:44:66'], paused: '1' };
+    expect(hardwareBypasses(cfg)).toEqual([]);
   });
 });

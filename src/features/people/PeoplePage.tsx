@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import { useApply } from '../../api/useApply';
-import { bool, sectionsOfType } from '../../api/uci';
+import { sectionsOfType } from '../../api/uci';
+import { readOffload } from '../../model/offload';
 import type { UciConfig } from '../../api/types';
 import { displayName, isOffline, type Client } from '../../model/clients';
 import { useClients } from '../../model/hooks';
@@ -51,10 +52,6 @@ function untilLabel(epochS: number, now: Date, zone?: string): string {
   if (days === 0) return time;
   if (days === 1) return `tomorrow ${time}`;
   return `${DAYS[end.day]} ${time}`;
-}
-
-function offloading(fw: UciConfig): boolean {
-  return sectionsOfType(fw, 'defaults').some((s) => bool(s.flow_offloading, false));
 }
 
 // ---------------------------------------------------------------------------
@@ -331,7 +328,7 @@ function PersonForm({
               </div>
               <p class="pb-2 text-xs text-muted">
                 Router time. "Sun" is the night from Sunday into Monday.
-                {offloading(fw) && ' With flow offloading on, a connection already open at the start time can last until it closes.'}
+                {readOffload(fw) !== 'off' && ' With flow offloading on, a connection already open at the start time can last until it closes.'}
               </p>
             </>
           )}

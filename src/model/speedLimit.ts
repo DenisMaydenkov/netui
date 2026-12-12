@@ -103,8 +103,3 @@ export function limitSummary(l: Pick<SpeedLimit, 'download' | 'upload'>): string
   const parts = [l.download && `${l.download} Mbit/s down`, l.upload && `${l.upload} Mbit/s up`].filter(Boolean);
   return parts.join(', ');
 }
-
-/** Hardware flow offloading sends traffic past the rules that apply limits. */
-export function hardwareOffload(fw: UciConfig): boolean {
-  return sectionsOfType(fw, 'defaults').some((s) => bool(s.flow_offloading, false) && bool(s.flow_offloading_hw, false));
-}
