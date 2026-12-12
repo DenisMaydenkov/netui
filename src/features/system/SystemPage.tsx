@@ -29,6 +29,7 @@ import { BackupCard } from './Backup';
 import { AdminsCard } from './Admins';
 import { RootPasswordCard } from './RootPassword';
 import { HttpsCard } from './Https';
+import { SshCard } from './Ssh';
 import { AboutCard } from './About';
 
 // Loaded on demand: few people install firmware by hand.
@@ -350,6 +351,7 @@ export function SystemPage() {
           <AdminsCard />
           <HttpsCard />
           <RootPasswordCard />
+          <SshCard />
         </div>
         <div class="space-y-4">
           <AboutCard />

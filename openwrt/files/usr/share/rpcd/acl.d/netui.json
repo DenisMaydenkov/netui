@@ -27,9 +27,10 @@
 				"session": [ "access", "destroy" ],
 				"netui.users": [ "list", "root" ],
 				"netui.packages": [ "status" ],
-				"netui.history": [ "list" ]
+				"netui.history": [ "list" ],
+				"netui.ssh": [ "keys" ]
 			},
-			"uci": [ "network", "wireless", "dhcp", "firewall", "system", "sqm", "upnpd", "ddns", "wifi_schedule", "usteer", "nlbwmon", "mwan3", "adblock-fast", "opennds", "https-dns-proxy", "cloudflared", "uhttpd" ],
+			"uci": [ "network", "wireless", "dhcp", "firewall", "system", "sqm", "upnpd", "ddns", "wifi_schedule", "usteer", "nlbwmon", "mwan3", "adblock-fast", "opennds", "https-dns-proxy", "cloudflared", "uhttpd", "dropbear" ],
 			"file": {
 				"/usr/sbin/nlbw": [ "exec" ]
 			},
@@ -45,6 +46,7 @@
 				"netui.devices": [ "adopt", "forget", "call", "batch", "sync", "rename", "credentials" ],
 				"netui.firmware": [ "check", "upgrade" ],
 				"netui.speedtest": [ "start" ],
+				"netui.ssh": [ "set_keys" ],
 				"netui.services": [ "adblock_apply", "portal_apply", "portal_auth", "portal_deauth", "wan2" ],
 				"netui.tailscale": [ "login", "up", "down", "logout", "set" ],
 				"netui.users": [ "add", "remove", "password", "role", "root_password" ],
@@ -66,7 +68,7 @@
 				"/etc/init.d/https-dns-proxy": [ "exec" ]
 			},
 			"cgi-io": [ "upload" ],
-			"uci": [ "network", "wireless", "dhcp", "firewall", "system", "sqm", "upnpd", "ddns", "wifi_schedule", "usteer", "nlbwmon", "mwan3", "adblock-fast", "opennds", "https-dns-proxy", "cloudflared", "uhttpd" ]
+			"uci": [ "network", "wireless", "dhcp", "firewall", "system", "sqm", "upnpd", "ddns", "wifi_schedule", "usteer", "nlbwmon", "mwan3", "adblock-fast", "opennds", "https-dns-proxy", "cloudflared", "uhttpd", "dropbear" ]
 		}
 	},
 	"netui-viewer": {
@@ -95,7 +97,8 @@
 				"file": [ "exec" ],
 				"session": [ "access", "destroy" ],
 				"netui.packages": [ "status" ],
-				"netui.history": [ "list" ]
+				"netui.history": [ "list" ],
+				"netui.ssh": [ "keys" ]
 			},
 			"file": {
 				"/usr/sbin/nlbw": [ "exec" ]

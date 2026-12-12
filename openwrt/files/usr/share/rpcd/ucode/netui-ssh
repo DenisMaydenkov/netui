@@ -1,0 +1,49 @@
+// netui.ssh: root's SSH public keys for dropbear, which uci has no place for.
+//
+//   keys      the key lines in /etc/dropbear/authorized_keys
+//   set_keys  replace them (public keys only, at most 64); written to a new
+//             file and renamed over the old one, mode 0600
+//
+// dropbear's own settings (on/off, password sign-in, port, interface) are uci
+// (dropbear) and go through netui's apply flow.
+
+'use strict';
+
+import { readfile, writefile, rename, chmod } from 'fs';
+
+const KEYS = '/etc/dropbear/authorized_keys';
+const KEY_RE = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+\/]+=*( [^\n]*)?$/;
+
+function keys() {
+	// Not map(…, trim): map passes the index as trim's second argument.
+	return filter(map(split(readfile(KEYS) ?? '', '\n'), (l) => trim(l)), (l) => length(l));
+}
+
+function set_keys(list) {
+	if (type(list) != 'array' || length(list) > 64)
+		return { error: 'keys must be a list of at most 64' };
+	const clean = [];
+	for (let k in list) {
+		k = trim(`${k}`);
+		if (length(k) > 16384 || !match(k, KEY_RE))
+			return { error: `not an SSH public key: ${substr(k, 0, 40)}` };
+		push(clean, k);
+	}
+	const tmp = `${KEYS}.new`;
+	if (!writefile(tmp, length(clean) ? join('\n', clean) + '\n' : ''))
+		return { error: 'could not save the keys' };
+	chmod(tmp, 0600);
+	if (!rename(tmp, KEYS))
+		return { error: 'could not save the keys' };
+	return { result: true };
+}
+
+return {
+	'netui.ssh': {
+		keys: { call: () => ({ keys: keys() }) },
+		set_keys: {
+			args: { keys: [] },
+			call: (req) => set_keys(req.args.keys),
+		},
+	},
+};

@@ -374,6 +374,7 @@ export function initialConfigs(): Record<string, UciConfig> {
     firewall: firewall(),
     dhcp: dhcp(),
     system: system(),
+    dropbear: config([['main', 'dropbear', { enable: '1', PasswordAuth: 'on', RootPasswordAuth: 'on', Port: '22' }]]),
     nlbwmon: nlbwmon(),
     sqm: withSqm(),
     upnpd: withUpnp(),

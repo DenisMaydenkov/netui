@@ -195,6 +195,8 @@ export class DemoRouter {
   private last = now();
   private clients = new Map<string, ClientState>();
   private log: LogEntry[] = [];
+  /** root's SSH public keys (netui.ssh); a made-up key. */
+  private sshKeys = ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRlbW9kZW1vZGVtb2RlbW9kZW1vZGVtb2RlbW9kZW1v alex@laptop'];
   private logId = 1;
   private upnp = [
     { num: '1', proto: 'UDP', extport: 3074, intaddr: '192.168.1.103', intport: 3074, descr: 'Game voice chat', expires: 2400, host_hint: 'game-console' },
@@ -1367,6 +1369,11 @@ export class DemoRouter {
       'netui.packages.status': () => this.packagesStatus(this.gw),
       'netui.packages.install': (a) => this.packagesChange(this.gw, 'install', a.addon as AddonKey),
       'netui.packages.remove': (a) => this.packagesChange(this.gw, 'remove', a.addon as AddonKey),
+      'netui.ssh.keys': () => ({ keys: [...this.sshKeys] }),
+      'netui.ssh.set_keys': (a) => {
+        this.sshKeys = [...((a as { keys?: string[] }).keys ?? [])];
+        return { result: true };
+      },
       'netui.speedtest.status': () => this.speedStatus(),
       'netui.speedtest.start': () => {
         if (this.speed.job && jobLog(this.speed.job).running) return { error: 'A test is already running.' };
@@ -1549,6 +1556,7 @@ const WRITES = new Set([
   'netui.firmware.check',
   'netui.firmware.upgrade',
   'netui.speedtest.start',
+  'netui.ssh.set_keys',
   'netui.services.adblock_apply',
   'netui.services.portal_apply',
   'netui.services.wan2',

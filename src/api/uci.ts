@@ -14,6 +14,7 @@ export type UciPackage =
   | 'network'
   | 'wireless'
   | 'dhcp'
+  | 'dropbear'
   | 'firewall'
   | 'system'
   | 'sqm'

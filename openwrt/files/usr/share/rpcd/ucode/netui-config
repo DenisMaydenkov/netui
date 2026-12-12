@@ -19,7 +19,7 @@ const HIDDEN = '********';
 // The packages netui reads (the uci read list in netui.json, without
 // cloudflared, which is all secret).
 const CONFIGS = ['network', 'wireless', 'dhcp', 'firewall', 'system', 'sqm', 'upnpd', 'ddns', 'wifi_schedule',
-	'usteer', 'nlbwmon', 'mwan3', 'adblock-fast', 'opennds', 'https-dns-proxy'];
+	'usteer', 'nlbwmon', 'mwan3', 'adblock-fast', 'opennds', 'https-dns-proxy', 'dropbear'];
 
 // Option names that hold credentials, in any of these packages (and what
 // LuCI's protocols and hostapd's options call them).

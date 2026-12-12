@@ -1,0 +1,191 @@
+// SSH (dropbear) on, password sign-in, LAN only, port, and root's
+// keys. Settings go through the apply flow (its rollback keeps a bad change
+// from sticking); keys are saved at once.
+
+import { useMemo, useState } from 'preact/hooks';
+import { useUci } from '../../api/queries';
+import { useSshKeys } from '../../api/ssh';
+import { getSession } from '../../api/ubus';
+import { useApply } from '../../api/useApply';
+import { useDraft } from '../../lib/useDraft';
+import { describeKey, parseKeys, readSsh, sshOps, validateSsh, type SshDraft } from '../../model/ssh';
+import { Modal } from '../../components/overlay';
+import { IconTrash } from '../../components/icons';
+import { Banner, Button, Card, Field, ToggleRow } from '../../components/ui';
+import { SaveRow } from '../internet/Services';
+import { PLAN } from '../internet/Wan';
+
+export function SshCard() {
+  const cfg = useUci('dropbear');
+  const { keys, save } = useSshKeys();
+  const apply = useApply();
+  const source = useMemo(() => (cfg.data ? readSsh(cfg.data) : undefined), [cfg.data]);
+  const { draft, dirty, reset, update } = useDraft<SshDraft | undefined>(source);
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState<string>();
+  if (!cfg.data || !draft) return null;
+
+  const admin = !getSession()?.readOnly;
+  const list = keys.data ?? [];
+  const errs = validateSsh(draft, keys.data ? list.length : 1);
+  const valid = !errs.port && !errs.password;
+
+  const remove = async (k: string) => {
+    setError(undefined);
+    try {
+      await save(list.filter((x) => x !== k));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  return (
+    <Card title="SSH">
+      <ToggleRow
+        label="SSH"
+        hint="Command-line access to the router, for root. netui and LuCI do not need it."
+        checked={draft.enabled}
+        disabled={!admin}
+        onChange={(enabled) => update({ enabled })}
+      />
+      {draft.enabled && (
+        <>
+          <ToggleRow
+            label="Password sign-in"
+            hint="Off: only the keys below can sign in."
+            checked={draft.password}
+            disabled={!admin}
+            onChange={(password) => update({ password })}
+          />
+          <ToggleRow
+            label="Only from the local network"
+            hint="Off: also from other networks (guest, VPN) the firewall lets through. The internet never reaches it."
+            checked={draft.lanOnly}
+            disabled={!admin}
+            onChange={(lanOnly) => update({ lanOnly })}
+          />
+          <div class="max-w-40 py-2">
+            <Field label="Port" stacked error={errs.port}>
+              {(id) => (
+                <input
+                  id={id}
+                  class="input font-mono"
+                  inputMode="numeric"
+                  value={draft.port}
+                  disabled={!admin}
+                  onInput={(e) => update({ port: e.currentTarget.value.trim() })}
+                />
+              )}
+            </Field>
+          </div>
+          {errs.password && (
+            <Banner tone="warn" role="status">
+              {errs.password}
+            </Banner>
+          )}
+        </>
+      )}
+      <SaveRow dirty={dirty} valid={valid} onReset={reset} onApply={() => void apply.start(sshOps(draft, cfg.data!), PLAN)} />
+
+      {keys.data && (
+        <div class="mt-3 border-t border-line pt-3">
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-medium">SSH keys</div>
+              <div class="text-xs text-muted">Sign in as root without a password.</div>
+            </div>
+            {admin && <Button onClick={() => setAdding(true)}>Add Key</Button>}
+          </div>
+          {list.length === 0 ? (
+            <p class="text-sm text-muted">No keys yet.</p>
+          ) : (
+            <ul class="divide-y divide-line" aria-label="SSH keys">
+              {list.map((k) => {
+                const d = describeKey(k);
+                return (
+                  <li key={k} class="flex items-center justify-between gap-3 py-2">
+                    <div class="min-w-0">
+                      <div class="truncate">{d.comment || 'No name'}</div>
+                      <div class="font-mono text-xs text-muted">
+                        {d.type} …{d.tail}
+                      </div>
+                    </div>
+                    {admin && (
+                      <Button
+                        aria-label={`Remove ${d.comment || d.tail}`}
+                        disabled={!!source?.enabled && !source.password && list.length === 1}
+                        onClick={() => void remove(k)}
+                      >
+                        <IconTrash size={14} />
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {error && (
+            <div class="mt-2">
+              <Banner tone="bad" role="alert">
+                {error}
+              </Banner>
+            </div>
+          )}
+        </div>
+      )}
+      {adding && <AddKey existing={list} save={save} onClose={() => setAdding(false)} />}
+    </Card>
+  );
+}
+
+function AddKey({ existing, save, onClose }: { existing: string[]; save: (l: string[]) => Promise<void>; onClose: () => void }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const parsed = parseKeys(text, existing);
+  const add = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await save([...existing, ...parsed.keys]);
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title="Add SSH key"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={busy || !!parsed.error} onClick={() => void add()}>
+            Add
+          </Button>
+        </>
+      }
+    >
+      <div class="space-y-3">
+        <Field label="Public key" stacked hint="The contents of a .pub file, like ~/.ssh/id_ed25519.pub." error={text.trim() ? parsed.error : undefined}>
+          {(id) => (
+            <textarea
+              id={id}
+              class="input h-28 font-mono text-xs"
+              spellcheck={false}
+              value={text}
+              onInput={(e) => setText(e.currentTarget.value)}
+            />
+          )}
+        </Field>
+        {error && (
+          <Banner tone="bad" role="alert">
+            {error}
+          </Banner>
+        )}
+      </div>
+    </Modal>
+  );
+}
