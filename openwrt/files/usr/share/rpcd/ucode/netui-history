@@ -41,7 +41,7 @@ const PKG = /^[a-z0-9_-]{1,32}$/;
 // Only what netui itself may change (the uci write list in netui.json):
 // never, say, rpcd's logins.
 const MANAGED = ['network', 'wireless', 'dhcp', 'firewall', 'system', 'sqm', 'upnpd', 'ddns', 'wifi_schedule',
-	'usteer', 'nlbwmon', 'mwan3', 'adblock-fast', 'opennds', 'https-dns-proxy', 'cloudflared', 'uhttpd'];
+	'usteer', 'nlbwmon', 'mwan3', 'adblock-fast', 'opennds', 'https-dns-proxy', 'cloudflared', 'uhttpd', 'dropbear'];
 const managed = (p) => type(p) == 'string' && match(p, PKG) && index(MANAGED, p) >= 0;
 
 function read_pkg(name) {

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import acl from '../../openwrt/files/usr/share/rpcd/acl.d/netui.json';
+import configPlugin from '../../openwrt/files/usr/share/rpcd/ucode/netui-config?raw';
+import historyPlugin from '../../openwrt/files/usr/share/rpcd/ucode/netui-history?raw';
+import { CONFIG_PACKAGES } from '../demo/configMask';
+import { packageLabel } from '../model/history';
+
+/** A `const NAME = ['a', 'b', ...];` list in a plugin's source. */
+const pluginList = (src: string, name: string) =>
+  [...(new RegExp(`const ${name} = \\[([^\\]]*)\\]`).exec(src)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
 
 // The viewer group is written out in full (rpcd has no group inheritance):
 // keep it equal to the admin group's reads, minus what viewers must not get.
@@ -26,5 +34,16 @@ describe('ACL', () => {
 
   it('lets a session ask about its own access (role detection) and end itself (sign out)', () => {
     expect(acl.netui.read.ubus.session).toEqual(['access', 'destroy']);
+  });
+
+  it('keeps the package lists in step with the uci lists', () => {
+    // netui.config serves every package viewers' pages read, except the all-secret cloudflared and uhttpd (admins only).
+    const reads = acl.netui.read.uci.filter((p) => p !== 'cloudflared' && p !== 'uhttpd');
+    expect(new Set(pluginList(configPlugin, 'CONFIGS'))).toEqual(new Set(reads));
+    expect(new Set(CONFIG_PACKAGES)).toEqual(new Set(reads));
+    // Change History records every package netui writes, under a name.
+    const writes = acl.netui.write.uci;
+    expect(new Set(pluginList(historyPlugin, 'MANAGED'))).toEqual(new Set(writes));
+    for (const p of writes.filter((p) => p !== 'uhttpd')) expect(packageLabel(p), p).not.toBe(p);
   });
 });

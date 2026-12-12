@@ -200,6 +200,7 @@ const PACKAGE_LABEL: Record<string, string> = {
   opennds: 'Guest portal',
   'https-dns-proxy': 'DNS over HTTPS',
   cloudflared: 'Tunnel',
+  dropbear: 'SSH',
 };
 
 export const packageLabel = (pkg: string) => PACKAGE_LABEL[pkg] ?? pkg;
