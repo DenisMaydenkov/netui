@@ -95,6 +95,24 @@ describe('DNS', () => {
     expect(redirects[0]).toMatchObject({ src_dport: '53', dest_port: '53', target: 'DNAT', family: 'any' });
   });
 
+  it('leaves out the router’s own DNS server on the LAN, handed out to it by DHCP', async () => {
+    const dump = router.live.ifaceDump() as { interface: { interface: string; 'ipv4-address'?: { address: string }[]; 'dns-server'?: string[] }[] };
+    const lan = dump.interface.find((i) => i.interface === 'lan')!['ipv4-address']![0]!.address;
+    const resolver = lan.replace(/\.\d+$/, '.53');
+    dump.interface.find((i) => i.interface === 'wan')!['dns-server'] = [resolver, '1.1.1.1'];
+    router.live.ifaceDump = () => structuredClone(dump);
+    renderApp('#/settings/routing');
+    fireEvent.click(await screen.findByRole('tab', { name: 'DNS' }));
+    await screen.findByText('DNS Settings');
+    fireEvent.click(await screen.findByRole('switch', { name: "Force all devices to use the router's DNS" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Changes' }));
+
+    await applyReviewed();
+    expect(ofType('firewall', 'ipset')).toEqual([expect.objectContaining({ name: 'netui_dnsskip4', family: 'ipv4', match: ['src_ip'], entry: [resolver] })]);
+    expect(router.configs.firewall!.netui_dns_lan).toMatchObject({ family: 'ipv4', ipset: '!netui_dnsskip4' });
+    expect(router.configs.firewall!.netui_dns_lan_6).toMatchObject({ family: 'ipv6' });
+  });
+
   it('sets custom upstream servers and the local domain', async () => {
     renderApp('#/settings/routing');
     fireEvent.click(await screen.findByRole('tab', { name: 'DNS' }));

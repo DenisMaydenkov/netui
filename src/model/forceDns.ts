@@ -12,20 +12,31 @@
 // blocks the others).
 //
 // Not caught either: the router's own upstream DNS servers when they sit on a
-// local network (an ad blocker on a Raspberry Pi, say). Their lookups to the
-// internet would come back to the router, which asks them: a loop, and no DNS.
-// Seen on the Flint 2 after a failover, when the ad blocker looked up its
-// DNS-over-HTTPS servers again. An IPv4 exception makes fw4 drop the rule's
-// IPv6 half, so IPv6 then has its own redirect (netui_dns_<zone>_6).
+// local network (an ad blocker on a small computer on the LAN, say). Their
+// lookups to the internet would come back to the router, which asks them: a
+// loop, and no DNS. Seen on a router after a failover, when the
+// ad blocker looked up its DNS-over-HTTPS servers again. Upstream servers are
+// dnsmasq's own list, the networks' `dns` options and what netifd uses now
+// (handed out by DHCP, or set with peerdns off); those inside a local zone's
+// subnets go into a firewall ipset per family (netui_dnsskip4/6) that the
+// redirects leave out (`ipset '!netui_dnsskip4'`). fw4 takes a single src_ip
+// only, never a list of negations, and an IPv4 set makes the redirect
+// IPv4-only, so IPv6 then has its own redirect (netui_dns_<zone>_6). A fw4
+// reload adds a set's new entries but keeps removed ones until the firewall
+// restarts (fw4 reload-sets): a stale entry only leaves that address's DNS
+// alone.
 
-import type { UciConfig, UciValue } from '../api/types';
-import { diffSection, sectionsOfType, str, type UciOp } from '../api/uci';
-import { ipv4Scope } from '../lib/ip';
+import type { InterfaceDump, UciConfig, UciValue } from '../api/types';
+import { diffSection, list, sectionsOfType, str, type UciOp } from '../api/uci';
+import { inSubnet, isIPv4 } from '../lib/ip';
 import { FILTER_PREFIX } from './contentFilter';
-import { zoneList, zoneOfNetwork } from './policy';
+import { zoneList, zoneOfNetwork, type Zone } from './policy';
+import { inPrefix6 } from './traffic';
 
 const PREFIX = 'netui_dns_';
+const SKIP = 'netui_dnsskip';
 const sectionName = (zone: string) => PREFIX + zone.replace(/[^A-Za-z0-9_]/g, '_');
+const isOurs = (n: string) => n.startsWith(PREFIX) || n.startsWith(SKIP);
 
 export interface ForceDns {
   /** Some local zone has the redirect. */
@@ -34,56 +45,113 @@ export interface ForceDns {
   missing: string[];
 }
 
-export function forceDnsZones(fw: UciConfig): string[] {
-  const filtered = new Set(
+function localZones(fw: UciConfig): Zone[] {
+  return zoneList(fw).filter((z) => !z.internet && z.section !== 'netui_tailscale_zone' && z.name !== 'tailscale');
+}
+
+/** Zones holding a network with Content Filtering. */
+function filteredZones(fw: UciConfig): Set<string> {
+  return new Set(
     sectionsOfType(fw, 'rule')
       .map((r) => str(r.name) ?? '')
       .filter((n) => n.startsWith(FILTER_PREFIX))
       .map((n) => zoneOfNetwork(fw, n.slice(FILTER_PREFIX.length))?.name)
       .filter((z): z is string => !!z),
   );
-  return zoneList(fw)
-    .filter((z) => !z.internet && z.section !== 'netui_tailscale_zone' && z.name !== 'tailscale' && !filtered.has(z.name))
+}
+
+/** Zones whose DNS the redirects send to the router (local, no Content Filtering). */
+export function forceDnsZones(fw: UciConfig): string[] {
+  const filtered = filteredZones(fw);
+  return localZones(fw)
+    .filter((z) => !filtered.has(z.name))
     .map((z) => z.name);
 }
 
 export function readForceDns(fw: UciConfig): ForceDns {
   const zones = forceDnsZones(fw);
-  const on = Object.keys(fw).some((n) => n.startsWith(PREFIX));
+  const on = sectionsOfType(fw, 'redirect').some((s) => s['.name'].startsWith(PREFIX));
   return { on, missing: on ? zones.filter((z) => !fw[sectionName(z)]) : [] };
 }
 
-/** Upstream servers on a local network (address, or address#port): left out of the redirect. */
-export function localServers(servers: string[]): { v4: string[]; v6: string[] } {
-  const hosts = [...new Set(servers.filter((s) => !s.startsWith('/')).map((s) => s.split('#')[0]!))];
-  return {
-    v4: hosts.filter((h) => ipv4Scope(h) === 'private'),
-    v6: hosts.filter((h) => /^f[cd][0-9a-f]{2}:/i.test(h)),
-  };
+export interface LocalNet {
+  address: string;
+  mask: number;
 }
 
-/** Add, update or delete the redirects to match `on`; nothing when they already do. */
+/** The live IPv4 and IPv6 subnets (addresses and delegated prefixes) of the local zones' networks. */
+export function localNets(fw: UciConfig, dump: InterfaceDump): LocalNet[] {
+  const networks = new Set(localZones(fw).flatMap((z) => z.networks));
+  return dump.interface
+    .filter((i) => networks.has(i.interface))
+    .flatMap((i) => [...(i['ipv4-address'] ?? []), ...(i['ipv6-address'] ?? []), ...(i['ipv6-prefix-assignment'] ?? [])])
+    .map((a) => ({ address: a.address, mask: a.mask }));
+}
+
+/**
+ * Every DNS server the router itself may ask: dnsmasq's `server` list
+ * (address, address#port or address@interface; not the /domain/ ones),
+ * the networks' `dns` options, and the servers netifd uses now.
+ */
+export function upstreamServers(servers: string[], network: UciConfig | undefined, dump: InterfaceDump | undefined): string[] {
+  const all = [
+    ...servers.filter((s) => !s.startsWith('/')).map((s) => s.split(/[#@]/)[0]!),
+    ...(network ? sectionsOfType(network, 'interface').flatMap((s) => list(s.dns)) : []),
+    ...(dump?.interface ?? []).flatMap((i) => i['dns-server'] ?? []),
+  ];
+  return [...new Set(all.filter(Boolean))];
+}
+
+/** Upstream servers inside a local zone's subnets: left out of the redirects. */
+export function localServers(servers: string[], nets: LocalNet[]): { v4: string[]; v6: string[] } {
+  const inside = (h: string) =>
+    nets.some((n) => (isIPv4(h) ? isIPv4(n.address) && inSubnet(h, n.address, n.mask) : !isIPv4(n.address) && inPrefix6(h, n.address, n.mask)));
+  const hosts = servers.filter(inside);
+  return { v4: hosts.filter(isIPv4), v6: hosts.filter((h) => !isIPv4(h)) };
+}
+
 const defined = (v: Record<string, UciValue | undefined>) => Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) as Record<string, UciValue>;
 
-export function forceDnsOps(fw: UciConfig, on: boolean, servers: string[] = []): UciOp[] {
-  const want = new Map<string, Record<string, UciValue | undefined>>();
-  const skip = localServers(servers);
-  // undefined: an exception dropped since is removed from the section.
-  const not = (hosts: string[]) => ({ src_ip: hosts.length ? hosts.map((h) => '!' + h) : undefined });
-  if (on)
-    for (const zone of forceDnsZones(fw)) {
-      const base = { name: `netui: router DNS (${zone})`, src: zone, src_dport: '53', dest_port: '53', proto: ['tcp', 'udp'], target: 'DNAT' };
-      if (!skip.v4.length && !skip.v6.length) {
-        want.set(sectionName(zone), { ...base, family: 'any', src_ip: undefined });
-        continue;
-      }
-      want.set(sectionName(zone), { ...base, family: 'ipv4', ...not(skip.v4) });
-      want.set(sectionName(zone) + '_6', { ...base, name: `netui: router DNS (${zone}, IPv6)`, family: 'ipv6', ...not(skip.v6) });
+/** Add, update or delete the redirects (and the sets of servers they leave out) to match `on`; nothing when they already do. */
+export function forceDnsOps(fw: UciConfig, on: boolean, skip: { v4: string[]; v6: string[] } = { v4: [], v6: [] }): UciOp[] {
+  const want = new Map<string, { type: string; values: Record<string, UciValue | undefined> }>();
+  const filtered = filteredZones(fw);
+  const zones = on ? localZones(fw).filter((z) => !filtered.has(z.name)) : [];
+  const set4 = skip.v4.length ? SKIP + '4' : undefined;
+  const set6 = skip.v6.length ? SKIP + '6' : undefined;
+  for (const z of zones) {
+    const zone = z.name;
+    const base = {
+      name: `netui: router DNS (${zone})`,
+      src: zone,
+      src_dport: '53',
+      dest_port: '53',
+      proto: ['tcp', 'udp'],
+      target: 'DNAT',
+      // undefined: an option dropped since is removed from the section (src_ip: written by an earlier version).
+      src_ip: undefined,
+    };
+    if (!set4 && !set6) {
+      want.set(sectionName(zone), { type: 'redirect', values: { ...base, family: 'any', ipset: undefined } });
+      continue;
     }
+    want.set(sectionName(zone), { type: 'redirect', values: { ...base, family: 'ipv4', ipset: set4 && '!' + set4 } });
+    want.set(sectionName(zone) + '_6', {
+      type: 'redirect',
+      values: { ...base, name: `netui: router DNS (${zone}, IPv6)`, family: 'ipv6', ipset: set6 && '!' + set6 },
+    });
+  }
+  if (zones.length) {
+    const set = (name: string, family: string, entry: string[]) =>
+      want.set(name, { type: 'ipset', values: { name, comment: 'netui: router DNS servers on local networks', family, match: ['src_ip'], entry } });
+    // Sorted: the same servers found in another order change nothing.
+    if (set4) set(set4, 'ipv4', [...skip.v4].sort());
+    if (set6) set(set6, 'ipv6', [...skip.v6].sort());
+  }
   const ops: UciOp[] = Object.keys(fw)
-    .filter((n) => n.startsWith(PREFIX) && !want.has(n))
+    .filter((n) => isOurs(n) && !want.has(n))
     .map((section): UciOp => ({ op: 'delete', config: 'firewall', section }));
-  for (const [name, values] of want)
-    ops.push(...(fw[name] ? diffSection('firewall', name, fw[name], values) : [{ op: 'add', config: 'firewall', type: 'redirect', name, values: defined(values) } as UciOp]));
+  for (const [name, { type, values }] of want)
+    ops.push(...(fw[name] ? diffSection('firewall', name, fw[name], values) : [{ op: 'add', config: 'firewall', type, name, values: defined(values) } as UciOp]));
   return ops;
 }

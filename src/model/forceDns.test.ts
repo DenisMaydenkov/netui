@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UciConfig } from '../api/types';
 import { FILTER_PREFIX } from './contentFilter';
-import { forceDnsOps, forceDnsZones, localServers, readForceDns } from './forceDns';
+import { forceDnsOps, forceDnsZones, localNets, localServers, readForceDns, upstreamServers } from './forceDns';
 
 const zone = (name: string, extra: Record<string, string> = {}, section = name) => ({
   '.name': section,
@@ -25,6 +25,8 @@ const apply = (c: UciConfig, ops: ReturnType<typeof forceDnsOps>) => {
   for (const o of ops) {
     if (o.op === 'add') c[o.name!] = { '.name': o.name!, '.type': o.type, '.anonymous': false, '.index': 9, ...o.values } as UciConfig[string];
     if (o.op === 'delete') delete c[o.section];
+    if (o.op === 'set') Object.assign(c[o.section]!, o.values);
+    if (o.op === 'unset') for (const k of o.options) delete c[o.section]![k];
   }
   return c;
 };
@@ -63,18 +65,85 @@ describe('force the router’s DNS', () => {
     ]);
   });
 
-  it('leaves out the router’s own upstream servers on a local network', () => {
-    expect(localServers(['10.0.0.10', '9.9.9.9', '192.168.1.5#5353', '/lan.example/10.0.0.2', 'fd00::53'])).toEqual({ v4: ['10.0.0.10', '192.168.1.5'], v6: ['fd00::53'] });
-    const on = apply(fw(), forceDnsOps(fw(), true, ['10.0.0.10', '1.1.1.1']));
-    expect(on.netui_dns_lan).toMatchObject({ family: 'ipv4', src_ip: ['!10.0.0.10'] });
-    // IPv6 keeps its own redirect, without the IPv4 exception.
-    expect(on.netui_dns_lan_6).toMatchObject({ family: 'ipv6', src_dport: '53', target: 'DNAT' });
-    expect(on.netui_dns_lan_6!.src_ip).toBeUndefined();
-    expect(readForceDns(on)).toEqual({ on: true, missing: [] });
-    // Back to public servers only: one redirect for both again.
-    const ops = forceDnsOps(on, true, ['1.1.1.1']);
-    expect(ops).toContainEqual({ op: 'delete', config: 'firewall', section: 'netui_dns_lan_6' });
-    expect(ops).toContainEqual(expect.objectContaining({ op: 'set', section: 'netui_dns_lan', values: expect.objectContaining({ family: 'any' }) }));
+  const dump = {
+    interface: [
+      {
+        interface: 'lan',
+        up: true,
+        proto: 'static',
+        'ipv4-address': [{ address: '10.0.0.1', mask: 24 }],
+        'ipv6-prefix-assignment': [{ address: '2001:db8:1::', mask: 64 }, { address: 'fd00:1::', mask: 64 }],
+        'dns-server': [],
+      },
+      { interface: 'guest', up: true, proto: 'static', 'ipv4-address': [{ address: '10.0.5.1', mask: 24 }] },
+      // The upstream router's LAN: private, but not one of ours.
+      { interface: 'wan', up: true, proto: 'dhcp', 'ipv4-address': [{ address: '192.168.0.20', mask: 24 }], 'dns-server': ['192.168.0.1', '10.0.0.53'] },
+      { interface: 'wan6', up: true, proto: 'dhcpv6', 'ipv6-address': [{ address: '2001:db8:ff::2', mask: 64 }], 'dns-server': ['2001:db8:1::53', 'fe80::1%wan'] },
+    ],
+  };
+
+  it('finds the router’s own DNS servers on a local network, wherever they are set', () => {
+    const network = {
+      wan: { '.name': 'wan', '.type': 'interface', '.anonymous': false, '.index': 1, proto: 'dhcp', peerdns: '0', dns: ['10.0.5.9'] },
+      lan: { '.name': 'lan', '.type': 'interface', '.anonymous': false, '.index': 0, proto: 'static', dns: '10.0.0.10 9.9.9.9' },
+    } as unknown as UciConfig;
+    const servers = upstreamServers(['10.0.0.10', '192.168.0.53#5353', '10.0.0.7@br-lan', '/lan.example/10.0.0.2', 'fd00:1::53'], network, dump);
+    expect(servers).toEqual([
+      '10.0.0.10',
+      '192.168.0.53',
+      '10.0.0.7',
+      'fd00:1::53',
+      '9.9.9.9',
+      '10.0.5.9',
+      '192.168.0.1',
+      '10.0.0.53',
+      '2001:db8:1::53',
+      'fe80::1%wan',
+    ]);
+    const nets = localNets(fw(), dump);
+    expect(nets).toEqual([
+      { address: '10.0.0.1', mask: 24 },
+      { address: '2001:db8:1::', mask: 64 },
+      { address: 'fd00:1::', mask: 64 },
+      { address: '10.0.5.1', mask: 24 },
+    ]);
+    // Inside a local subnet only: not the upstream router's own network, and
+    // a global IPv6 address in the LAN's prefix counts as much as a ULA.
+    expect(localServers(servers, nets)).toEqual({ v4: ['10.0.0.10', '10.0.0.7', '10.0.5.9', '10.0.0.53'], v6: ['fd00:1::53', '2001:db8:1::53'] });
+    expect(localServers(['192.168.1.5', 'fd99::1', '1.1.1.1'], nets)).toEqual({ v4: [], v6: [] });
+  });
+
+  it('leaves the router’s own upstream servers out through a set fw4 accepts', () => {
+    const c = fw();
+    // An earlier version wrote a list of negations here, which fw4 skips.
+    c.netui_dns_lan = { '.name': 'netui_dns_lan', '.type': 'redirect', '.anonymous': false, '.index': 9, src: 'lan', src_ip: ['!10.0.0.10'], family: 'ipv4' } as unknown as UciConfig[string];
+    const ops = forceDnsOps(c, true, { v4: ['10.0.0.10', '10.0.0.53'], v6: [] });
     expect(ops).toContainEqual({ op: 'unset', config: 'firewall', section: 'netui_dns_lan', options: ['src_ip'] });
+    const on = apply(c, ops);
+    expect(on.netui_dnsskip4).toMatchObject({ '.type': 'ipset', name: 'netui_dnsskip4', family: 'ipv4', match: ['src_ip'], entry: ['10.0.0.10', '10.0.0.53'] });
+    expect(on.netui_dnsskip6).toBeUndefined();
+    expect(on.netui_dns_guest).toMatchObject({ family: 'ipv4', ipset: '!netui_dnsskip4' });
+    expect(on.netui_dns_guest!.src_ip).toBeUndefined();
+    // IPv6 keeps its own redirect, without the IPv4 set.
+    expect(on.netui_dns_guest_6).toMatchObject({ family: 'ipv6', src_dport: '53', target: 'DNAT' });
+    expect(on.netui_dns_guest_6!.ipset).toBeUndefined();
+    expect(readForceDns(on)).toEqual({ on: true, missing: [] });
+
+    // An IPv6 server too: its own set on the IPv6 redirects.
+    const both = apply(on, forceDnsOps(on, true, { v4: ['10.0.0.10'], v6: ['2001:db8:1::53'] }));
+    expect(both.netui_dnsskip4!.entry).toEqual(['10.0.0.10']);
+    expect(both.netui_dnsskip6).toMatchObject({ family: 'ipv6', match: ['src_ip'], entry: ['2001:db8:1::53'] });
+    expect(both.netui_dns_lan_6).toMatchObject({ ipset: '!netui_dnsskip6' });
+
+    // Back to public servers only: one redirect for both again, sets gone.
+    const back = forceDnsOps(both, true);
+    expect(back).toContainEqual({ op: 'delete', config: 'firewall', section: 'netui_dns_lan_6' });
+    expect(back).toContainEqual({ op: 'delete', config: 'firewall', section: 'netui_dnsskip4' });
+    expect(back).toContainEqual({ op: 'delete', config: 'firewall', section: 'netui_dnsskip6' });
+    expect(back).toContainEqual(expect.objectContaining({ op: 'set', section: 'netui_dns_lan', values: expect.objectContaining({ family: 'any' }) }));
+    expect(back).toContainEqual({ op: 'unset', config: 'firewall', section: 'netui_dns_lan', options: ['ipset'] });
+
+    // Off: the sets go with the redirects.
+    expect(Object.keys(apply(both, forceDnsOps(both, false))).filter((n) => n.startsWith('netui_dns'))).toEqual([]);
   });
 });

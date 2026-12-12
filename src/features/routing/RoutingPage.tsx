@@ -46,7 +46,7 @@ import {
 } from '../../components/ui';
 
 import { DohCard } from './Doh';
-import { forceDnsOps, readForceDns } from '../../model/forceDns';
+import { forceDnsOps, localNets, localServers, readForceDns, upstreamServers } from '../../model/forceDns';
 
 const PLAN = { returnTo: '/settings/routing' };
 
@@ -478,8 +478,9 @@ type SettingsDraft = Omit<DnsSettings, 'servers' | 'rebindAllowed'> & {
   forceDns: boolean;
 };
 
-function DnsSettingsCard({ dhcp, fw }: { dhcp: UciConfig; fw?: UciConfig }) {
+function DnsSettingsCard({ dhcp, fw, network }: { dhcp: UciConfig; fw?: UciConfig; network?: UciConfig }) {
   const apply = useApply();
+  const ifaces = useInterfaces();
   const settings = useMemo(() => normalizeDnsSettings(dhcp), [dhcp]);
   const force = useMemo(() => (fw ? readForceDns(fw) : undefined), [fw]);
   const source = useMemo<SettingsDraft | undefined>(
@@ -509,9 +510,18 @@ function DnsSettingsCard({ dhcp, fw }: { dhcp: UciConfig; fw?: UciConfig }) {
   };
   const errors = validateDnsSettings(next);
   if (custom && next.servers.length === 0) errors.servers = 'Enter at least one server, or use your ISP’s.';
-  // The redirects also follow networks added since (missing), without a change here.
-  const ops: UciOp[] = [...(dirty ? dnsSettingsOps(next, dhcp) : []), ...(fw ? forceDnsOps(fw, forceDns, next.servers) : [])];
-  const valid = Object.keys(errors).length === 0;
+  // The redirects also follow networks added since (missing) and the router's
+  // own DNS servers on local networks, without a change here. Those come from
+  // the live interfaces: until they load, force DNS is left as it is, and
+  // cannot be switched on.
+  const dump = ifaces.data;
+  const waiting = !!fw && forceDns && !dump;
+  const forceOps =
+    fw && !waiting
+      ? forceDnsOps(fw, forceDns, dump ? localServers(upstreamServers(next.servers, network, dump), localNets(fw, dump)) : undefined)
+      : [];
+  const ops: UciOp[] = [...(dirty ? dnsSettingsOps(next, dhcp) : []), ...forceOps];
+  const valid = Object.keys(errors).length === 0 && !(waiting && !force?.on);
 
   return (
     <Card
@@ -586,9 +596,11 @@ function DnsSettingsCard({ dhcp, fw }: { dhcp: UciConfig; fw?: UciConfig }) {
         <ToggleRow
           label="Force all devices to use the router's DNS"
           hint={
-            force?.on && force.missing.length && forceDns
+            force?.on && forceDns && force.missing.length
               ? `Not on ${force.missing.join(', ')} yet: apply to cover it.`
-              : 'DNS sent to any other server is answered by the router. Not caught: encrypted DNS (DoT, DoH) and VPNs. Networks with Content Filtering keep theirs.'
+              : force?.on && forceDns && !dirty && forceOps.length
+                ? 'The router’s DNS servers or networks changed: apply to update it.'
+                : 'DNS sent to any other server is answered by the router. Not caught: encrypted DNS (DoT, DoH) and VPNs. Networks with Content Filtering keep theirs.'
           }
           checked={forceDns}
           onChange={(v) => update({ forceDns: v })}
@@ -620,7 +632,7 @@ function DnsSettingsCard({ dhcp, fw }: { dhcp: UciConfig; fw?: UciConfig }) {
   );
 }
 
-function DnsTab({ dhcp, fw }: { dhcp: UciConfig | undefined; fw?: UciConfig }) {
+function DnsTab({ dhcp, fw, network }: { dhcp: UciConfig | undefined; fw?: UciConfig; network?: UciConfig }) {
   const [sel, setSel] = useState<string | null>(null);
   const records = useMemo(() => (dhcp ? normalizeDnsRecords(dhcp) : undefined), [dhcp]);
   const current = records?.find((r) => r.section === sel);
@@ -656,7 +668,7 @@ function DnsTab({ dhcp, fw }: { dhcp: UciConfig | undefined; fw?: UciConfig }) {
         </div>
       </TableCard>
       {dhcp && <DohCard dhcp={dhcp} />}
-      {dhcp && <DnsSettingsCard dhcp={dhcp} fw={fw} />}
+      {dhcp && <DnsSettingsCard dhcp={dhcp} fw={fw} network={network} />}
       {dhcp && sel === 'new' && <RecordForm records={records ?? []} dhcp={dhcp} onClose={() => setSel(null)} />}
       {dhcp && current && (
         <RecordForm
@@ -693,7 +705,7 @@ export function RoutingPage() {
       }
     >
       <LoadError error={firstError(network, dhcp)} />
-      {tab === 'routes' ? <RoutesTab network={network.data} /> : <DnsTab dhcp={dhcp.data} fw={firewall.data} />}
+      {tab === 'routes' ? <RoutesTab network={network.data} /> : <DnsTab dhcp={dhcp.data} fw={firewall.data} network={network.data} />}
     </Page>
   );
 }
