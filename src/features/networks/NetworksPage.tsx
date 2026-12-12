@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useMemo, useState } from "preact/hooks";
+import { Link } from "wouter-preact";
 import type { UciConfig } from "../../api/types";
 import type { UciOp } from "../../api/uci";
 import { useApply } from "../../api/useApply";
@@ -667,6 +668,15 @@ function NetworkForm({
       }
     >
       <div class="px-5">
+        <p class="mt-4 text-xs text-muted">
+          What can reach {networkLabel(n.id)} and what it can reach:{" "}
+          <Link
+            href={`/settings/security/access/${encodeURIComponent(`network:${n.id}`)}`}
+            class="text-accent hover:underline"
+          >
+            Access Map
+          </Link>
+        </p>
         {stale && (
           <div class="mt-4">
             <Banner

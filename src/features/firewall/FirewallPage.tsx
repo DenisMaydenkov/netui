@@ -349,7 +349,7 @@ export function FirewallPage() {
         <Loading />
       ) : tab === 'access' ? (
         <Suspense fallback={<Loading />}>
-          <AccessMapTab key={focus} fw={fw} subnets={subnets} clients={clients} initialFocus={focus} onTab={setTab} />
+          <AccessMapTab key={focus} fw={fw} subnets={subnets} clients={clients} uiZone={uiZone} initialFocus={focus} onTab={setTab} />
         </Suspense>
       ) : tab === 'policies' ? (
         <PolicyTab fw={fw} uiZone={uiZone} />

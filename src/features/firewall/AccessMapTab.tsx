@@ -478,16 +478,18 @@ export function AccessMapTab({
   fw,
   subnets,
   clients,
+  uiZone,
   initialFocus,
   onTab,
 }: {
   fw: UciConfig;
   subnets: Subnet[];
   clients: Client[];
+  uiZone?: string;
   initialFocus?: string;
   onTab: (t: AccessTabLink) => void;
 }) {
-  const ctx = useMemo<AccessContext>(() => ({ fw, subnets, clients }), [fw, subnets, clients]);
+  const ctx = useMemo<AccessContext>(() => ({ fw, subnets, clients, uiZone }), [fw, subnets, clients, uiZone]);
   const networks = useMemo(() => localNetworks(ctx), [ctx]);
   const [focus, setFocus] = useState<Place>(() => (initialFocus && parsePlace(initialFocus)) || defaultFocus(ctx));
   const [selected, setSelected] = useState<string | undefined>();

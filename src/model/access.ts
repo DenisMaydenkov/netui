@@ -115,6 +115,8 @@ export interface AccessContext {
   fw: UciConfig;
   subnets: Subnet[];
   clients: Client[];
+  /** The zone this browser reaches the router through: fixes never cut it off. */
+  uiZone?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -337,7 +339,7 @@ function model(ctx: AccessContext): Model {
       }
     }
   }
-  const m: Model = { ctx, zones, uplinks, matrix: policyMatrix(ctx.fw), rules, forwards, dmz, routerForwards, unread };
+  const m: Model = { ctx, zones, uplinks, matrix: policyMatrix(ctx.fw, ctx.uiZone), rules, forwards, dmz, routerForwards, unread };
   models.set(ctx, m);
   return m;
 }

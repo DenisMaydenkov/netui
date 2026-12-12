@@ -294,6 +294,13 @@ describe('isolationChecks', () => {
     expect(isolationChecks('servers', 'servers', after).find((k) => k.id === 'router')!.status).toBe('ok');
   });
 
+  it('never offers to close the router to the network this browser is on', () => {
+    const k = isolationChecks('servers', 'servers', { ...ctx(), uiZone: 'servers' }).find((x) => x.id === 'router')!;
+    expect(k.status).toBe('warn');
+    expect(k.fix).toBeUndefined();
+    expect(k.detail).toMatch(/You are connected through this zone/);
+  });
+
   it('wants cameras off the internet and can take them off', () => {
     const c = ctx();
     const checks = isolationChecks('guest', 'cameras', c);

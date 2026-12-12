@@ -34,6 +34,8 @@ const ENTRIES: Entry[] = [
   ['Speed Test', '/settings/internet', 'Internet', undefined, 'Speed test', 'speedtest bandwidth download upload ping'],
   ['Shared Provider Address (CGNAT)', '/settings/internet', 'Internet', undefined, undefined, 'cgnat carrier-grade nat double nat public ip'],
   // Firewall & Security
+  ['Access Map', '/settings/security', 'Firewall & Security', 'Access Map', undefined, 'who can reach what dmz isolated exposed open ports reachable server visualize'],
+  ['Network Checks', '/settings/security', 'Firewall & Security', 'Access Map', 'Checks', 'is my dmz right isolated servers guests cameras smart home purpose'],
   ['Zone Policies', '/settings/security', 'Firewall & Security', 'Policies', 'Zone Policies', 'zones isolation guest lan wan between networks'],
   ['Router Access from the Internet', '/settings/security', 'Firewall & Security', 'Policies', 'Router Access from the Internet', 'ping wan ssh remote admin'],
   ['Traffic Rules', '/settings/security', 'Firewall & Security', 'Traffic Rules', undefined, 'firewall rule allow block schedule'],

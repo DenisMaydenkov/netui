@@ -38,7 +38,7 @@ const PAGE_LIST: [string, string, string][] = [
   ['Networks', 'networks', 'lan dhcp subnet'],
   ['Ports', 'ports', 'vlan switch ethernet'],
   ['Internet', 'internet', 'wan upnp ddns sqm smart queues speed test bufferbloat acceleration offloading'],
-  ['Firewall & Security', 'security', 'port forward block rules'],
+  ['Firewall & Security', 'security', 'access map who can reach port forward block rules dmz'],
   ['VPN', 'vpn', 'wireguard'],
   ['Routing & DNS', 'routing', 'routes dns'],
   ['System', 'system', 'reboot hostname time firmware'],

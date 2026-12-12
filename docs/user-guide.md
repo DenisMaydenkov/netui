@@ -374,6 +374,33 @@ your WiFi keeps it as long as it does not forget the network.
 
 **Settings → Firewall & Security.**
 
+**Access Map** (the first tab) shows who can reach what. Pick a network or a
+device: what can reach it is on the left, what it can reach is on the right.
+Arrows point the way a connection starts; replies always come back. A thick
+line means everything, a thin one some services (named, like *DNS, DHCP* or
+*Port 22*), orange means open to the internet, and grey dashes mean blocked.
+Click an arrow for the rules behind it, with a button to the tab where each
+one is changed. Devices on the same network reach each other directly, past
+the firewall, and the map says so.
+
+For a network, **Checks** compares the firewall with what the network is for:
+*Trusted*, *Isolated servers* (a "DMZ": your other networks can manage the
+servers, the internet reaches only the ports you forwarded, and the servers
+cannot reach back), *Guests*, *Smart home* or *Cameras* (no internet). netui
+guesses from the network's name until you pick one. A gap, such as a server
+network that can open the router's settings page, comes with a button that
+closes it, through the usual review. Ports open to anyone that attackers try
+first (remote desktop, file sharing, databases) are pointed out, and so are
+port forwards that never apply because an earlier one takes the port.
+
+Below the map, **Who Can Start Connections** lists every network against
+every other. With many networks, ones that behave exactly alike fold into one
+row (*Lab ×3*); click it to unfold. Where something depends on what netui
+cannot read (an address list filled while the router runs, a hand-written
+firewall file), the map says **Can't tell** rather than guessing "blocked".
+A device's panel under **Client Devices** has the same view on its
+**Access** tab.
+
 **Ad Blocking** (tab *Ad Blocking & Filtering*) blocks ads, trackers and
 known bad sites for every device in the house, including smart TVs and
 phones, without installing anything on them. Turn on **Block ads and
