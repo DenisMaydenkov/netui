@@ -1,46 +1,123 @@
 // netui.ssh: root's SSH public keys for dropbear, which uci has no place for.
 //
-//   keys      the key lines in /etc/dropbear/authorized_keys
-//   set_keys  replace them (public keys only, at most 64); written to a new
-//             file and renamed over the old one, mode 0600
+//   keys      the plain key lines in /etc/dropbear/authorized_keys ("type
+//             base64 [comment]"), and how many other lines there are
+//             (comments, keys with options, types netui does not know)
+//   set_keys  replace the plain key lines (public keys only, at most 64);
+//             every other line stays exactly as it was, so netui cannot
+//             remove what it does not show. Written to a new file and
+//             renamed over the old one, mode 0600. Refuses to remove the
+//             last key while dropbear does not let root sign in with a
+//             password.
 //
 // dropbear's own settings (on/off, password sign-in, port, interface) are uci
-// (dropbear) and go through netui's apply flow.
+// (dropbear) and go through netui's apply flow. Keys are written here
+// directly: no rollback, no Change History.
+//
+// rpcd runs this plugin in its own (only) thread: never call rpcd's objects
+// (uci, file, session) from here. The uci module reads the config file itself.
 
 'use strict';
 
-import { readfile, writefile, rename, chmod } from 'fs';
+import { readfile, writefile, rename, chmod, unlink } from 'fs';
+import { cursor } from 'uci';
 
 const KEYS = '/etc/dropbear/authorized_keys';
 const KEY_RE = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+\/]+=*( [^\n]*)?$/;
+// No staged changes: what dropbear runs with is the committed config.
+const EMPTY_SAVEDIR = '/var/run/netui-ssh-nosave';
+
+function plain(l) {
+	return length(l) <= 16384 && !match(l, /[[:cntrl:]]/) && !!match(l, KEY_RE);
+}
+
+// Every line of the file, without newlines; blank lines dropped.
+function lines() {
+	// Not map(…, trim): map passes the index as trim's second argument.
+	return filter(split(readfile(KEYS) ?? '', '\n'), (l) => length(trim(l)));
+}
 
 function keys() {
-	// Not map(…, trim): map passes the index as trim's second argument.
-	return filter(map(split(readfile(KEYS) ?? '', '\n'), (l) => trim(l)), (l) => length(l));
+	const out = { keys: [], other: 0 };
+	for (let l in lines()) {
+		if (plain(trim(l)))
+			push(out.keys, trim(l));
+		else
+			out.other++;
+	}
+	return out;
+}
+
+function bool(v, dflt) {
+	if (v == null)
+		return dflt;
+	return index(['1', 'on', 'true', 'yes', 'enabled'], v) >= 0;
+}
+
+// Whether root can sign in with a password on some running dropbear
+// instance (each enabled dropbear section is one), or SSH is off entirely
+// (then no key is needed to keep anyone in).
+function password_or_off() {
+	const c = cursor(null, EMPTY_SAVEDIR);
+	let running = false, password = false;
+	c.foreach('dropbear', 'dropbear', (s) => {
+		if (!bool(s.enable, true))
+			return;
+		running = true;
+		if (bool(s.PasswordAuth, true) && bool(s.RootPasswordAuth, true) && bool(s.RootLogin, true))
+			password = true;
+	});
+	return !running || password;
 }
 
 function set_keys(list) {
 	if (type(list) != 'array' || length(list) > 64)
 		return { error: 'keys must be a list of at most 64' };
-	const clean = [];
+	const want = [];
 	for (let k in list) {
 		k = trim(`${k}`);
-		if (length(k) > 16384 || !match(k, KEY_RE))
+		if (!plain(k))
 			return { error: `not an SSH public key: ${substr(k, 0, 40)}` };
-		push(clean, k);
+		if (index(want, k) < 0)
+			push(want, k);
 	}
+
+	const before = keys();
+	if (length(before.keys) && !length(want) && !password_or_off())
+		return { error: 'Password sign-in is off: keep at least one key, or turn password sign-in on first.' };
+
+	// The file's other lines stay in place; kept keys too; new keys at the end.
+	const out = [], done = {};
+	for (let l in lines()) {
+		const k = trim(l);
+		if (!plain(k))
+			push(out, l);
+		else if (index(want, k) >= 0 && !done[k]) {
+			push(out, k);
+			done[k] = true;
+		}
+	}
+	for (let k in want)
+		if (!done[k])
+			push(out, k);
+
 	const tmp = `${KEYS}.new`;
-	if (!writefile(tmp, length(clean) ? join('\n', clean) + '\n' : ''))
+	// writefile answers the bytes written: 0 for an empty file, null on failure.
+	if (writefile(tmp, length(out) ? join('\n', out) + '\n' : '') === null) {
+		unlink(tmp);
 		return { error: 'could not save the keys' };
+	}
 	chmod(tmp, 0600);
-	if (!rename(tmp, KEYS))
+	if (!rename(tmp, KEYS)) {
+		unlink(tmp);
 		return { error: 'could not save the keys' };
+	}
 	return { result: true };
 }
 
 return {
 	'netui.ssh': {
-		keys: { call: () => ({ keys: keys() }) },
+		keys: { call: () => keys() },
 		set_keys: {
 			args: { keys: [] },
 			call: (req) => set_keys(req.args.keys),

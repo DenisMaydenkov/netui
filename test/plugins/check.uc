@@ -297,6 +297,44 @@ check(readfile('/etc/uhttpd.crt') == 'own certificate' && readfile('/etc/uhttpd.
 	'release puts back the certificate it had');
 check(cfg() == rpcd_before, 'and removes the login again');
 
+// --- SSH keys ----------------------------------------------------------------
+// Lines netui does not manage stay as they are; the last key stays while root
+// cannot sign in with a password.
+
+const AK = '/etc/dropbear/authorized_keys';
+const K1 = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx0Zm9vYmFyYmF6cXV4 me@laptop';
+const K2 = 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC7 other@desk';
+const OPT = 'restrict,from="192.0.2.0/24" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHJlc3RyaWN0 backup';
+const ak_before = readfile(AK), db_before = readfile('/etc/config/dropbear');
+const pw = (on) => sh(`uci set dropbear.@dropbear[0].PasswordAuth=${on} && uci commit dropbear`);
+mkdir('/etc/dropbear', 0o700);
+
+writefile(AK, `# my keys\n${K1}\n${OPT}\n`);
+r = call('netui.ssh', 'keys').r;
+check(sprintf('%J', r) == sprintf('%J', { keys: [K1], other: 2 }), 'keys lists plain keys and counts other lines', sprintf('%J', r));
+check(call('netui.ssh', 'set_keys', { keys: [K1, K2] }).r?.result === true, 'set_keys adds a key');
+check(readfile(AK) == `# my keys\n${K1}\n${OPT}\n${K2}\n`, 'other lines stay in place', readfile(AK));
+check(match(call('netui.ssh', 'set_keys', { keys: [K1, '# sneaky'] }).r?.error ?? '', /not an SSH public key/), 'set_keys takes keys only');
+check(match(call('netui.ssh', 'set_keys', { keys: [K1 + '\u0007bell'] }).r?.error ?? '', /not an SSH public key/), 'and no control characters');
+
+pw('on');
+check(call('netui.ssh', 'set_keys', { keys: [] }).r?.result === true, 'set_keys removes every key while password sign-in is on');
+check(readfile(AK) == `# my keys\n${OPT}\n`, 'keeping the other lines', readfile(AK));
+writefile(AK, '');
+check(call('netui.ssh', 'set_keys', { keys: [] }).r?.result === true && readfile(AK) == '' && !readfile(`${AK}.new`),
+	'an empty list makes an empty file');
+
+writefile(AK, `${K1}\n`);
+pw('off');
+check(match(call('netui.ssh', 'set_keys', { keys: [] }).r?.error ?? '', /Password sign-in is off/), 'refuses to remove the last key while password sign-in is off');
+check(readfile(AK) == `${K1}\n`, 'and leaves the file alone');
+check(call('netui.ssh', 'set_keys', { keys: [K2] }).r?.result === true, 'replacing the last key is fine');
+sh('uci set dropbear.@dropbear[0].enable=0 && uci commit dropbear');
+check(call('netui.ssh', 'set_keys', { keys: [] }).r?.result === true, 'and with SSH off, removing it too');
+
+if (ak_before == null) unlink(AK); else writefile(AK, ak_before);
+writefile('/etc/config/dropbear', db_before);
+
 // --- Time services ----------------------------------------------------------
 // No procd here: no service is running, and the call must still answer.
 
