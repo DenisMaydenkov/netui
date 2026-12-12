@@ -49,7 +49,7 @@ describe('VPN service', () => {
   });
 
   it('sends the LAN and the router through the tunnel, and a skipped address around it', async () => {
-    const draft: ClientDraft = { enabled: true, mode: 'all', devices: [], killSwitch: false, skip: ['198.51.100.20'] };
+    const draft: ClientDraft = { enabled: true, mode: 'all', devices: [], killSwitch: false, skip: ['198.51.100.20'], sites: [] };
     await apply(createClientOps(parseWgConf(CONF) as WgConf, draft, await ctx()));
     expect(await handshake()).toBe(true);
 

@@ -218,6 +218,24 @@ describe('VPN service (the router as a client)', () => {
     expect(document.body.textContent).toMatch(/skip the VPN/);
   });
 
+  it('sends only chosen sites through the VPN', async () => {
+    seedPackages(router, '', { dnsfull: true });
+    renderApp('#/settings/vpn');
+    fireEvent.click(await screen.findByRole('button', { name: 'Set Up' }));
+    const drawer = await screen.findByRole('complementary');
+    fireEvent.input(within(drawer).getByLabelText('Configuration'), { target: { value: CONF } });
+    fireEvent.click(within(drawer).getByRole('tab', { name: 'Chosen sites' }));
+    expect(within(drawer).queryByLabelText('Skip the VPN for')).toBeNull();
+    expect((within(drawer).getByRole('button', { name: 'Set Up' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.input(within(drawer).getByLabelText('Use the VPN for'), { target: { value: 'video.example.org\n203.0.113.0/24' } });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Set Up' }));
+    await applyReviewed();
+    expect(router.configs.network!.netui_vpnclient_site0).toMatchObject({ dest: '203.0.113.0/24', lookup: '51' });
+    expect(router.configs.dhcp!.netui_vpnclient_sites).toMatchObject({ domain: ['video.example.org'] });
+    expect(await screen.findByText('All devices, for the chosen sites')).toBeTruthy();
+    expect(screen.getByText('203.0.113.0/24, video.example.org')).toBeTruthy();
+  });
+
   it('lets sites and addresses skip the VPN, asking for the full DNS package for sites', async () => {
     seedPackages(router, '', { dnsfull: false });
     renderApp('#/settings/vpn');
@@ -248,7 +266,7 @@ describe('VPN service (the router as a client)', () => {
   it('warns on the card when listed sites are ignored for want of the full DNS package', async () => {
     const conf = parseWgConf(CONF) as WgConf;
     const r = router;
-    stageOn(r, createClientOps(conf, { enabled: true, mode: 'all', devices: [], killSwitch: false, skip: ['bank.example.com', '203.0.113.0/24'] }, {
+    stageOn(r, createClientOps(conf, { enabled: true, mode: 'all', devices: [], killSwitch: false, skip: ['bank.example.com', '203.0.113.0/24'], sites: [] }, {
       network: r.configs.network!,
       firewall: r.configs.firewall!,
       dhcp: r.configs.dhcp!,

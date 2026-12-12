@@ -34,7 +34,7 @@ describe('VPN service with IPv6', () => {
   it('sends IPv6 from the router and from LAN devices through the tunnel', async () => {
     const conf = parseWgConf(CONF) as WgConf;
     expect(conf.ipv6).toBe(true);
-    await apply(createClientOps(conf, { enabled: true, mode: 'all', devices: [], killSwitch: false, skip: [] }, await ctx()));
+    await apply(createClientOps(conf, { enabled: true, mode: 'all', devices: [], killSwitch: false, skip: [], sites: [] }, await ctx()));
     try {
       expect(await until(() => /\t[1-9]\d*$/m.test(ssh('wg show vpnclient latest-handshakes', true)), 60_000)).toBe(true);
 

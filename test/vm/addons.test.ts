@@ -42,7 +42,7 @@ describe('Full DNS package', () => {
       `[Interface]\nPrivateKey = ${ROUTER_KEY}\nAddress = ${VIA_VPN}/32\n\n[Peer]\nPublicKey = ${SERVER_PUB}\nAllowedIPs = 0.0.0.0/0\nEndpoint = 10.0.2.2:51820\nPersistentKeepalive = 25\n`,
     ) as WgConf;
     const ctx = { network: await config('network'), firewall: await config('firewall'), dhcp: await config('dhcp') };
-    await apply(createClientOps(conf, { enabled: true, mode: 'all', devices: [], killSwitch: true, skip: ['site.example.net'] }, ctx));
+    await apply(createClientOps(conf, { enabled: true, mode: 'all', devices: [], killSwitch: true, skip: ['site.example.net'], sites: [] }, ctx));
     // A lookup made while the network was still settling (WireGuard was just installed) can sit
     // in the router's cache as a failure: start from an empty one, as a later lookup would.
     ssh('/etc/init.d/dnsmasq restart');

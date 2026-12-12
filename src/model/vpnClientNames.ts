@@ -13,4 +13,6 @@ export const clientSection = {
   kill: 'netui_vpnclient_kill',
   /** In dhcp: the domains dnsmasq fills the skip sets for. */
   sites: 'netui_vpnclient_skip',
+  /** In dhcp: the domains dnsmasq fills the chosen-sites sets for. */
+  vpnSites: 'netui_vpnclient_sites',
 };

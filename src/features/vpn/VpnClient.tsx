@@ -135,7 +135,14 @@ export function VpnClientSection({ network, firewall, dump, wg, noWireguard, now
           </div>
           <Detail
             rows={[
-              ['Devices', client.mode === 'all' ? 'All devices' : client.devices.map(label).join(', ')],
+              [
+                'Devices',
+                client.mode === 'all'
+                  ? 'All devices'
+                  : client.mode === 'sites'
+                    ? 'All devices, for the chosen sites'
+                    : client.devices.map(label).join(', '),
+              ],
               [
                 'If the VPN is down',
                 !client.enabled
@@ -144,7 +151,9 @@ export function VpnClientSection({ network, firewall, dump, wg, noWireguard, now
                     ? 'Their internet is blocked'
                     : 'They go out directly',
               ],
-              ['Skip the VPN', client.skip.length ? skipSummary(client.skip) : 'Nothing'],
+              client.mode === 'sites'
+                ? ['Through the VPN', skipSummary(client.sites)]
+                : ['Skip the VPN', client.skip.length ? skipSummary(client.skip) : 'Nothing'],
               ['IPv6', ipv6Summary(client)],
               ['Address in the VPN', client.address && <span class="font-mono text-xs">{client.address}</span>],
             ]}
@@ -157,8 +166,9 @@ export function VpnClientSection({ network, firewall, dump, wg, noWireguard, now
           {sitesIgnored && (
             <div class="pt-4">
               <Banner tone="warn" role="status" actions={<InstallAddon addon="dnsfull" />}>
-                The sites in the list go through the VPN: the full DNS package is no longer installed. Addresses and
-                networks are still skipped.
+                {client.mode === 'sites'
+                  ? 'The sites in the list go out directly: the full DNS package is no longer installed. Addresses and networks still use the VPN.'
+                  : 'The sites in the list go through the VPN: the full DNS package is no longer installed. Addresses and networks are still skipped.'}
               </Banner>
             </div>
           )}
@@ -203,6 +213,8 @@ export function VpnClientSection({ network, firewall, dump, wg, noWireguard, now
 /** What happens to IPv6 now, from the rules on the router. */
 function ipv6Summary(c: VpnClient): string {
   if (!c.enabled) return 'Works as usual while the VPN is off';
+  if (c.mode === 'sites')
+    return c.ipv6 ? 'Through the VPN for the chosen sites' : 'Blocked for the chosen sites: they use IPv4 and the VPN';
   if (c.ipv6Route === 'tunnel') return 'Through the VPN';
   if (c.ipv6Route === 'blocked')
     return c.mode === 'all'
@@ -273,9 +285,10 @@ function ClientDrawer({
   const [draft, setDraft] = useState<ClientDraft>(() =>
     client
       ? clientDraft(client, (ip) => clients.find((c) => c.ip === ip)?.mac)
-      : { enabled: true, mode: 'all', devices: [], killSwitch: false, skip: [] },
+      : { enabled: true, mode: 'all', devices: [], killSwitch: false, skip: [], sites: [] },
   );
   const [skipText, setSkipText] = useState(() => draft.skip.join('\n'));
+  const [sitesText, setSitesText] = useState(() => draft.sites.join('\n'));
   // Unknown (an older router, or still loading): the router decides.
   const fullDns = usePackages().data?.addons.dnsfull?.installed;
   const needsDns = skipsSites(draft) && fullDns === false;
@@ -284,6 +297,7 @@ function ClientDrawer({
   const confError = parsed && 'error' in parsed ? parsed.error : undefined;
   const draftError = validateClient(draft);
   const listError = skipError(draft.skip);
+  const sitesError = draft.sites.length ? skipError(draft.sites) : undefined;
   const ctx = { network, firewall, dhcp };
   const ops = conf ? createClientOps(conf, draft, ctx) : client ? editClientOps(client, draft, ctx) : [];
   const ready = !draftError && !confError && !needsDns && (client ? ops.length > 0 : !!conf);
@@ -382,9 +396,35 @@ function ClientDrawer({
             options={[
               { value: 'all', label: 'All devices' },
               { value: 'some', label: 'Chosen devices' },
+              { value: 'sites', label: 'Chosen sites' },
             ]}
           />
-          {draft.mode === 'all' ? (
+          {draft.mode === 'sites' ? (
+            <>
+              <p class="text-xs text-muted">
+                Only these go through the VPN, for every device on the LAN; everything else goes out directly. One per
+                line: a site like example.com (its subdomains too), an address, or a network like 203.0.113.0/24. The
+                sites are looked up through the VPN’s DNS.
+                {!tunnelHasIPv6 && ' The VPN carries IPv4 only, so their IPv6 is blocked: devices use IPv4.'}
+              </p>
+              <textarea
+                class="input h-28 font-mono text-xs"
+                aria-label="Use the VPN for"
+                placeholder={'example.com\n203.0.113.0/24'}
+                value={sitesText}
+                onInput={(e) => {
+                  const text = e.currentTarget.value;
+                  setSitesText(text);
+                  setDraft((d) => ({ ...d, sites: splitSkip(text) }));
+                }}
+              />
+              {(sitesError || draft.sites.length === 0) && (
+                <p class="text-xs text-bad" role="alert">
+                  {sitesError ?? draftError}
+                </p>
+              )}
+            </>
+          ) : draft.mode === 'all' ? (
             <p class="text-xs text-muted">
               Everything on the LAN goes through the VPN, the router’s own traffic too. Other networks, such as a guest
               network, go out directly.
@@ -421,27 +461,31 @@ function ClientDrawer({
           )}
         </section>
         <section class="space-y-2">
-          <h3 class="font-medium">Skip the VPN for</h3>
-          <p class="text-xs text-muted">
-            Sites and addresses that go out directly, for example a bank or a streaming service that blocks VPNs, or a
-            work network. One per line: a site like example.com (its subdomains too), an address, or a network like
-            203.0.113.0/24.
-          </p>
-          <textarea
-            class="input h-28 font-mono text-xs"
-            aria-label="Skip the VPN for"
-            placeholder={'example.com\n203.0.113.0/24'}
-            value={skipText}
-            onInput={(e) => {
-              const text = e.currentTarget.value;
-              setSkipText(text);
-              setDraft((d) => ({ ...d, skip: splitSkip(text) }));
-            }}
-          />
-          {listError && (
-            <p class="text-xs text-bad" role="alert">
-              {listError}
-            </p>
+          {draft.mode !== 'sites' && (
+            <>
+              <h3 class="font-medium">Skip the VPN for</h3>
+              <p class="text-xs text-muted">
+                Sites and addresses that go out directly, for example a bank or a streaming service that blocks VPNs, or a
+                work network. One per line: a site like example.com (its subdomains too), an address, or a network like
+                203.0.113.0/24.
+              </p>
+              <textarea
+                class="input h-28 font-mono text-xs"
+                aria-label="Skip the VPN for"
+                placeholder={'example.com\n203.0.113.0/24'}
+                value={skipText}
+                onInput={(e) => {
+                  const text = e.currentTarget.value;
+                  setSkipText(text);
+                  setDraft((d) => ({ ...d, skip: splitSkip(text) }));
+                }}
+              />
+              {listError && (
+                <p class="text-xs text-bad" role="alert">
+                  {listError}
+                </p>
+              )}
+            </>
           )}
           {needsDns ? (
             <Banner tone="warn" role="status" actions={<InstallAddon addon="dnsfull" />}>
@@ -451,7 +495,7 @@ function ClientDrawer({
             skipsSites(draft) && (
               <p class="text-xs text-muted">
                 Sites work for devices that use the router for DNS (most do). A device that looked a site up before
-                keeps using the VPN for it until it looks it up again, usually within minutes.
+                keeps its old route for it until it looks it up again, usually within minutes.
               </p>
             )
           )}
