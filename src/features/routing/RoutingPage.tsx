@@ -122,12 +122,15 @@ function TableCard({
   rows,
   empty,
   onCreate,
+  addLabel,
   children,
 }: {
   title: string;
   rows: unknown[] | undefined;
   empty: string;
   onCreate?: () => void;
+  /** The add button's label, e.g. "Add Static Route". */
+  addLabel?: string;
   children: ComponentChildren;
 }) {
   return (
@@ -137,7 +140,7 @@ function TableCard({
       actions={
         onCreate && (
           <Button variant="primary" onClick={onCreate} disabled={!rows}>
-            <IconPlus size={14} /> Create New
+            <IconPlus size={14} /> {addLabel}
           </Button>
         )
       }
@@ -193,7 +196,7 @@ function RouteForm({
 
   return (
     <EditDrawer
-      title={route ? route.name || route.target : 'Create Static Route'}
+      title={route ? route.name || route.target : 'Add Static Route'}
       subtitle={route ? `${route.target}${route.gateway ? ` via ${route.gateway}` : ''}` : undefined}
       icon={<IconRoute size={20} />}
       isNew={!route}
@@ -304,6 +307,7 @@ function RoutesTab({ network }: { network: UciConfig | undefined }) {
     <div class="space-y-4">
       <TableCard
         title="Static Routes"
+        addLabel="Add Static Route"
         rows={routes}
         empty="No static routes. Add one to reach networks behind another router."
         onCreate={() => setSel('new')}
@@ -415,7 +419,7 @@ function RecordForm({
 
   return (
     <EditDrawer
-      title={record ? record.name : 'Create DNS Record'}
+      title={record ? record.name : 'Add DNS Record'}
       subtitle={record ? `${record.kind === 'A' ? 'Host' : 'Alias'} → ${record.value}` : undefined}
       icon={<IconGlobe size={20} />}
       isNew={!record}
@@ -651,6 +655,7 @@ function DnsTab({ dhcp, fw, network }: { dhcp: UciConfig | undefined; fw?: UciCo
     <div class="space-y-4">
       <TableCard
         title="Local DNS Records"
+        addLabel="Add DNS Record"
         rows={records}
         empty="No local DNS records. Add one to reach a device by name."
         onCreate={() => setSel('new')}

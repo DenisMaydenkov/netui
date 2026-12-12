@@ -152,8 +152,8 @@ describe('Internet', () => {
     expect(within(ddns).getByText('myddns_ipv4 (example)')).toBeTruthy();
     expect(within(ddns).getAllByText('Not configured')).toHaveLength(2);
 
-    fireEvent.click(within(ddns).getByRole('button', { name: /Create New/ }));
-    const drawer = await screen.findByRole('complementary', { name: 'Create Dynamic DNS' });
+    fireEvent.click(within(ddns).getByRole('button', { name: 'Add Dynamic DNS' }));
+    const drawer = await screen.findByRole('complementary', { name: 'Add Dynamic DNS' });
     pick(drawer, 'Provider', 'duckdns.org');
     type(drawer, 'Hostname', 'home.duckdns.org');
     type(drawer, 'Password or token', 'tok3n');

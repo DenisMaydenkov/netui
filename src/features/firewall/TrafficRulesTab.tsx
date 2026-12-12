@@ -123,7 +123,7 @@ function TrafficRuleForm({ rule, ctx, onClose }: { rule?: TrafficRule; ctx: Ctx;
 
   return (
     <Drawer
-      title={rule ? rule.name : 'Create Traffic Rule'}
+      title={rule ? rule.name : 'Add Traffic Rule'}
       icon={<IconShield size={20} />}
       onClose={onClose}
       footer={
@@ -308,15 +308,13 @@ export function TrafficRulesTab(ctx: Ctx) {
 
   return (
     <>
-      <Card
-        title="Traffic Rules"
-        actions={
-          <Button variant="primary" onClick={() => setSel('new')}>
-            <IconPlus size={14} /> Create New
-          </Button>
-        }
-        flush
-      >
+      {/* The tab names the list; its add button sits above it. */}
+      <div class="mb-3 flex justify-end">
+        <Button variant="primary" onClick={() => setSel('new')}>
+          <IconPlus size={14} /> Add Traffic Rule
+        </Button>
+      </div>
+      <Card flush>
         {rules.length === 0 ? (
           <Empty>No traffic rules. Zone policies decide what is allowed.</Empty>
         ) : (

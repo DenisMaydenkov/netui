@@ -277,7 +277,7 @@ function DdnsDrawer({
 
   return (
     <Drawer
-      title={svc ? svc.section : 'Create Dynamic DNS'}
+      title={svc ? svc.section : 'Add Dynamic DNS'}
       subtitle={svc && !svc.placeholder ? svc.hostname : undefined}
       icon={<IconGlobe size={20} />}
       onClose={onClose}
@@ -389,7 +389,7 @@ export function DdnsCard({ cfg, wan, wan6 }: { cfg: UciConfig; wan: string; wan6
       flush
       actions={
         <Button variant="primary" onClick={() => setSel('new')}>
-          <IconPlus size={14} /> Create New
+          <IconPlus size={14} /> Add Dynamic DNS
         </Button>
       }
     >

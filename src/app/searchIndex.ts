@@ -36,12 +36,12 @@ const ENTRIES: Entry[] = [
   // Firewall & Security
   ['Zone Policies', '/settings/security', 'Firewall & Security', 'Policies', 'Zone Policies', 'zones isolation guest lan wan between networks'],
   ['Router Access from the Internet', '/settings/security', 'Firewall & Security', 'Policies', 'Router Access from the Internet', 'ping wan ssh remote admin'],
-  ['Traffic Rules', '/settings/security', 'Firewall & Security', 'Traffic Rules', 'Traffic Rules', 'firewall rule allow block schedule'],
-  ['Port Forwarding', '/settings/security', 'Firewall & Security', 'Port Forwarding', 'Port Forwarding', 'port forward open port nat redirect server game'],
+  ['Traffic Rules', '/settings/security', 'Firewall & Security', 'Traffic Rules', undefined, 'firewall rule allow block schedule'],
+  ['Port Forwarding', '/settings/security', 'Firewall & Security', 'Port Forwarding', undefined, 'port forward open port nat redirect server game'],
   ['DMZ', '/settings/security', 'Firewall & Security', 'Port Forwarding', 'DMZ', 'expose a device exposed host'],
   ['Ad Blocking', '/settings/security', 'Firewall & Security', 'Ad Blocking & Filtering', 'Ad blocking', 'adblock ads trackers block lists'],
   ['Content Filtering', '/settings/security', 'Firewall & Security', 'Ad Blocking & Filtering', 'Content Filtering', 'family filter adult malware safe parental'],
-  ['Blocked Devices', '/settings/security', 'Firewall & Security', 'Blocked Devices', 'Blocked Devices', 'block a device internet access ban'],
+  ['Blocked Devices', '/settings/security', 'Firewall & Security', 'Blocked Devices', undefined, 'block a device internet access ban'],
   // VPN
   ['VPN Server', '/settings/vpn', 'VPN', undefined, undefined, 'wireguard server remote access home away phone qr'],
   ['VPN Service', '/settings/vpn', 'VPN', undefined, 'VPN service', 'vpn provider client kill switch skip split tunnel wireguard configuration file'],

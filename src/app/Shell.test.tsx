@@ -42,7 +42,7 @@ describe('searchItems', () => {
   it('finds settings inside pages by name and by the words people use for them', () => {
     const find = (q: string) => searchItems([...PAGES, ...SETTINGS], q).filter((i) => i.group === 'Settings');
     expect(find('tailscale').map((i) => [i.label, i.href, i.detail])).toEqual([['Tailscale', '/settings/vpn', 'VPN']]);
-    expect(find('port forward')[0]).toMatchObject({ label: 'Port Forwarding', tab: 'Port Forwarding', find: 'Port Forwarding' });
+    expect(find('port forward')[0]).toMatchObject({ label: 'Port Forwarding', tab: 'Port Forwarding' });
     expect(find('reservation').map((i) => i.label)).toEqual(['Fixed IP Addresses']);
     expect(find('bufferbloat').map((i) => i.label)).toEqual(['Smart Queues']);
     expect(find('kill switch').map((i) => i.label)).toEqual(['VPN Service']);

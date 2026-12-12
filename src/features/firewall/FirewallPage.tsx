@@ -86,7 +86,7 @@ function PortForwardForm({
 
   return (
     <Drawer
-      title={pf ? pf.name || 'Port forward' : 'Create Port Forward'}
+      title={pf ? pf.name || 'Port forward' : 'Add Port Forward'}
       subtitle={pf ? `${protoLabel(String(pf.protocol))} ${pf.externalPort} → ${pf.destIp}:${pf.internalPort}` : undefined}
       icon={<IconShield size={20} />}
       onClose={onClose}
@@ -254,15 +254,13 @@ function PortForwards({ fw, subnets, hosts }: { fw: UciConfig; subnets: Subnet[]
           <NatNotice exposure={exposure} />
         </div>
       )}
-      <Card
-        title="Port Forwarding"
-        actions={
-          <Button variant="primary" onClick={() => setSel('new')}>
-            <IconPlus size={14} /> Create New
-          </Button>
-        }
-        flush
-      >
+      {/* The tab names the list; its add button sits above it. */}
+      <div class="mb-3 flex justify-end">
+        <Button variant="primary" onClick={() => setSel('new')}>
+          <IconPlus size={14} /> Add Port Forward
+        </Button>
+      </div>
+      <Card flush>
         {forwards.length === 0 ? (
           <Empty>No port forwards. Devices on your network are not reachable from the internet.</Empty>
         ) : (
@@ -348,7 +346,7 @@ export function FirewallPage() {
       ) : tab === 'filtering' ? (
         dhcp.data && networks ? <ContentFilterTab networks={networkIds} dhcp={dhcp.data} fw={fw} subnets={subnets} /> : <Loading />
       ) : (
-        <Card title="Blocked Devices" flush>
+        <Card flush>
           {blocked.length === 0 ? (
             <Empty>No blocked devices. Block a device from its panel under Client Devices.</Empty>
           ) : (

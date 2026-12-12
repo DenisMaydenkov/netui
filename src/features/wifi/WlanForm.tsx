@@ -133,7 +133,7 @@ export function WlanForm({
 
   return (
     <Drawer
-      title={wlan ? wlan.ssid || '(no name)' : 'Create New WiFi'}
+      title={wlan ? wlan.ssid || '(no name)' : 'Add WiFi Network'}
       subtitle={wlan ? wlan.members.map((m) => m.bandLabel).join(' · ') : undefined}
       icon={<IconWifi size={20} />}
       onClose={onClose}

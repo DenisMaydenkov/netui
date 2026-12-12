@@ -934,7 +934,7 @@ function CreateNetworkForm({
 
   return (
     <Drawer
-      title="Create New Network"
+      title="Add Network"
       subtitle={`VLAN on ${sw.bridge}`}
       icon={<IconNetwork size={20} />}
       onClose={onClose}
@@ -1050,7 +1050,7 @@ export function NetworksPage() {
               setCreating(true);
             }}
           >
-            <IconPlus size={14} /> Create New
+            <IconPlus size={14} /> Add Network
           </Button>
         ) : (
           sw && (

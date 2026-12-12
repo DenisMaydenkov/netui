@@ -30,8 +30,8 @@ describe('Firewall & Security', () => {
 
   it('creates a port forward into the LAN zone', async () => {
     await openTab('Port Forwarding');
-    fireEvent.click(await screen.findByRole('button', { name: /Create New/ }));
-    const drawer = await screen.findByRole('complementary', { name: 'Create Port Forward' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Port Forward' }));
+    const drawer = await screen.findByRole('complementary', { name: 'Add Port Forward' });
     type(drawer, 'Name', 'Game');
     pick(drawer, 'Protocol', 'udp');
     type(drawer, 'External port', '27015');
@@ -55,8 +55,8 @@ describe('Firewall & Security', () => {
 
   it('shows errors only after the first submit of a new rule', async () => {
     await openTab('Port Forwarding');
-    fireEvent.click(await screen.findByRole('button', { name: /Create New/ }));
-    const drawer = await screen.findByRole('complementary', { name: 'Create Port Forward' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Port Forward' }));
+    const drawer = await screen.findByRole('complementary', { name: 'Add Port Forward' });
     expect(within(drawer).queryAllByRole('alert')).toHaveLength(0);
 
     type(drawer, 'Device IP', '10.231.1.2');
@@ -142,8 +142,8 @@ describe('Firewall & Security', () => {
 
   it('creates a scheduled block rule for a client', async () => {
     await openTab('Traffic Rules');
-    fireEvent.click(await screen.findByRole('button', { name: /Create New/ }));
-    const drawer = await screen.findByRole('complementary', { name: 'Create Traffic Rule' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Traffic Rule' }));
+    const drawer = await screen.findByRole('complementary', { name: 'Add Traffic Rule' });
     type(drawer, 'Name', 'Laptop bedtime');
     pick(drawer, 'Source', 'devices');
     fireEvent.click(within(drawer).getByRole('checkbox', { name: /laptop/ }));

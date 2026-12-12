@@ -27,7 +27,7 @@ describe('Routing', () => {
 
   it('adds a static route', async () => {
     renderApp('#/settings/routing');
-    fireEvent.click(await screen.findByRole('button', { name: /Create New/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Static Route' }));
     const drawer = await screen.findByRole('complementary');
     type(drawer, 'Name', 'Lab');
     type(drawer, 'Destination network', '10.50.0.0/16');
@@ -45,7 +45,7 @@ describe('Routing', () => {
 
   it('flags a route with host bits set', async () => {
     renderApp('#/settings/routing');
-    fireEvent.click(await screen.findByRole('button', { name: /Create New/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Static Route' }));
     const drawer = await screen.findByRole('complementary');
     type(drawer, 'Destination network', '10.50.0.1/16');
     fireEvent.click(within(drawer).getByRole('button', { name: 'Add' }));
@@ -58,7 +58,7 @@ describe('DNS', () => {
   it('adds a local DNS record', async () => {
     renderApp('#/settings/routing');
     fireEvent.click(await screen.findByRole('tab', { name: 'DNS' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Create New/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add DNS Record' }));
     const drawer = await screen.findByRole('complementary');
     type(drawer, 'Host name', 'nas');
     type(drawer, 'IP address', '10.231.1.10');
@@ -71,7 +71,7 @@ describe('DNS', () => {
   it('adds an alias', async () => {
     renderApp('#/settings/routing');
     fireEvent.click(await screen.findByRole('tab', { name: 'DNS' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Create New/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add DNS Record' }));
     const drawer = await screen.findByRole('complementary');
     fireEvent.click(within(drawer).getByRole('tab', { name: 'Alias (CNAME)' }));
     type(drawer, 'Host name', 'files');

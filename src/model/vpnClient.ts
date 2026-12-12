@@ -560,8 +560,9 @@ function modeSections(d: ClientDraft, ipv6: boolean, firewall: UciConfig, dns: s
     // dnsmasq leaves an answer out of a set that does not exist: both always.
     fw('netui_vpnclient_set4', 'ipset', { name: SKIP_SET4, family: 'ipv4', match: ['dest_ip'] });
     fw('netui_vpnclient_set6', 'ipset', { name: SKIP_SET6, family: 'ipv6', match: ['dest_ip'] });
-    const mark = (set: string) => ({
-      name: 'netui: skip the VPN (sites)',
+    // Each rule says what it covers: Traffic Rules lists them side by side.
+    const mark = (set: string, family: string) => ({
+      name: `netui: skip the VPN: mark sites (${family})`,
       src: lan,
       dest: '*',
       ipset: set,
@@ -569,8 +570,8 @@ function modeSections(d: ClientDraft, ipv6: boolean, firewall: UciConfig, dns: s
       target: 'MARK',
       set_mark: SKIP_MARK,
     });
-    fw('netui_vpnclient_mark4', 'rule', mark(SKIP_SET4));
-    if (all) fw('netui_vpnclient_mark6', 'rule', mark(SKIP_SET6));
+    fw('netui_vpnclient_mark4', 'rule', mark(SKIP_SET4, 'IPv4'));
+    if (all) fw('netui_vpnclient_mark6', 'rule', mark(SKIP_SET6, 'IPv6'));
     out[clientSection.sites] = {
       config: 'dhcp',
       type: 'ipset',
@@ -589,16 +590,16 @@ function modeSections(d: ClientDraft, ipv6: boolean, firewall: UciConfig, dns: s
   const blockV6 = d.mode === 'some' && macs.length > 0;
   const pass: string[] = [];
   if (d.killSwitch || blockV6) {
-    const accept = (name: string, values: Record<string, UciValue>) => {
-      fw(name, 'rule', { name: 'netui: skip the VPN', src: lan, dest: wan, proto: 'all', target: 'ACCEPT', ...values });
+    const accept = (name: string, what: string, values: Record<string, UciValue>) => {
+      fw(name, 'rule', { name: `netui: skip the VPN: ${what}`, src: lan, dest: wan, proto: 'all', target: 'ACCEPT', ...values });
       pass.push(name);
     };
     // Every address listed, IPv6 too: the refusing rules below would refuse it.
     const listed = entries.filter((e) => e.kind !== 'site').map((e) => e.value);
-    if (listed.length) accept('netui_vpnclient_pass', { dest_ip: listed });
+    if (listed.length) accept('netui_vpnclient_pass', 'addresses', { dest_ip: listed });
     if (sites.length) {
-      accept('netui_vpnclient_pass4', { ipset: SKIP_SET4 });
-      accept('netui_vpnclient_pass6', { ipset: SKIP_SET6 });
+      accept('netui_vpnclient_pass4', 'sites (IPv4)', { ipset: SKIP_SET4 });
+      accept('netui_vpnclient_pass6', 'sites (IPv6)', { ipset: SKIP_SET6 });
     }
   }
   if (blockV6) {

@@ -87,8 +87,8 @@ describe('WiFi', () => {
   it('creates a WiFi on one band', async () => {
     renderApp('#/settings/wifi');
     await screen.findByText('Home');
-    fireEvent.click(screen.getByRole('button', { name: /Create New/ }));
-    const drawer = await screen.findByRole('complementary', { name: 'Create New WiFi' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add WiFi Network' }));
+    const drawer = await screen.findByRole('complementary', { name: 'Add WiFi Network' });
     type(drawer, 'Name (SSID)', 'IoT');
     type(drawer, 'Password', 'things-only');
     pick(drawer, 'Security', 'psk2');
@@ -111,8 +111,8 @@ describe('WiFi', () => {
     const row = (await screen.findByText('OpenWrt')).closest('tr')!;
     expect(row.textContent).toContain('Radio off');
 
-    fireEvent.click(screen.getByRole('button', { name: /Create New/ }));
-    const drawer = await screen.findByRole('complementary', { name: 'Create New WiFi' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add WiFi Network' }));
+    const drawer = await screen.findByRole('complementary', { name: 'Add WiFi Network' });
     const bands = within(drawer).getAllByRole('checkbox', { name: /GHz/ }) as HTMLInputElement[];
     expect(bands.map((b) => b.checked)).toEqual([true, true]);
     expect(within(drawer).getByRole('status').textContent).toBe(
@@ -161,8 +161,8 @@ describe('WiFi', () => {
     seedPackages(router, '', { mesh: false });
     renderApp('#/settings/wifi');
     await screen.findByText('Home');
-    fireEvent.click(screen.getByRole('button', { name: /Create New/ }));
-    const drawer = await screen.findByRole('complementary', { name: 'Create New WiFi' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add WiFi Network' }));
+    const drawer = await screen.findByRole('complementary', { name: 'Add WiFi Network' });
     const bss = (await within(drawer).findByRole('switch', { name: 'BSS transition' })) as HTMLInputElement;
     await waitFor(() => expect(bss.disabled).toBe(true));
     expect(bss.checked).toBe(false);
@@ -178,8 +178,8 @@ describe('WiFi', () => {
   it('refuses a duplicate SSID and a short password', async () => {
     renderApp('#/settings/wifi');
     await screen.findByText('Home');
-    fireEvent.click(screen.getByRole('button', { name: /Create New/ }));
-    const drawer = await screen.findByRole('complementary', { name: 'Create New WiFi' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add WiFi Network' }));
+    const drawer = await screen.findByRole('complementary', { name: 'Add WiFi Network' });
     type(drawer, 'Name (SSID)', 'Home');
     expect((await within(drawer).findByRole('alert')).textContent).toContain('already exists');
     type(drawer, 'Name (SSID)', 'Other');
@@ -405,8 +405,8 @@ describe('WiFi broadcast by access points only', () => {
   it('creates one on the access-point bands, and says which access points broadcast it', async () => {
     await seedAp();
     renderApp('#/settings/wifi', fastDeps());
-    fireEvent.click(await screen.findByRole('button', { name: /Create New/ }));
-    const form = await screen.findByRole('complementary', { name: 'Create New WiFi' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add WiFi Network' }));
+    const form = await screen.findByRole('complementary', { name: 'Add WiFi Network' });
     type(form, 'Name (SSID)', 'netui-test');
     type(form, 'Password', 'correct horse');
     fireEvent.click(within(form).getByRole('radio', { name: /Access points only/ }));
@@ -425,8 +425,8 @@ describe('WiFi broadcast by access points only', () => {
     resetRouter({ wireless: {} });
     renderApp('#/settings/wifi', fastDeps());
     expect(await screen.findByText(/This router has no WiFi radios/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Create New/ }));
-    const form = await screen.findByRole('complementary', { name: 'Create New WiFi' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add WiFi Network' }));
+    const form = await screen.findByRole('complementary', { name: 'Add WiFi Network' });
     expect(within(form).queryByRole('radiogroup', { name: 'Broadcast from' })).toBeNull();
     expect(within(form).getByText(/This router has no WiFi of its own/)).toBeTruthy();
     const bands = within(form).getAllByRole('checkbox').map((c) => c.closest('label')!.textContent);

@@ -152,7 +152,7 @@ export function WifiPage() {
       subtitle={aps ? 'WiFi networks broadcast by this router and its access points' : 'WiFi networks broadcast by this router'}
       actions={
         <Button variant="primary" onClick={() => setSel({ kind: 'new' })} disabled={!wifi}>
-          <IconPlus size={14} /> Create New
+          <IconPlus size={14} /> Add WiFi Network
         </Button>
       }
     >
