@@ -12,7 +12,7 @@ import { useClientDetails, useClients, useEvents, useSwitch } from '../../model/
 import { buildTopology } from '../../model/topology';
 import type { SwitchPort } from '../../model/ports';
 import { formatBitrate, formatBytes, formatDuration, formatPercent } from '../../lib/format';
-import { TimeSeriesChart } from '../../components/TimeSeriesChart';
+import { AVERAGED_NOTE, THROUGHPUT_SERIES, TimeSeriesChart } from '../../components/TimeSeriesChart';
 import { EventRow } from '../../components/EventRow';
 import {
   IconAccessPoint,
@@ -39,11 +39,6 @@ import { SetupBanner } from './SetupBanner';
 
 // The health check's rules are a lazy chunk; the banner appears once they load.
 const HealthBanner = lazy(() => import('./HealthBanner').then((m) => ({ default: m.HealthBanner })));
-
-const SERIES = [
-  { label: 'Download', color: '--accent' },
-  { label: 'Upload', color: '--violet' },
-];
 
 function rate(v: number | null | undefined) {
   return v == null ? '—' : formatBitrate(v);
@@ -180,7 +175,8 @@ function InternetCard() {
         />
       </div>
       <div class="mt-4">
-        <TimeSeriesChart data={tp.data} series={SERIES} height={170} formatValue={(v) => formatBitrate(v, 0)} />
+        <TimeSeriesChart data={tp.data} series={THROUGHPUT_SERIES} height={170} formatValue={(v) => formatBitrate(v, 0)} />
+        {tp.averaged && <p class="mt-1 text-xs text-muted">{AVERAGED_NOTE}</p>}
         {tp.data[0].length < 2 && (
           <p class="-mt-24 mb-20 text-center text-xs text-muted">Collecting throughput… (updates every 3 s)</p>
         )}

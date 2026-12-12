@@ -16,6 +16,13 @@ export interface RatePoint {
   /** bytes per second; null across a counter reset or a polling gap */
   rx: number | null;
   tx: number | null;
+  /**
+   * Across a polling gap (the tab was in the background, the page closed):
+   * the average over the gap, from the counters, which the router kept
+   * counting. Set on the two points that bound the gap, null elsewhere.
+   */
+  rxAvg?: number | null;
+  txAvg?: number | null;
 }
 
 /**
@@ -29,8 +36,10 @@ export function counterRate(prev: number, next: number, dtMs: number): number | 
 
 /**
  * Turns successive counter samples for one device into a rolling rate series.
- * Gaps longer than `maxGapMs` (tab hidden, router unreachable) produce a null
- * point rather than averaging over the outage.
+ * A gap longer than `maxGapMs` (polling stops while the tab is in the
+ * background) is not drawn as a live rate: the counters only say how much
+ * went through in all, so it becomes an average across the gap, drawn apart
+ * (rxAvg/txAvg), and the live line picks up again after it.
  */
 export class ThroughputSeries {
   private prev: CounterSample | null = null;
@@ -48,17 +57,30 @@ export class ThroughputSeries {
     if (!prev) return;
     const dt = sample.t - prev.t;
     if (dt <= 0) return;
-    const gap = dt > this.maxGapMs;
+    if (dt > this.maxGapMs) {
+      const rxAvg = counterRate(prev.rxBytes, sample.rxBytes, dt);
+      const txAvg = counterRate(prev.txBytes, sample.txBytes, dt);
+      // Just after the last live point, so the live line ends where it was
+      // and x stays strictly increasing.
+      this.points.push({ t: prev.t / 1000 + 0.001, rx: null, tx: null, rxAvg, txAvg });
+      this.points.push({ t: sample.t / 1000, rx: null, tx: null, rxAvg, txAvg });
+      return;
+    }
     this.points.push({
       t: sample.t / 1000,
-      rx: gap ? null : counterRate(prev.rxBytes, sample.rxBytes, dt),
-      tx: gap ? null : counterRate(prev.txBytes, sample.txBytes, dt),
+      rx: counterRate(prev.rxBytes, sample.rxBytes, dt),
+      tx: counterRate(prev.txBytes, sample.txBytes, dt),
     });
   }
 
-  /** uPlot AlignedData: [x[], rx[], tx[]] */
-  toAligned(): [number[], (number | null)[], (number | null)[]] {
+  /** Whether an averaged gap ends inside the last `windowS` seconds before `now`. */
+  averagedSince(now: number, windowS = HISTORY_MS / 1000): boolean {
+    return this.points.toArray().some((p) => p.rxAvg != null && p.t >= now - windowS);
+  }
+
+  /** uPlot AlignedData: [x[], rx[], tx[], rxAvg[], txAvg[]] */
+  toAligned(): [number[], (number | null)[], (number | null)[], (number | null)[], (number | null)[]] {
     const pts = this.points.toArray();
-    return [pts.map((p) => p.t), pts.map((p) => p.rx), pts.map((p) => p.tx)];
+    return [pts.map((p) => p.t), pts.map((p) => p.rx), pts.map((p) => p.tx), pts.map((p) => p.rxAvg ?? null), pts.map((p) => p.txAvg ?? null)];
   }
 }

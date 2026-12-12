@@ -133,6 +133,12 @@ The bar on the left (along the bottom on a phone) has the main sections:
 | **System Log** | What happened on the router, in plain events. |
 | **Settings** | Everything you can change, in tabs: WiFi, Networks, Ports, Internet, Firewall & Security, VPN, Routing & DNS, System, Diagnostics. |
 
+The Dashboard's internet graph shows the last 10 minutes. netui only asks the
+router for new figures while its page is open and in front, so it does not
+keep a forgotten tab busy; for the time it was closed or in the background,
+the graph draws a dashed line: the average over that time, from the router's
+own counters.
+
 **A brand-new router?** The Dashboard then says *Your router is not set up
 yet* and offers **Set Up**: a few short steps to turn the WiFi on with a name
 and password, check the internet connection, pick your time zone, and give
