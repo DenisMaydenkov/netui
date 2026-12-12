@@ -60,8 +60,9 @@ import { isHostname, isIPv6 } from './dns';
 import { wanZoneName } from './network';
 import { normalizePeerLive, restartOps, type PeerLive } from './vpn';
 
-export const CLIENT_IFACE = 'vpnclient';
-export const CLIENT_TABLE = '51';
+import { CLIENT_IFACE, CLIENT_TABLE, clientSection } from './vpnClientNames';
+
+export { CLIENT_IFACE, CLIENT_TABLE, clientSection };
 // After Tailscale's rules (5210-5270: its table 52 holds the tailnet's
 // routes, which would otherwise go into the tunnel), well before main (32766).
 // mwan3's (1001+, 2001+) still come first, as with the layout before v0.5.
@@ -74,17 +75,6 @@ export const SKIP_SET4 = 'netui_vpnskip4';
 export const SKIP_SET6 = 'netui_vpnskip6';
 /** More would make a long firewall and routing table for little gain. */
 export const MAX_SKIP = 64;
-
-export const clientSection = {
-  peer: 'netui_vpnclient_peer',
-  route: 'netui_vpnclient_route',
-  device: (n: number) => `netui_vpnclient_dev${n}`,
-  zone: 'netui_vpnclient_zone',
-  lan: 'netui_vpnclient_lan',
-  kill: 'netui_vpnclient_kill',
-  /** In dhcp: the domains dnsmasq fills the skip sets for. */
-  sites: 'netui_vpnclient_skip',
-};
 
 /** Sections netui made besides the interface, its peer, the zone and the forwarding. */
 const MANAGED = /^netui_vpnclient_/;

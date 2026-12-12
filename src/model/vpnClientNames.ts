@@ -1,0 +1,16 @@
+// The VPN client's interface and section names, apart from model/vpnClient.ts
+// so the eagerly loaded screens (Firewall) can use them without the VPN model.
+
+export const CLIENT_IFACE = 'vpnclient';
+export const CLIENT_TABLE = '51';
+
+export const clientSection = {
+  peer: 'netui_vpnclient_peer',
+  route: 'netui_vpnclient_route',
+  device: (n: number) => `netui_vpnclient_dev${n}`,
+  zone: 'netui_vpnclient_zone',
+  lan: 'netui_vpnclient_lan',
+  kill: 'netui_vpnclient_kill',
+  /** In dhcp: the domains dnsmasq fills the skip sets for. */
+  sites: 'netui_vpnclient_skip',
+};

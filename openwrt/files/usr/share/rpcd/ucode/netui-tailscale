@@ -3,8 +3,11 @@
 //
 //   status   installed, the daemon's `status --json` and `debug prefs`
 //            (recorded in test/fixtures/ubus/dl-wrx36/plain/tailscale.status.json)
-//   login    start `tailscale login` as a detached job; it waits until the
-//            user signs in at the AuthURL that status then reports
+//   login    start a detached job that waits until the user signs in at the
+//            AuthURL that status then reports. When a profile
+//            was signed in before, it reconnects that one (`tailscale switch`,
+//            `tailscale up`; a sign-in only if its key expired) instead of
+//            `tailscale login`, which starts a new, empty profile
 //   up/down  connect or disconnect, staying signed in
 //   logout   sign out (the router leaves the tailnet)
 //   set      share the router's networks (subnet routes) and offer it as an
@@ -41,11 +44,26 @@ function parse(s) {
 }
 
 // Give a daemon that just started a few seconds to answer, then wait for
-// the user to sign in at the AuthURL.
+// the user to sign in at the AuthURL. Profiles never signed in (no
+// account) are removed (logout removes the current profile), and a saved one
+// (the current, its account marked "*", else the first) is reconnected with
+// its own settings: a bare "up" keeps them, where "login" would start a new,
+// empty profile.
 const LOGIN = `#!/bin/sh
 echo $$ > ${DIR}/pid
 i=0
 while [ "$i" -lt 10 ] && ! ${CLI} status --json >/dev/null 2>&1; do sleep 1; i=$((i + 1)); done
+list=$(${CLI} switch --list 2>/dev/null)
+for e in $(echo "$list" | awk 'NR > 1 && $1 ~ /^[0-9a-f]+$/ && NF < 3 {print $1}'); do
+	${CLI} switch "$e" >/dev/null 2>&1 && ${CLI} logout >/dev/null 2>&1
+done
+id=$(echo "$list" | awk 'NR > 1 && $1 ~ /^[0-9a-f]+$/ && NF >= 3 {
+	if ($NF ~ /[*]$/) cur = $1; else if (!first) first = $1
+} END { print cur ? cur : first }')
+if [ -n "$id" ]; then
+	${CLI} switch "$id" >/dev/null 2>&1
+	exec ${CLI} up
+fi
 exec ${CLI} login --accept-dns=false
 `;
 
@@ -108,7 +126,24 @@ const methods = {
 		}
 	},
 
-	up: { call: () => cli('up --timeout=20s') },
+	// A bare `up` is refused once a setting differs from the default
+	// (netui's own --accept-dns=false, routes, exit node); Tailscale then
+	// prints the full `tailscale up ...` that keeps them all. Run that, each
+	// part checked to be a --flag or --flag=value: nothing else reaches the
+	// shell, and anything unexpected keeps the original error.
+	up: {
+		call: function() {
+			const r = cli('up --timeout=20s');
+			const m = r.error && match(r.error, /tailscale up (--[^\n]+)/);
+			if (!m)
+				return r;
+			const flags = filter(split(trim(m[1]), ' '), (f) => length(f) > 0);
+			for (let f in flags)
+				if (!match(f, /^--[a-z0-9-]+(=[A-Za-z0-9.,:\/_@+-]*)?$/))
+					return r;
+			return cli(`up ${join(' ', flags)}`);
+		}
+	},
 	down: { call: () => cli('down') },
 	logout: { call: () => cli('logout') },
 

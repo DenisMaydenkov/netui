@@ -14,6 +14,7 @@ import {
   type Zone,
 } from '../../model/policy';
 import { Modal } from '../../components/overlay';
+import { CLIENT_IFACE, clientSection } from '../../model/vpnClientNames';
 import { IconExternal } from '../../components/icons';
 import { Banner, Button, Card, Dot, Pill, Segmented, ToggleRow, cx } from '../../components/ui';
 import { LUCI_RULES, PLAN } from './shared';
@@ -22,7 +23,12 @@ export function zoneLabel(z: Zone | string | undefined, zones: Zone[]): string {
   if (z === ROUTER || z === undefined) return 'Router';
   const zone = typeof z === 'string' ? zones.find((x) => x.name === z) : z;
   if (!zone) return String(z);
-  return zone.internet ? 'Internet' : networkLabel(zone.name);
+  // The VPN client's zone masquerades like WAN; call it what it is.
+  if (zone.section === clientSection.zone || zone.name === CLIENT_IFACE) return 'VPN';
+  if (!zone.internet) return networkLabel(zone.name);
+  // More than one uplink zone: name the others, so no two read "Internet".
+  const another = zones.some((x) => x !== zone && x.internet && x.name !== CLIENT_IFACE && x.section !== clientSection.zone);
+  return zone.name === 'wan' || !another ? 'Internet' : `Internet (${networkLabel(zone.name)})`;
 }
 
 const VIA: Record<PolicyCell['via'], string> = {

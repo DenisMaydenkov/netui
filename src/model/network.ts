@@ -27,17 +27,25 @@ export interface Uplink {
   uptime?: number;
 }
 
+/** VPN client protocols: their default route runs inside the real uplink. */
+const TUNNEL_PROTOS = new Set(['wireguard', 'openvpn', 'openconnect', 'vpnc']);
+
 function defaultRoute(i: InterfaceStatus) {
   return i.route?.find((r) => r.target === '0.0.0.0' && r.mask === 0);
 }
 
 /**
  * The internet uplink: the interface carrying the IPv4 default route, else
- * the one named "wan". Undefined on a router with neither.
+ * the one named "wan". A VPN tunnel with the default route (the whole network
+ * through the VPN) is the uplink only when nothing else is. Undefined on a
+ * router with none.
  */
 export function findUplink(dump: InterfaceDump): Uplink | undefined {
   const ifaces = dump.interface;
-  const i = ifaces.find((x) => x.up && defaultRoute(x)) ?? ifaces.find((x) => x.interface === 'wan');
+  const i =
+    ifaces.find((x) => x.up && defaultRoute(x) && !TUNNEL_PROTOS.has(x.proto ?? '')) ??
+    ifaces.find((x) => x.interface === 'wan') ??
+    ifaces.find((x) => x.up && defaultRoute(x));
   if (!i) return undefined;
   const addr = i['ipv4-address']?.[0];
   return {

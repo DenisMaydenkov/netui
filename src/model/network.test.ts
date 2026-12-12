@@ -48,6 +48,29 @@ describe('findUplink', () => {
     wan.route = [];
     expect(findUplink(dump)).toMatchObject({ name: 'wan', up: false, gateway: undefined });
   });
+
+  it('skips a VPN tunnel listed first with the default route (whole network through the VPN)', () => {
+    const dump = fixtures.ifaceDump();
+    const wan = dump.interface.find((i) => i.interface === 'wan')!;
+    const vpn = {
+      ...wan,
+      interface: 'vpn',
+      proto: 'wireguard',
+      device: 'vpn',
+      l3_device: 'vpn',
+      'ipv4-address': [{ address: '10.2.0.2', mask: 32 }],
+      route: [{ target: '0.0.0.0', mask: 0, nexthop: '0.0.0.0', source: '0.0.0.0/0' }],
+    };
+    dump.interface.unshift(vpn);
+    expect(findUplink(dump)).toMatchObject({ name: 'wan', address: '10.231.0.2', gateway: '10.231.0.1' });
+  });
+
+  it('takes the VPN tunnel when nothing else has a default route or is named "wan"', () => {
+    const dump = fixtures.ifaceDump();
+    const wan = dump.interface.find((i) => i.interface === 'wan')!;
+    Object.assign(wan, { interface: 'vpn', proto: 'wireguard' });
+    expect(findUplink(dump)).toMatchObject({ name: 'vpn', proto: 'wireguard' });
+  });
 });
 
 describe('lanUplink', () => {

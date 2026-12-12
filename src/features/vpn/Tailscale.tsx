@@ -20,7 +20,7 @@ import {
   tailscaleFirewallOps,
   type TailscaleAccess,
 } from '../../model/tailscale';
-import { IconExternal } from '../../components/icons';
+import { IconChevronRight, IconExternal } from '../../components/icons';
 import { Banner, Button, Card, Detail, Dot, Pill, Spinner, Stat, ToggleRow } from '../../components/ui';
 import { PLAN } from './ServerForms';
 import { AddonMissing } from '../../components/InstallAddon';
@@ -210,14 +210,21 @@ export function TailscaleCard({
             <Stat label="Devices online" value={`${online} of ${ts.peers.length}`} />
           </div>
           {ts.peers.length > 0 && (
-            <Detail
-              rows={ts.peers.map((p) => [
-                <span class="inline-flex items-center gap-2">
-                  <Dot tone={p.online ? 'ok' : 'neutral'} /> {p.name}
-                </span>,
-                <span class="font-mono text-xs">{p.ip ?? ''}</span>,
-              ])}
-            />
+            // Collapsed by default; no `open` prop, so refreshes keep whatever the user chose.
+            <details class="group">
+              <summary class="flex cursor-pointer list-none items-center gap-1.5 py-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                <IconChevronRight size={14} class="text-muted transition-transform group-open:rotate-90" />
+                Devices
+              </summary>
+              <Detail
+                rows={ts.peers.map((p) => [
+                  <span class="inline-flex items-center gap-2">
+                    <Dot tone={p.online ? 'ok' : 'neutral'} /> {p.name}
+                  </span>,
+                  <span class="font-mono text-xs">{p.ip ?? ''}</span>,
+                ])}
+              />
+            </details>
           )}
           {ts.state === 'running' && (
             <>
