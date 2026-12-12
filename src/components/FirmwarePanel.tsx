@@ -57,9 +57,11 @@ export function FirmwarePanel({
         : c.verdict === 'update'
           ? c.to !== c.from
             ? `OpenWrt ${c.to} is available.`
-            : `${c.outdated} package update${c.outdated === 1 ? '' : 's'} available.`
+            : `A new build of OpenWrt ${c.to} is available, with ${c.outdated} updated package${c.outdated === 1 ? '' : 's'}.`
           : 'Cannot update right now.';
   const major = confirm && branchOf(confirm) !== branchOf(v.installed);
+  // The same release built again with newer packages: still a whole firmware image.
+  const rebuild = confirm != null && confirm === v.installed;
   const label = step ? (step.phase === 'restarting' ? 'Restarting' : PHASE_LABEL[step.phase]) : '';
 
   return (
@@ -136,7 +138,7 @@ export function FirmwarePanel({
 
       {confirm && (
         <Modal
-          title={`Update to OpenWrt ${confirm}?`}
+          title={rebuild ? `Install the New Build of OpenWrt ${confirm}?` : `Update to OpenWrt ${confirm}?`}
           onClose={() => setConfirm(null)}
           footer={
             <>
@@ -155,7 +157,8 @@ export function FirmwarePanel({
         >
           <div class="space-y-2 text-muted">
             <p>
-              The OpenWrt build server makes a firmware image with the packages installed now. The {what} installs it and
+              The OpenWrt build server makes a firmware image with the packages installed now
+              {rebuild && ', in their newest versions: nothing is upgraded package by package on the ' + what}. The {what} installs it and
               restarts, which takes about five minutes;{' '}
               {fullscreen ? 'every device loses its connection until it is back.' : 'its WiFi clients move to another access point or wait.'}
             </p>

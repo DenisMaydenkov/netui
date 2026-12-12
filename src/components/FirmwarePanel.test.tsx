@@ -33,11 +33,12 @@ async function firmwareCard() {
 }
 
 describe('router firmware', () => {
-  it('checks for updates and offers the package updates owut found', async () => {
+  it('checks for updates and offers the new build with the package updates owut found', async () => {
     const card = await firmwareCard();
     expect(within(card).getByText('Not checked for updates yet.')).toBeTruthy();
     fireEvent.click(within(card).getByRole('button', { name: 'Check for updates' }));
-    expect(await within(card).findByText('35 package updates available.')).toBeTruthy();
+    // Not "35 package updates": Update installs a whole new image, not packages one by one.
+    expect(await within(card).findByText('A new build of OpenWrt 25.12.6 is available, with 35 updated packages.')).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'Update' })).toBeTruthy();
     expect(fwCalls()).toContain('check');
   });
@@ -47,7 +48,8 @@ describe('router firmware', () => {
     vi.spyOn(rebootDeps, 'check').mockRejectedValue(new SessionExpiredError());
     const card = await firmwareCard();
     fireEvent.click(await within(card).findByRole('button', { name: 'Update' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Update to OpenWrt 25.12.6?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Install the New Build of OpenWrt 25.12.6?' });
+    expect(dialog.textContent).toMatch(/newest versions: nothing is upgraded package by package/);
     expect(dialog.textContent).toMatch(/Settings and netui are kept/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Update' }));
     expect(await screen.findByText('The firmware was updated and the router restarted. Sign in again to continue.')).toBeTruthy();
@@ -85,7 +87,7 @@ describe('access point firmware', () => {
     fireEvent.click(await screen.findByText('Office AP'));
     const drawer = await screen.findByRole('complementary', { name: 'Office AP' });
     fireEvent.click(await within(drawer).findByRole('button', { name: 'Update' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Update to OpenWrt 25.12.6?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Install the New Build of OpenWrt 25.12.6?' });
     expect(dialog.textContent).toMatch(/WiFi clients move to another access point/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Update' }));
     expect(await within(drawer).findByText('Firmware updated. The access point is running OpenWrt 25.12.6.')).toBeTruthy();

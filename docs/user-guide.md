@@ -662,7 +662,9 @@ gone:
 **Firmware updates.** **Settings → System → Firmware → Check for updates.**
 If there is one, click **Update**: the router has an image built with your
 add-ons, installs it and restarts. Allow about five minutes; your settings and
-netui are kept. Access points update the same way from their panel in
+netui are kept. *A new build of OpenWrt 25.12.6* means the same release with
+newer versions of some packages: it is installed as a whole new image too,
+never by upgrading packages one by one on the router. Access points update the same way from their panel in
 **Devices**. (Standard OpenWrt 25.12 includes this; otherwise it is an add-on.)
 
 **Installing a firmware file yourself.** If the router has no internet, or
