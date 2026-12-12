@@ -5,6 +5,8 @@ import { renderApp } from '../../../test/renderApp';
 import { wireless } from '../../../test/wireless';
 import { asAccessPoint } from '../../../test/accessPoint';
 import { wirePath } from './TopologyPage';
+import type { UciConfig, UciGet } from '../../api/types';
+import mwan3Recorded from '../../../test/fixtures/ubus/bench-v2/gateway.uci.get.mwan3.json';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -67,5 +69,20 @@ describe('Topology', () => {
     expect(wirePath({ x: 28, y: 100 }, { x: 70, y: 300 }, false)).toBe('M28,100V286Q28,300 42,300H70');
     // One right above the other: straight.
     expect(wirePath({ x: 28, y: 40 }, { x: 28, y: 120 }, true)).toBe('M28,40V120');
+  });
+
+  it('draws each way out to the internet, WAN1 and WAN2, joining into the gateway', async () => {
+    const mwan3 = structuredClone((mwan3Recorded as UciGet).values) as UciConfig;
+    mwan3.wanb!.enabled = '1';
+    router.configs.mwan3 = mwan3;
+    router.configs.network!.wanb = { '.name': 'wanb', '.type': 'interface', '.anonymous': false, '.index': 99, proto: 'dhcp', device: 'lan4' } as never;
+    const main = await openTopology();
+    const wan1 = await within(main).findByRole('link', { name: 'Internet settings' });
+    expect(within(wan1).getByText('WAN1')).toBeTruthy();
+    const wan2 = await within(main).findByRole('link', { name: 'Multi-WAN settings' });
+    expect(within(wan2).getByText('WAN2')).toBeTruthy();
+    // Both have a node the links are drawn from.
+    expect(main.querySelector('[data-node="internet"]')).toBeTruthy();
+    expect(main.querySelector('[data-node="wan2"]')).toBeTruthy();
   });
 });

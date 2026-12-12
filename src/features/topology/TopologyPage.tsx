@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import {
   firstError,
@@ -10,20 +10,27 @@ import {
   useManagedDevices,
   useSystemBoard,
   useSystemInfo,
+  useWgInstances,
 } from '../../api/queries';
 import { uplinkLabel, uplinkOf } from '../../model/mesh';
 import type { ManagedDevice } from '../../api/types';
 import { useClients, useSwitch } from '../../model/hooks';
+import { displayName } from '../../model/clients';
+import { readMultiWan, WAN2_STATE } from '../../model/multiwan';
 import { findUplink, lanUplink, networkLabel, normalizeSystem, wanNetworks } from '../../model/network';
 import { buildTopology, clientsOfAp, type TopoClient, type TopoRadio } from '../../model/topology';
+import { interfaceUplink, topoVpn, topoWan2 } from '../../model/topologyUplinks';
+import { assignedDevices } from '../../model/wanRules';
 import { formatDuration } from '../../lib/format';
-import { IconAccessPoint, IconEthernet, IconGlobe, IconRouter, IconWifi, SignalBars } from '../../components/icons';
+import { IconAccessPoint, IconEthernet, IconGlobe, IconRouter, IconVpn, IconWifi, SignalBars } from '../../components/icons';
 import { PortPanel, PortTile } from '../../components/PortTile';
 import { Dot, LoadError, Page, Pill, Spinner, cx } from '../../components/ui';
 
 // Topology, drawn like the dashboard's connection card: round nodes with a
 // status dot, curved links between them, and dashes running along a link
-// while it carries devices. Top down: the internet, the gateway, then a column
+// while it carries devices. Top down: the internet (with a second internet
+// line or a VPN service, one column per way out, each saying what it carries),
+// the gateway, then a column
 // per branch (the wired ports, each radio, each access point) with its devices
 // listed under it. On a phone the same tree runs down the left edge. The links
 // are measured from the laid-out nodes (data-node), so the layout stays plain
@@ -219,6 +226,53 @@ function AccessPointLane({ d, clients }: { d: ManagedDevice; clients: TopoClient
   );
 }
 
+type StatusTone = 'ok' | 'warn' | 'bad' | 'neutral';
+const STATUS_TEXT: Record<StatusTone, string> = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', neutral: 'text-muted' };
+
+/** One way out to the internet (WAN1, WAN2, the VPN service): a column above the gateway, a row on a phone. */
+function UplinkNode({
+  node,
+  href,
+  label,
+  icon,
+  title,
+  status,
+  tone,
+  line,
+  carries,
+}: {
+  node: string;
+  href: string;
+  label: string;
+  icon: ComponentChildren;
+  title: string;
+  status: string;
+  tone: StatusTone;
+  line?: string;
+  carries: string[];
+}) {
+  return (
+    <Link href={href} aria-label={label} class="group flex items-start gap-3 md:w-56 md:flex-col md:items-center md:text-center">
+      <Bead node={node} icon={icon} tone={tone === 'ok' ? 'up' : tone === 'bad' ? 'down' : 'off'} live={tone === 'ok'} size="lg" />
+      <span class="min-w-0">
+        <span class="block font-semibold group-hover:text-accent">{title}</span>
+        <span class={cx('inline-flex items-center gap-1.5 text-xs font-medium', STATUS_TEXT[tone])}>
+          <Dot tone={tone} pulse={tone === 'ok'} />
+          <span>{status}</span>
+        </span>
+        {line && <span class="block text-xs break-words text-muted">{line}</span>}
+        {carries.map((t) => (
+          <span key={t} class="block text-xs text-muted">
+            <span class="text-faint">Carries:</span> {t}
+          </span>
+        ))}
+      </span>
+      {/* On wide screens its link leaves from below the text, not through it. */}
+      <span data-node-out={node} class="hidden size-px md:mt-1 md:block" aria-hidden="true" />
+    </Link>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // The links, measured from the nodes once they are laid out.
 
@@ -252,14 +306,20 @@ function useWires(box: { current: HTMLDivElement | null }, wires: Wire[]) {
     if (!el) return;
     const draw = () => {
       const base = el.getBoundingClientRect();
+      // The columns sit side by side from md (768 px) up, as the classes below say.
+      const down = typeof matchMedia === 'function' && matchMedia('(min-width: 768px)').matches;
       const at = (id: string): (Pt & { r: number }) | undefined => {
+        // A node whose label sits under it gives its link a start point below the label.
+        const out = down ? el.querySelector<HTMLElement>(`[data-node-out="${id}"]`) : null;
+        if (out && out.offsetParent) {
+          const r = out.getBoundingClientRect();
+          return { x: r.left - base.left + r.width / 2, y: r.top - base.top, r: 0 };
+        }
         const n = el.querySelector(`[data-node="${id}"]`);
         if (!n) return undefined;
         const r = n.getBoundingClientRect();
         return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2, r: r.height / 2 };
       };
-      // The columns sit side by side from md (768 px) up, as the classes below say.
-      const down = typeof matchMedia === 'function' && matchMedia('(min-width: 768px)').matches;
       setPaths(
         latest.current.flatMap((w) => {
           const s = at(w.from);
@@ -289,18 +349,57 @@ export function TopologyPage() {
   const aps = useManagedDevices();
   // An access point reaches the internet through a LAN network (another router's).
   const firewall = useUci('firewall');
+  // The VPN service, drawn next to the internet connection (no WireGuard: no column).
+  const network = useUci('network');
+  const dhcp = useUci('dhcp');
+  const wg = useWgInstances();
+  // Multi-WAN's second connection, drawn next to the first (no mwan3: no column).
+  const mwan3 = useUci('mwan3');
+  const wireless = useUci('wireless');
+
+  const wan2 = useMemo(() => {
+    if (!network.data || !mwan3.data) return undefined;
+    const w1 = ifaces.data ? interfaceUplink(ifaces.data, 'wan') : undefined;
+    return topoWan2(
+      readMultiWan(network.data, mwan3.data, wireless.data),
+      ifaces.data ? interfaceUplink(ifaces.data, 'wanb') : undefined,
+      assignedDevices(mwan3.data),
+      (mac) => {
+        const cl = clients.find((x) => x.mac.toLowerCase() === mac);
+        return cl ? displayName(cl) : mac;
+      },
+      !!w1?.up && !!w1.gateway,
+    );
+  }, [network.data, mwan3.data, wireless.data, ifaces.data, clients]);
 
   const topo = useMemo(() => {
     const viaLan = ifaces.data ? lanUplink(ifaces.data, wanNetworks(firewall.data)) : undefined;
+    // With WAN2 drawn too, the first column is always WAN1, whichever has the route.
+    const wan1 = wan2 && ifaces.data ? interfaceUplink(ifaces.data, 'wan') : undefined;
     return buildTopology({
       system: board.data && info.data ? normalizeSystem(board.data, info.data) : undefined,
-      uplink: viaLan ?? (ifaces.data ? findUplink(ifaces.data) : undefined),
+      uplink: viaLan ?? wan1 ?? (ifaces.data ? findUplink(ifaces.data) : undefined),
       viaLan: !!viaLan,
       sw,
       wifi,
       clients,
     });
-  }, [board.data, info.data, ifaces.data, firewall.data, sw, wifi, clients]);
+  }, [board.data, info.data, ifaces.data, firewall.data, sw, wifi, clients, wan2]);
+
+  // The VPN service's model loads only on a router that has one.
+  const [vpnModel, setVpnModel] = useState<typeof import('../../model/vpnClient')>();
+  const hasVpnClient = !!network.data?.vpnclient;
+  useEffect(() => {
+    if (hasVpnClient && !vpnModel) void import('../../model/vpnClient').then(setVpnModel);
+  }, [hasVpnClient, vpnModel]);
+  const vpn = useMemo(() => {
+    if (!network.data || !vpnModel) return undefined;
+    const c = vpnModel.normalizeVpnClient(network.data, firewall.data, ifaces.data, wg.data, Math.floor(Date.now() / 1000), dhcp.data);
+    return topoVpn(c, (ip) => {
+      const cl = clients.find((x) => x.ip === ip);
+      return cl ? displayName(cl) : ip;
+    });
+  }, [vpnModel, network.data, firewall.data, ifaces.data, wg.data, dhcp.data, clients]);
 
   const apList = useMemo(() => (aps.data ?? []).map((d) => ({ d, clients: clientsOfAp(clients, d.mac) })), [aps.data, clients]);
 
@@ -315,6 +414,8 @@ export function TopologyPage() {
       ? []
       : [
           { from: 'internet', to: 'gateway', up: internet.online, busy: internet.online, color: 'var(--accent)' },
+          ...(wan2 ? [{ from: 'wan2', to: 'gateway', up: wan2.online, busy: wan2.online, color: 'var(--accent)' }] : []),
+          ...(vpn ? [{ from: 'vpn', to: 'gateway', up: vpn.connected, busy: vpn.connected, color: 'var(--accent)' }] : []),
           { from: 'gateway', to: 'wired', up: true, busy: wiredCount > 0, color: 'var(--live)' },
           ...topo.radios.map((r) => ({
             from: 'gateway',
@@ -360,22 +461,65 @@ export function TopologyPage() {
             </svg>
 
             <div class="relative flex flex-col gap-6 md:gap-12">
-              {/* On wide screens the nodes stand on the center line, their labels beside them. */}
-              <Link
-                href="/settings/internet"
-                aria-label="Internet settings"
-                class="group relative flex items-center gap-3 self-start md:self-center"
-              >
-                <Bead node="internet" icon={<IconGlobe size={22} />} tone={internet.online ? 'up' : 'down'} live size="lg" />
-                <span class="min-w-0 md:absolute md:top-1/2 md:left-full md:ml-3 md:w-64 md:-translate-y-1/2">
-                  <span class="block font-semibold group-hover:text-accent">Internet</span>
-                  <span class={cx('inline-flex items-center gap-1.5 text-xs font-medium', internet.online ? 'text-ok' : 'text-bad')}>
-                    <Dot tone={internet.online ? 'ok' : 'bad'} pulse={internet.online} />
-                    <span>{internet.online ? 'Online' : 'Offline'}</span>
+              {/* More than one way out: a column each, joining into the gateway. */}
+              {wan2 || vpn ? (
+                <div class="flex flex-col gap-5 md:flex-row md:items-start md:justify-center md:gap-10">
+                  <UplinkNode
+                    node="internet"
+                    href="/settings/internet"
+                    label="Internet settings"
+                    icon={<IconGlobe size={22} />}
+                    title={wan2 ? 'WAN1' : 'Internet'}
+                    status={internet.online ? 'Online' : 'Offline'}
+                    tone={internet.online ? 'ok' : 'bad'}
+                    line={internetLine}
+                    carries={wan2 ? wan2.wan1 : vpn ? [vpn.rest] : []}
+                  />
+                  {wan2 && (
+                    <UplinkNode
+                      node="wan2"
+                      href="/settings/internet"
+                      label="Multi-WAN settings"
+                      icon={<IconGlobe size={22} />}
+                      title="WAN2"
+                      status={WAN2_STATE[wan2.state].label}
+                      tone={WAN2_STATE[wan2.state].tone as StatusTone}
+                      line={wan2.online ? `${wan2.via} · ${wan2.address ?? ''}${wan2.gateway ? ` via ${wan2.gateway}` : ''}` : wan2.via}
+                      carries={wan2.wan2}
+                    />
+                  )}
+                  {vpn && (
+                    <UplinkNode
+                      node="vpn"
+                      href="/settings/vpn"
+                      label="VPN settings"
+                      icon={<IconVpn size={22} />}
+                      title="VPN Service"
+                      status={vpn.connected ? 'Connected' : 'Connecting'}
+                      tone={vpn.connected ? 'ok' : 'warn'}
+                      line={`${vpn.address ? `${vpn.address} via ` : ''}${vpn.endpoint}`}
+                      carries={[vpn.carries]}
+                    />
+                  )}
+                </div>
+              ) : (
+                /* On wide screens the nodes stand on the center line, their labels beside them. */
+                <Link
+                  href="/settings/internet"
+                  aria-label="Internet settings"
+                  class="group relative flex items-center gap-3 self-start md:self-center"
+                >
+                  <Bead node="internet" icon={<IconGlobe size={22} />} tone={internet.online ? 'up' : 'down'} live size="lg" />
+                  <span class="min-w-0 md:absolute md:top-1/2 md:left-full md:ml-3 md:w-64 md:-translate-y-1/2">
+                    <span class="block font-semibold group-hover:text-accent">Internet</span>
+                    <span class={cx('inline-flex items-center gap-1.5 text-xs font-medium', internet.online ? 'text-ok' : 'text-bad')}>
+                      <Dot tone={internet.online ? 'ok' : 'bad'} pulse={internet.online} />
+                      <span>{internet.online ? 'Online' : 'Offline'}</span>
+                    </span>
+                    <span class="block text-xs break-words text-muted">{internetLine}</span>
                   </span>
-                  <span class="block text-xs break-words text-muted">{internetLine}</span>
-                </span>
-              </Link>
+                </Link>
+              )}
 
               <Link href="/" aria-label="Gateway dashboard" class="group relative flex items-center gap-3 self-start md:self-center">
                 <Bead node="gateway" icon={<IconRouter size={24} />} tone="up" main size="lg" />
