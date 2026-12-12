@@ -13,14 +13,17 @@ import {
   clientDraft,
   normalizeVpnClient,
   parseWgConf,
+  SITES_SET4,
   type ClientDraft,
   type WgConf,
 } from '../../src/model/vpnClient';
-import { apply, config, ensureWireguard, fromLan, login, ROUTER_KEY, SERVER_PUB, ssh, until } from './router';
+import { apply, config, ensureWireguard, fromLan, installAddon, login, ROUTER_KEY, SERVER_PUB, ssh, until } from './router';
 
 const VIA_VPN = '10.66.0.2';
 const ECHO = 'http://198.51.100.10:8000';
 const SKIPPED = 'http://198.51.100.20:8000';
+/** 198.51.100.30, looked up through the router (test/vm/run.sh). */
+const SITE = 'http://site.example.net:8000';
 
 // No DNS line: nothing answers DNS inside this test tunnel.
 const CONF = `[Interface]
@@ -101,6 +104,51 @@ describe('VPN service', () => {
     // The router itself is not a chosen device.
     expect(ssh(`wget -qO- ${ECHO}`).trim()).not.toBe(VIA_VPN);
     expect(ssh('nft list chain inet fw4 forward_lan')).toMatch(new RegExp(`ether saddr ${mac}.*netui: VPN blocks IPv6`, 'i'));
+  });
+
+  it('chosen sites: only the listed address and site go through it', async () => {
+    // Sites by name need the full dnsmasq (addons.test.ts installs it; this may run alone).
+    if (!/ nftset/.test(ssh('dnsmasq --version', true))) {
+      const job = await installAddon('dnsfull');
+      expect(job.exit, job.log).toBe(0);
+      await login();
+    }
+    // site.example.net from the upstream test server, as in addons.test.ts (rebind protection
+    // takes its documentation address for a private one).
+    ssh("uci add_list dhcp.@dnsmasq[0].server='/site.example.net/10.0.2.2'; uci set dhcp.@dnsmasq[0].rebind_protection='0'; uci commit dhcp; /etc/init.d/dnsmasq reload");
+    try {
+      const { c, v } = await current();
+      const sites = ['198.51.100.10', 'site.example.net'];
+      await apply(editClientOps(v, { ...clientDraft(v, () => undefined), mode: 'sites', devices: [], sites, killSwitch: false }, c));
+      expect((await current()).v).toMatchObject({ mode: 'sites', sites });
+      // Start from an empty cache: an earlier lookup would not fill the set.
+      ssh('/etc/init.d/dnsmasq restart');
+
+      expect(await until(() => fromLan(ECHO) === VIA_VPN)).toBe(true);
+      expect(await until(() => fromLan(SITE) === VIA_VPN, 30_000)).toBe(true);
+      expect(ssh(`nft list set inet fw4 ${SITES_SET4}`)).toMatch(/198\.51\.100\.30/);
+      // Everything else goes out directly, the router's own traffic too.
+      const direct = fromLan(SKIPPED);
+      expect(direct).not.toBe('');
+      expect(direct).not.toBe(VIA_VPN);
+      expect(ssh(`wget -qO- ${ECHO}`).trim()).not.toBe(VIA_VPN);
+
+      // The kill switch blocks only them while the tunnel is down.
+      const now = await current();
+      await apply(editClientOps(now.v, { ...clientDraft(now.v, () => undefined), killSwitch: true }, now.c));
+      ssh('ifdown vpnclient');
+      try {
+        expect(await until(() => fromLan(ECHO) === '', 20_000)).toBe(true);
+        expect(fromLan(SITE)).toBe('');
+        expect(fromLan(SKIPPED)).not.toBe('');
+      } finally {
+        ssh('ifup vpnclient');
+      }
+      expect(await handshake()).toBe(true);
+      expect(await until(() => fromLan(ECHO) === VIA_VPN)).toBe(true);
+    } finally {
+      ssh("uci del_list dhcp.@dnsmasq[0].server='/site.example.net/10.0.2.2'; uci set dhcp.@dnsmasq[0].rebind_protection='1'; uci commit dhcp; /etc/init.d/dnsmasq reload");
+    }
   });
 
   it('removing it puts everything back', async () => {
