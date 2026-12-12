@@ -370,6 +370,107 @@ if (!readfile(`${ST}/started`)) {
 		unlink('/etc/netui/speedtest.json');
 }
 
+// --- Tailscale sign-in -------------------------------------------------------
+// A stand-in CLI that answers like Tailscale 1.104 (a real one is left alone:
+// this also runs on routers). `up` refuses, as Tailscale does, when a setting
+// in /tmp/ts/needed is not named, and prints the full command that keeps it.
+
+const TS_FAKE = `#!/bin/sh
+D=/tmp/ts
+echo "$*" >> $D/calls
+case "$1 $2 $3" in
+"status --json"*) echo '{}' ;;
+"switch --list --json") [ -f $D/list.json ] || { echo 'flag provided but not defined: -json' >&2; exit 2; }; cat $D/list.json ;;
+"switch --list "*) cat $D/list.txt ;;
+"switch "*) echo "$2" > $D/cur ;;
+"debug prefs"*) cat $D/prefs.json ;;
+"up "*)
+	for n in $(cat $D/needed 2>/dev/null); do
+		case " $* " in *" $n "*) ;; *)
+			printf "Error: changing settings via 'tailscale up' requires mentioning all\\nnon-default flags. To proceed, either re-run your command with --reset or\\nuse the command below to explicitly mention the current value of\\nall non-default settings:\\n\\n\\ttailscale up %s %s\\n" "$(echo "$*" | cut -d' ' -f2-)" "$(cat $D/needed)" >&2
+			exit 1 ;;
+		esac
+	done ;;
+esac
+exit 0
+`;
+
+if (!readfile('/usr/sbin/tailscale')) {
+	const ts = require('netui.tailscale');
+	mkdir('/tmp/ts');
+	const calls = () => filter(split(readfile('/tmp/ts/calls') ?? '', '\n'), (l) => length(l));
+	// In a process of its own, as the job runs it: this one has the ubus
+	// connection's signal handlers, and a child exiting elsewhere cuts its reads short.
+	const ts_login = () => system(`ucode -e 'exit(require("netui.tailscale").login())' >/dev/null 2>&1`);
+	const reset = (files) => {
+		for (let f in ['calls', 'list.json', 'list.txt', 'needed', 'cur'])
+			unlink(`/tmp/ts/${f}`);
+		for (let f, v in files)
+			writefile(`/tmp/ts/${f}`, v);
+	};
+	writefile('/usr/sbin/tailscale', TS_FAKE);
+	system('chmod 755 /usr/sbin/tailscale');
+	const prefs = { ControlURL: 'https://controlplane.tailscale.com', CorpDNS: false, RouteAll: false,
+		AdvertiseRoutes: [ '192.168.1.0/24', '0.0.0.0/0', '::/0' ], Persist: { PrivateNodeKey: 'privkey:x' } };
+	writefile('/tmp/ts/prefs.json', sprintf('%J', prefs));
+	const WANT = '--accept-dns=false --advertise-routes=192.168.1.0/24 --advertise-exit-node=true';
+
+	check(join(' ', ts.up_flags(prefs)) == WANT, 'up flags name DNS, shared networks and the exit node', join(' ', ts.up_flags(prefs)));
+	check(join(' ', ts.up_flags({ CorpDNS: true, AdvertiseRoutes: null })) == '--accept-dns=true --advertise-routes= --advertise-exit-node=false',
+		'and their defaults');
+	check(join(' ', ts.up_flags({ CorpDNS: 'x', AdvertiseRoutes: [ '1.2.3.0/24; reboot' ] })) == '', 'a value that is not one is left out');
+	check(ts.suggested("\ttailscale up --accept-dns=false --hostname='my router'\n") == null &&
+		ts.suggested('\ttailscale up --hostname=$(reboot)\n') == null, 'a suggestion with anything but plain flags is refused');
+
+	// Tailscale 1.96 and later: the JSON list. The current profile has no
+	// account: it goes, and the saved one is reconnected with its settings.
+	reset({ 'list.json': sprintf('%J', [
+		{ id: 'a1b2', nickname: '', tailnet: '', account: '', selected: true },
+		{ id: 'c3d4', nickname: '', tailnet: 'example.org', account: 'user@example.org', selected: false },
+	]) });
+	r = ts_login();
+	check(r == 0 && join('|', calls()) == `status --json|switch --list --json|switch a1b2|logout|switch c3d4|debug prefs|up ${WANT}`,
+		'sign-in reconnects the saved profile with its settings', join('|', calls()));
+
+	// Something set outside netui: the command Tailscale suggests, once.
+	reset({ 'list.json': sprintf('%J', [ { id: 'c3d4', nickname: '', tailnet: 'example.org', account: 'user@example.org', selected: true } ]),
+		needed: '--hostname=gw' });
+	r = ts_login();
+	check(r == 0 && calls()[-1] == `up ${WANT} --hostname=gw` && length(filter(calls(), (c) => substr(c, 0, 3) == 'up ')) == 2,
+		'and takes the suggestion for a setting it does not manage', join('|', calls()));
+
+	// Older versions: the text table. A row with an empty column is never
+	// signed out on it; the profile with an account is picked by column.
+	reset({ 'list.txt': 'ID    Tailnet      Account\na1b2  example.org  *\nc3d4               user@example.org\n' });
+	r = ts_login();
+	check(r == 0 && index(calls(), 'logout') < 0 && index(calls(), 'switch c3d4') >= 0 && calls()[-1] == `up ${WANT}`,
+		'from the text list it signs nothing out', join('|', calls()));
+	check(ts.profiles_text('ID  Tailnet  Account\nzz   x  y\n') == null, 'and a table it does not understand picks nothing');
+
+	// No saved profile: a new sign-in, DNS left to the router.
+	reset({ 'list.json': '[]' });
+	ts_login();
+	check(calls()[-1] == 'login --accept-dns=false', 'no saved profile: a new sign-in');
+
+	// Through rpcd, as the browser starts it: the job runs detached and exits.
+	reset({ 'list.json': sprintf('%J', [ { id: 'c3d4', nickname: '', tailnet: 'example.org', account: 'user@example.org', selected: true } ]) });
+	call('netui.tailscale', 'login');
+	for (let i = 0; i < 10 && calls()[-1] != `up ${WANT}`; i++)
+		system('sleep 1');
+	check(calls()[-1] == `up ${WANT}`, 'netui.tailscale login runs the job', join('|', calls()));
+
+	// Connect after disconnect: --timeout makes it more than a bare `up`.
+	reset({ needed: '--hostname=gw' });
+	r = call('netui.tailscale', 'up').r;
+	check(r?.result === true && calls()[-1] == `up --timeout=20s ${WANT} --hostname=gw`, 'netui.tailscale up keeps every setting',
+		join('|', calls()));
+
+	unlink('/usr/sbin/tailscale');
+	system('rm -rf /tmp/ts /var/run/netui-tailscale');
+}
+else
+	printf('skip  Tailscale sign-in (a real tailscale is installed)\n');
+
 // --- rpcd survived all of it -------------------------------------------------
 
 check(rpcd_pid() == pid, 'rpcd never restarted');

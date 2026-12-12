@@ -20,51 +20,19 @@
 
 'use strict';
 
-import { popen, readfile, writefile, mkdir, access, unlink } from 'fs';
+import { readfile, writefile, mkdir, access, unlink } from 'fs';
 
-const CLI = '/usr/sbin/tailscale';
+const ts = require('netui.tailscale');
+const CLI = ts.CLI;
 const DIR = '/var/run/netui-tailscale';
+const run = ts.run;
+const parse = ts.parse;
 
-function run(cmd) {
-	const p = popen(`${cmd} 2>&1`, 'r');
-	if (!p)
-		return { code: -1, out: '' };
-	const out = p.read('all') ?? '';
-	const code = p.close();
-	return { code, out: trim(out) };
-}
-
-function parse(s) {
-	try {
-		return length(s) ? json(s) : null;
-	}
-	catch (e) {
-		return null;
-	}
-}
-
-// Give a daemon that just started a few seconds to answer, then wait for
-// the user to sign in at the AuthURL. Profiles never signed in (no
-// account) are removed (logout removes the current profile), and a saved one
-// (the current, its account marked "*", else the first) is reconnected with
-// its own settings: a bare "up" keeps them, where "login" would start a new,
-// empty profile.
+// The sign-in job: login() in netui.tailscale (the module), in a process of
+// its own; the pid file says it is still waiting.
 const LOGIN = `#!/bin/sh
 echo $$ > ${DIR}/pid
-i=0
-while [ "$i" -lt 10 ] && ! ${CLI} status --json >/dev/null 2>&1; do sleep 1; i=$((i + 1)); done
-list=$(${CLI} switch --list 2>/dev/null)
-for e in $(echo "$list" | awk 'NR > 1 && $1 ~ /^[0-9a-f]+$/ && NF < 3 {print $1}'); do
-	${CLI} switch "$e" >/dev/null 2>&1 && ${CLI} logout >/dev/null 2>&1
-done
-id=$(echo "$list" | awk 'NR > 1 && $1 ~ /^[0-9a-f]+$/ && NF >= 3 {
-	if ($NF ~ /[*]$/) cur = $1; else if (!first) first = $1
-} END { print cur ? cur : first }')
-if [ -n "$id" ]; then
-	${CLI} switch "$id" >/dev/null 2>&1
-	exec ${CLI} up
-fi
-exec ${CLI} login --accept-dns=false
+exec ucode -e 'exit(require("netui.tailscale").login())'
 `;
 
 function loggingIn() {
@@ -83,8 +51,6 @@ function public_prefs(p) {
 			out[k] = v;
 	return out;
 }
-
-const isCidr = (r) => match(r, /^[0-9]{1,3}(\.[0-9]{1,3}){3}\/[0-9]{1,2}$/) || match(r, /^[0-9a-fA-F:]+\/[0-9]{1,3}$/);
 
 function cli(args) {
 	if (!access(CLI))
@@ -126,22 +92,18 @@ const methods = {
 		}
 	},
 
-	// A bare `up` is refused once a setting differs from the default
-	// (netui's own --accept-dns=false, routes, exit node); Tailscale then
-	// prints the full `tailscale up ...` that keeps them all. Run that, each
-	// part checked to be a --flag or --flag=value: nothing else reaches the
-	// shell, and anything unexpected keeps the original error.
+	// With any flag at all (here --timeout, which keeps rpcd from waiting on
+	// a sign-in) `up` must name every setting that differs from the default
+	// (netui's own --accept-dns=false, routes, exit node), or it refuses and
+	// prints the full `tailscale up ...` that keeps them. ts.up() names
+	// netui's settings and runs that suggestion for anything else, each part
+	// checked to be a --flag or --flag=value: nothing else reaches the shell.
 	up: {
 		call: function() {
-			const r = cli('up --timeout=20s');
-			const m = r.error && match(r.error, /tailscale up (--[^\n]+)/);
-			if (!m)
-				return r;
-			const flags = filter(split(trim(m[1]), ' '), (f) => length(f) > 0);
-			for (let f in flags)
-				if (!match(f, /^--[a-z0-9-]+(=[A-Za-z0-9.,:\/_@+-]*)?$/))
-					return r;
-			return cli(`up ${join(' ', flags)}`);
+			if (!access(CLI))
+				return { error: 'tailscale is not installed' };
+			const r = ts.up([ '--timeout=20s' ]);
+			return r.code == 0 ? { result: true } : { error: r.out || `tailscale exited with ${r.code}` };
 		}
 	},
 	down: { call: () => cli('down') },
@@ -151,7 +113,7 @@ const methods = {
 		args: { routes: [], exit_node: false },
 		call: function(req) {
 			const routes = req.args.routes ?? [];
-			if (type(routes) != 'array' || length(filter(routes, (r) => type(r) != 'string' || !isCidr(r))))
+			if (type(routes) != 'array' || length(filter(routes, (r) => type(r) != 'string' || !ts.isCidr(r))))
 				return { error: 'routes must be a list of subnets like 192.168.1.0/24' };
 			return cli(`set --advertise-routes=${join(',', routes)} --advertise-exit-node=${req.args.exit_node ? 'true' : 'false'}`);
 		}
