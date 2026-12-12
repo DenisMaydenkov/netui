@@ -134,7 +134,14 @@ export function multiWanOps(
     ops.push({ op: 'set', config: 'firewall', section: zone['.name'], values: { network: [...list(zone.network), WAN2] } });
   }
 
-  ops.push(...diffSection('mwan3', WAN2, mwan3[WAN2], { enabled: '1', flush_conntrack: FLUSH_CONNTRACK }));
+  // mwan3 flushes the whole connection table, not just that WAN's. WAN1
+  // going away should move everything to WAN2; WAN2 going away in failover
+  // (a backup dropping, a repeater going idle) should not cut WAN1's
+  // connections. Load balancing spreads connections over both, so there
+  // WAN2 flushes too.
+  ops.push(
+    ...diffSection('mwan3', WAN2, mwan3[WAN2], { enabled: '1', flush_conntrack: d.mode === 'balance' ? FLUSH_CONNTRACK : [] }),
+  );
   if (mwan3[WAN1]) ops.push(...diffSection('mwan3', WAN1, mwan3[WAN1], { flush_conntrack: FLUSH_CONNTRACK }));
   // Traffic to tailnet addresses (Tailscale) keeps the normal routing, which
   // holds Tailscale's own table, instead of going out a WAN. First: moving the
@@ -161,9 +168,10 @@ function staOps(d: MultiWanDraft, wireless: UciConfig | undefined): UciOp[] {
     ssid: d.ssid,
     encryption: d.security,
     key: needsKey(d.security) ? d.key : '',
-    // On standby the router owns `disabled` (iface hotplug script: set while WAN1 works); off, it is on.
+    // Standby idles it at runtime (iface hotplug script), never in the config:
+    // `disabled` is unset either way (an earlier version set it).
     netui_standby: standbyOn(d) ? '1' : '',
-    ...(standbyOn(d) ? {} : { disabled: '' }),
+    disabled: '',
   };
   if (sta) return diffSection('wireless', STA, sta, values);
   return [

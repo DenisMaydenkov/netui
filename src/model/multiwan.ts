@@ -38,7 +38,7 @@ export const POLICY: Record<MultiWanMode, string> = { failover: 'wan_wanb', bala
 /**
  * When a WAN goes down, mwan3 forgets the connections that were using it, so
  * they start again on the other WAN. Without it, a connection kept open (a
- * DNS server's DNS-over-HTTPS to its upstream, seen on the Flint 2) stays on
+ * DNS server's DNS-over-HTTPS to its upstream, seen on a test router) stays on
  * the dead WAN, and DNS is down until it times out.
  */
 export const FLUSH_CONNTRACK = ['ifdown', 'disconnected'];
@@ -50,7 +50,7 @@ export const RULES = ['default_rule_v4'];
  * IPv6 runs over WAN1 only, with the normal routing. mwan3's stock IPv6
  * interfaces (wan6, wanb6) are off, and a policy without a working member
  * marks traffic unreachable: the stock default_rule_v6 (and https, which has
- * no family) would cut off every device's IPv6 (seen on the Flint 2: !N from
+ * no family) would cut off every device's IPv6 (seen on a test router: !N from
  * the router). So default_rule_v6 uses mwan3's "default" (the main table) and
  * https is IPv4 only. Left alone when wan6 is on in mwan3 (set up in LuCI).
  */

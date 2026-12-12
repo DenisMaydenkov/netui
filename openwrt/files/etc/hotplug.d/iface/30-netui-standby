@@ -1,64 +1,104 @@
 #!/bin/sh
 # netui: a WiFi repeater as WAN2 on standby (wireless.wanb_sta.netui_standby=1,
-# failover; see src/model/multiwan.ts) stays off while WAN1 works.
+# failover; see src/model/multiwan.ts) is idle while WAN1 works.
 #
-# Idle = wireless.wanb_sta.disabled=1 and its radio reloaded, wake = the same
-# undone. Disconnecting it at runtime instead is not enough on a radio that
-# also has access points: while a client is disconnected or scanning,
-# wpa_supplicant has hostapd stop every AP on that radio, and on a Flint 2
-# (mt76, OpenWrt 25.12) the AP often never came back ("Failed to set beacon
-# parameters") until the radio was restarted. Without the client the radio
-# restarts as a plain access point on its own channel. Costs a short WiFi
-# outage on that radio and a config commit per switch.
+# Idle and wake change nothing in the config: the repeater is enabled there,
+# so a reboot or a WiFi reload brings it back up (failover is the safe side)
+# and it goes idle again once it has shown it works. Nothing is committed, so
+# an apply's rollback and Change History never see it.
 #
-#   connected / disconnected  mwan3's tracking of WAN1 (INTERFACE wan)
-#   ifup                      WAN2 came up (woken, or standby just set) while
-#                             mwan3 has WAN1 online: check that it reaches the
-#                             internet (one-shot, at most ~40 s; mwan3 use: its
-#                             mark, or mwan3 routes it via WAN1), then idle; on
-#                             failure it stays up, so netui shows it never got
-#                             online
+#   idle  wpa_supplicant's phy_set_state stop for the repeater's radio: the
+#         client interface goes away (wpa_supplicant keeps its config). Then
+#         hostapd's apsta_state up without a frequency, so the radio's access
+#         points start again on their own channel. Only taking the client's
+#         link down is not enough: while a client is disconnected or scanning,
+#         hostapd stops every access point on that radio until it connects.
+#   wake  phy_set_state start: the client is created again, connects, and
+#         moves the access points to the upstream's channel itself.
+#
+# Events (hotplug iface, from netifd and mwan3):
+#   connected:wan               mwan3 has WAN1 online: idle
+#   disconnected:wan, ifdown:wan
+#                               WAN1 lost: wake (ifdown also covers a WAN1
+#                               that goes down before mwan3 tracked it)
+#   ifup:wanb                   the repeater came up (boot, a WiFi reload,
+#                               standby just set, or woken) while WAN1 is
+#                               online: check that it reaches the internet
+#                               (one-shot, at most ~40 s), then idle; on
+#                               failure it stays up, so netui shows that it
+#                               never got online
 [ "$(uci -q get wireless.wanb_sta.netui_standby)" = 1 ] || exit 0
 [ "$(uci -q get mwan3.wanb.enabled)" = 1 ] || exit 0
+case "$ACTION:$INTERFACE" in
+connected:wan | disconnected:wan | ifdown:wan | ifup:wanb) ;;
+*) exit 0 ;;
+esac
+
 dev=$(uci -q get wireless.wanb_sta.ifname)
 dev=${dev:-wanb-sta}
+LOCK=/var/lock/netui-standby
+STATE=/var/run/netui-standby
 
-# One switch at a time (events can arrive together).
-lock /var/lock/netui-standby
+wan1_online() {
+	mwan3 interfaces 2>/dev/null | grep -q '^ *interface wan is online'
+}
 
+# An apply with rollback is waiting for its confirm (rpcd keeps the snapshot
+# until then): idling now restarts that radio's access points, which could
+# cut off the browser that has to confirm. Wait for it, at most 3 minutes.
+wait_for_confirm() {
+	i=0
+	while [ $i -lt 36 ] && [ -n "$(ls -A /var/run/rpcd/snapshot-files 2>/dev/null)" ]; do
+		sleep 5
+		i=$((i + 1))
+	done
+}
+
+# Call with the lock held.
 idle() {
-	[ "$(uci -q get wireless.wanb_sta.disabled)" = 1 ] && return
+	[ -e "/sys/class/net/$dev" ] || return 0
+	phy=$(cat "/sys/class/net/$dev/phy80211/name" 2>/dev/null)
+	[ -n "$phy" ] || return 0
 	logger -t netui "WAN1 is online: the WiFi repeater goes idle"
-	uci set wireless.wanb_sta.disabled=1
-	uci commit wireless
-	wifi reload
+	echo "$phy" >"$STATE"
+	ubus call wpa_supplicant phy_set_state "{\"phy\":\"$phy\",\"stop\":true}"
+	ubus call hostapd apsta_state "{\"phy\":\"$phy\",\"up\":true}"
 }
 
+# Call with the lock held.
 wake() {
-	[ "$(uci -q get wireless.wanb_sta.disabled)" = 1 ] || return
+	[ -s "$STATE" ] || return 0
+	phy=$(cat "$STATE")
+	rm -f "$STATE"
 	logger -t netui "WAN1 is offline: the WiFi repeater connects"
-	uci -q delete wireless.wanb_sta.disabled
-	uci commit wireless
-	wifi reload
+	ubus call wpa_supplicant phy_set_state "{\"phy\":\"$phy\",\"stop\":false}"
 }
 
-case "$ACTION:$INTERFACE" in
-connected:wan) idle ;;
-disconnected:wan) wake ;;
-ifup:wanb)
-	mwan3 interfaces 2>/dev/null | grep -q '^ *interface wan is online' || { lock -u /var/lock/netui-standby; exit 0; }
+case "$ACTION" in
+connected)
+	lock "$LOCK"
+	wan1_online && idle
+	lock -u "$LOCK"
+	;;
+disconnected | ifdown)
+	lock "$LOCK"
+	wake
+	lock -u "$LOCK"
+	;;
+ifup)
+	wan1_online || exit 0
 	target=$(uci -q get mwan3.wanb.track_ip | cut -d' ' -f1)
-	lock -u /var/lock/netui-standby
 	(
 		i=0
 		while [ $i -lt 8 ]; do
+			# mwan3 use: its mark, or mwan3 routes the ping via WAN1.
 			if mwan3 use wanb ping -q -c 1 -W 2 -I "$dev" "${target:-1.1.1.1}" >/dev/null 2>&1; then
 				logger -t netui "the WiFi repeater reaches the internet"
-				if mwan3 interfaces 2>/dev/null | grep -q '^ *interface wan is online'; then
-					lock /var/lock/netui-standby
-					idle
-					lock -u /var/lock/netui-standby
-				fi
+				wait_for_confirm
+				lock "$LOCK"
+				# WAN1 may have gone while this ran: then it stays up.
+				wan1_online && idle
+				lock -u "$LOCK"
 				exit 0
 			fi
 			sleep 3
@@ -66,8 +106,6 @@ ifup:wanb)
 		done
 		logger -t netui "the WiFi repeater has no internet: check its network"
 	) </dev/null >/dev/null 2>&1 &
-	exit 0
 	;;
 esac
-lock -u /var/lock/netui-standby
 exit 0

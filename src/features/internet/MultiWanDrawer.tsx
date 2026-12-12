@@ -243,7 +243,7 @@ export function MultiWanDrawer({
         {draft.source === 'usb' && (
           <FormSection title="USB">
             <p class="py-2 text-sm text-muted">
-              Plug a phone into the USB port and turn on USB tethering (on an iPhone: Personal Hotspot, then tap Trust), or plug
+              Plug a phone into the USB port and turn on USB tethering (some phones call it Personal Hotspot, and ask you to trust this device), or plug
               in a USB mobile hotspot. It connects by itself whenever it is plugged in.
             </p>
             {tether === false && (
@@ -286,7 +286,7 @@ export function MultiWanDrawer({
           {draft.source === 'wifi' && draft.mode === 'failover' && (
             <ToggleRow
               label="Stay idle while WAN1 works"
-              hint="The repeater connects only when WAN1 goes down, and goes idle once WAN1 is back. Switching over takes about a minute."
+              hint="The repeater connects only when WAN1 goes down, and goes idle once WAN1 is back. Switching over takes about a minute, and the WiFi on that radio restarts briefly each time."
               checked={draft.standby}
               onChange={(standby) => update({ standby })}
             />
