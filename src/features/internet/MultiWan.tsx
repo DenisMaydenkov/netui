@@ -169,13 +169,13 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
         // Tailscale's own firewall rules (nftables mode, the package's default)
         // make mwan3's iptables refuse the mangle table: mwan3 then marks
         // nothing ("table `mangle' is incompatible", seen on the bench gateway).
+        // Its iptables mode needs the iptables NAT modules for MASQUERADE.
         <Banner tone="warn" role="status">
-          Tailscale is installed. With its standard firewall mode, multi-WAN cannot switch connections. To use both, set
-          Tailscale's firewall mode to iptables over ssh:{' '}
-          <code class="font-mono text-xs">
-            uci set tailscale.settings.fw_mode=iptables; uci commit tailscale
-          </code>
-          , then restart the router.
+          Tailscale is installed. With its standard firewall mode, multi-WAN cannot switch connections. To use both, over
+          ssh: install the packages <code class="font-mono text-xs">kmod-ipt-nat</code> and{' '}
+          <code class="font-mono text-xs">kmod-ipt-nat6</code>, run{' '}
+          <code class="font-mono text-xs">uci set tailscale.settings.fw_mode=iptables; uci commit tailscale</code>, then
+          restart the router.
         </Banner>
       )}
       {m.enabled ? null : (

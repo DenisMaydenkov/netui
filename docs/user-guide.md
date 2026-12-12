@@ -250,8 +250,8 @@ put it back as netui left it. The router keeps about the last 100 changes.
   connection, open it under **Client Devices** and choose its **Internet
   connection** (see [Your devices](#8-your-devices)). With Tailscale
   installed, multi-WAN cannot switch connections while Tailscale uses its
-  standard firewall mode; the Multi-WAN card shows the command that changes
-  it. (An add-on.)
+  standard firewall mode; the Multi-WAN card says how to change it over
+  ssh. (An add-on.)
 
 **Add-ons.** Some features need an extra piece of software on the router.
 Where one is missing, its card says what the feature does and shows an
