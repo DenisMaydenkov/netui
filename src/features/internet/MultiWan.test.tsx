@@ -32,6 +32,10 @@ describe('multi-WAN', () => {
     pick(drawer, 'Port', 'eth4');
     fireEvent.click(within(drawer).getByRole('radio', { name: /Failover/ }));
     fireEvent.click(within(drawer).getByRole('button', { name: 'Apply Changes' }));
+    // The review names mwan3's sections as multi-WAN ones, not firewall rules.
+    const review = await screen.findByRole('dialog', { name: /Review/i });
+    expect(review.textContent).toMatch(/New Multi-WAN rule/);
+    expect(review.textContent).not.toMatch(/New firewall rule/);
     await applyReviewed();
     expect(router.configs.network!.wanb).toMatchObject({ proto: 'dhcp', device: 'eth4', metric: '20' });
     expect(router.configs.network!.cfg030f15!.ports).not.toContain('eth4');
