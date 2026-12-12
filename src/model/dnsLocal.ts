@@ -118,7 +118,10 @@ export function normalizeDnsRecords(dhcp: UciConfig): DnsRecord[] {
 export function validateDnsRecord(r: DnsRecord, all: DnsRecord[]): Partial<Record<'name' | 'value', string>> {
   const e: Partial<Record<'name' | 'value', string>> = {};
   const wild = isWildcard(r.name);
-  if (!isHostname(wild ? r.name.slice(2) : r.name)) e.name = 'Enter a host name, e.g. nas.lan, or *.home.lan for everything under it.';
+  const base = wild ? r.name.slice(2).replace(/\.$/, '') : r.name;
+  if (!isHostname(base)) e.name = 'Enter a host name, e.g. nas.lan, or *.home.lan for everything under it.';
+  // *.com would answer for every .com name on the internet.
+  else if (wild && !base.includes('.')) e.name = 'A wildcard needs a domain of two or more parts, e.g. *.home.lan or *.example.com.';
   else if (wild && r.kind === 'CNAME') e.name = 'A wildcard needs an IP address: choose Host.';
   else if (all.some((o) => o.section !== r.section && o.name.toLowerCase() === r.name.toLowerCase() && (o.kind === 'CNAME' || r.kind === 'CNAME'))) {
     e.name = `${r.name} already has a record; an alias cannot share its name.`;

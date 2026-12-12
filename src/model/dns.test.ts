@@ -179,6 +179,10 @@ describe('local DNS records', () => {
     expect(validateDnsRecord({ kind: 'CNAME', name: '*.home.lan', value: 'nas' }, []).name).toMatch(/IP address/);
     expect(validateDnsRecord({ kind: 'A', name: '*.home.lan', value: '10.0.0.50' }, [])).toEqual({});
     expect(validateDnsRecord({ kind: 'A', name: '*.', value: '10.0.0.50' }, []).name).toBeDefined();
+    // One label would cover a whole top-level domain: every .com name.
+    expect(validateDnsRecord({ kind: 'A', name: '*.com', value: '10.0.0.50' }, []).name).toMatch(/two or more parts/);
+    expect(validateDnsRecord({ kind: 'A', name: '*.lan.', value: '10.0.0.50' }, []).name).toMatch(/two or more parts/);
+    expect(validateDnsRecord({ kind: 'A', name: '*.example.com', value: '10.0.0.50' }, [])).toEqual({});
   });
 });
 
