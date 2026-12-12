@@ -32,8 +32,8 @@ const PLUGIN_HOOKS: [pkg: string, method: string, label: string, also?: string[]
   ['adblock-fast', 'adblock_apply', 'ad blocking'],
   ['opennds', 'portal_apply', 'guest portal'],
   // WAN2: a phone already plugged in when it is switched to USB tethering, a
-  // repeater taken off standby. Once for either package.
-  ['network', 'wan2', 'WAN2', ['wireless']],
+  // repeater taken off standby, routes mwan3 flushed. Once for any of them.
+  ['network', 'wan2', 'WAN2', ['wireless', 'mwan3']],
 ];
 
 const SYNC_ATTEMPTS = 7;

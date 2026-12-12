@@ -155,9 +155,32 @@ methods.portal_apply = {
 	}
 };
 
+// After an apply that touched WAN2 (network, wireless or mwan3).
+//
 // USB: the hotplug script decides (WAN2 set to USB, a tethering driver, not
 // a device a network already uses, no usbwan yet); run it as if each link had
 // just appeared. It renames at most one.
+//
+// Standby: the iface hotplug script idles the repeater at runtime (state in
+// STANDBY_STATE). Standby turned off while idle: start it again here, since
+// the script now exits at once. Standby on and the repeater up: let the
+// script check it and go idle (it checks failover and WAN1 itself).
+//
+// Routes: mwan3 flushes every routing table up to its interface limit when it
+// stops, 1-60 under the stock mark mask. The first apply that sets netui's
+// mask restarts mwan3 under the old one, which empties the VPN service's
+// table and Tailscale's (52): bring them back.
+const STANDBY_STATE = '/var/run/netui-standby';
+
+function repair_routes(c) {
+	const table = c.get('network', 'netui_vpnclient_route', 'table');
+	if (table && match(table, /^[0-9]+$/) && c.get('network', 'vpnclient', 'disabled') != '1' &&
+	    access('/sys/class/net/vpnclient') && !length(trim(sh(`ip route show table ${table}`))))
+		system('ifup vpnclient >/dev/null 2>&1');
+	if (access('/sys/class/net/tailscale0') && !length(trim(sh('ip route show table 52'))))
+		system('/etc/init.d/tailscale restart </dev/null >/dev/null 2>&1 &');
+}
+
 methods.wan2 = {
 	call: function() {
 		const c = cursor();
@@ -166,20 +189,16 @@ methods.wan2 = {
 				if (match(dev, /^[A-Za-z0-9_.-]+$/))
 					system(`ACTION=add INTERFACE=${dev} /bin/sh ${USBWAN} </dev/null >/dev/null 2>&1`);
 		const sta = c.get('wireless', 'wanb_sta', 'ifname') ?? 'wanb-sta';
-		if (c.get('wireless', 'wanb_sta', 'mode') == 'sta' && c.get('wireless', 'wanb_sta', 'disabled') != '1' &&
-		    match(sta, /^[A-Za-z0-9_.-]+$/) && access(`/sys/class/net/${sta}`)) {
-			const up = !!(+readfile(`/sys/class/net/${sta}/flags`) & 1);
-			if (c.get('wireless', 'wanb_sta', 'netui_standby') != '1') {
-				// Standby off: netui's save already cleared `disabled`; undo what
-				// older netui's standby left at runtime (link down, networks off).
-				if (!up)
-					system(`ip link set ${sta} up`);
-				system(`ubus call wpa_supplicant.${sta} control '{"command":"ENABLE_NETWORK all"}' >/dev/null 2>&1`);
-			}
-			// The script checks the rest (failover, WAN1 online) and backgrounds the ping.
-			else if (up && access(STANDBY))
-				system(`ACTION=ifup INTERFACE=wanb /bin/sh ${STANDBY} </dev/null >/dev/null 2>&1`);
-		}
+		const standby = c.get('wireless', 'wanb_sta', 'mode') == 'sta' && c.get('wireless', 'wanb_sta', 'netui_standby') == '1';
+		const phy = trim(readfile(STANDBY_STATE) ?? '');
+		if (!standby && phy) {
+			unlink(STANDBY_STATE);
+			if (match(phy, /^[A-Za-z0-9_.-]+$/))
+				system(`ubus call wpa_supplicant phy_set_state '{"phy":"${phy}","stop":false}' >/dev/null 2>&1`);
+		} else if (standby && match(sta, /^[A-Za-z0-9_.-]+$/) && access(`/sys/class/net/${sta}`) &&
+		           (+readfile(`/sys/class/net/${sta}/flags`) & 1) && access(STANDBY))
+			system(`ACTION=ifup INTERFACE=wanb /bin/sh ${STANDBY} </dev/null >/dev/null 2>&1`);
+		repair_routes(c);
 		return { result: true };
 	}
 };
