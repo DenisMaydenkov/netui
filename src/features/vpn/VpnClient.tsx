@@ -10,13 +10,16 @@ import {
   createClientOps,
   deleteClientOps,
   editClientOps,
+  killSwitchText,
   normalizeVpnClient,
   onLan,
   parseWgConf,
   reachedFromOutside,
   skipError,
   skipsSites,
+  usesVpnDns,
   validateClient,
+  whenDown,
   type ClientDraft,
   type ClientMode,
   type VpnClient,
@@ -143,14 +146,7 @@ export function VpnClientSection({ network, firewall, dump, wg, noWireguard, now
                     ? 'All devices, for the chosen sites'
                     : client.devices.map(label).join(', '),
               ],
-              [
-                'If the VPN is down',
-                !client.enabled
-                  ? 'Switched off: they go out directly'
-                  : client.killSwitch
-                    ? 'Their internet is blocked'
-                    : 'They go out directly',
-              ],
+              ['If the VPN is down', whenDown(client)],
               client.mode === 'sites'
                 ? ['Through the VPN', skipSummary(client.sites)]
                 : ['Skip the VPN', client.skip.length ? skipSummary(client.skip) : 'Nothing'],
@@ -303,6 +299,10 @@ function ClientDrawer({
   const ready = !draftError && !confError && !needsDns && (client ? ops.length > 0 : !!conf);
   // A new file decides; otherwise the one on the router. Unknown (no file yet): say nothing.
   const tunnelHasIPv6 = conf ? conf.ipv6 : client ? client.ipv6 : true;
+  // Likewise the provider's DNS, which chosen sites are looked up through (unknown: most files have one).
+  const vpnDns = conf ? conf.dns : client?.dns;
+  const sitesViaVpnDns = !vpnDns || usesVpnDns(vpnDns);
+  const kill = killSwitchText(draft.mode);
 
   const toggle = (c: Choice, on: boolean) =>
     setDraft((d) => ({
@@ -403,8 +403,9 @@ function ClientDrawer({
             <>
               <p class="text-xs text-muted">
                 Only these go through the VPN, for every device on the LAN; everything else goes out directly. One per
-                line: a site like example.com (its subdomains too), an address, or a network like 203.0.113.0/24. The
-                sites are looked up through the VPN’s DNS.
+                line: a site like example.com (its subdomains too), an address, or a network like 203.0.113.0/24.
+                {sitesViaVpnDns &&
+                  ' The sites are looked up through the VPN’s DNS, so they may not load while the VPN is down.'}
                 {!tunnelHasIPv6 && ' The VPN carries IPv4 only, so their IPv6 is blocked: devices use IPv4.'}
               </p>
               <textarea
@@ -501,8 +502,8 @@ function ClientDrawer({
           )}
         </section>
         <ToggleRow
-          label="Block the internet if the VPN is down"
-          hint="Devices that use the VPN lose internet access while it is down, instead of going out directly."
+          label={kill.label}
+          hint={kill.hint}
           checked={draft.killSwitch}
           onChange={(killSwitch) => setDraft((d) => ({ ...d, killSwitch }))}
         />

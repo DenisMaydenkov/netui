@@ -276,6 +276,8 @@ export interface VpnClient {
   skip: string[];
   /** Addresses, networks and sites that go through the VPN (mode 'sites'). */
   sites: string[];
+  /** The provider's DNS servers (from its file). */
+  dns: string[];
   /** The tunnel carries IPv6 (the provider's file routes ::/0). */
   ipv6: boolean;
   /**
@@ -344,6 +346,7 @@ export function normalizeVpnClient(
         .filter(Boolean),
       ...list(dhcp?.[clientSection.vpnSites]?.domain),
     ],
+    dns: list(s.netui_dns),
     ipv6: list(peer.allowed_ips).includes('::/0'),
     ipv6Route: ipv6Route(network, firewall, bool(peer.route_allowed_ips, false), list(peer.allowed_ips).includes('::/0')),
     live: status && normalizePeerLive(status, nowS),
@@ -366,6 +369,43 @@ function ipv6Route(
   if (all6 || (legacy && tunnelHasIPv6)) return masq6 ? 'tunnel' : 'partly';
   const nov6 = firewall?.netui_vpnclient_nov6;
   return nov6 && str(nov6.enabled) !== '0' ? 'blocked' : 'direct';
+}
+
+/**
+ * Chosen sites (mode 'sites') are looked up through the provider's IPv4 DNS
+ * servers while the service is on (vpnDnsOps): addresses only the tunnel reaches.
+ */
+export const usesVpnDns = (dns: string[]) => dns.some(isIPv4);
+
+/** What happens to the VPN's traffic while the tunnel is down (the card's "If the VPN is down"). */
+export function whenDown(c: VpnClient): string {
+  if (c.mode !== 'sites') {
+    if (!c.enabled) return 'Switched off: they go out directly';
+    return c.killSwitch ? 'Their internet is blocked' : 'They go out directly';
+  }
+  if (!c.enabled) return 'Switched off: everything goes out directly';
+  // Only the chosen sites and addresses: the rest never used the VPN.
+  if (c.killSwitch) return 'The chosen sites and addresses are blocked; everything else works as usual';
+  // Their lookups still go to the provider's DNS, which only the tunnel reaches.
+  const entries = skipEntries(c.sites);
+  if (usesVpnDns(c.dns) && entries.some((e) => e.kind === 'site')) {
+    const addrs = entries.some((e) => e.kind !== 'site');
+    return `${addrs ? 'The chosen addresses go out directly. ' : ''}The chosen sites may not load until it is back: they are looked up through the VPN`;
+  }
+  return 'The chosen sites and addresses go out directly';
+}
+
+/** The kill switch as the drawer offers it: in mode 'sites' it covers only the chosen sites and addresses. */
+export function killSwitchText(mode: ClientMode): { label: string; hint: string } {
+  return mode === 'sites'
+    ? {
+        label: 'Block the chosen sites if the VPN is down',
+        hint: 'The chosen sites and addresses stop working while it is down, instead of going out directly. Everything else keeps working.',
+      }
+    : {
+        label: 'Block the internet if the VPN is down',
+        hint: 'Devices that use the VPN lose internet access while it is down, instead of going out directly.',
+      };
 }
 
 // ---------------------------------------------------------------------------

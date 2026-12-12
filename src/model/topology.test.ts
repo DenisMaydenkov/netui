@@ -175,6 +175,7 @@ describe('topoVpn', () => {
     deviceMacs: {},
     skip: [],
     sites: [],
+    dns: [],
     ipv6: false,
     ipv6Route: 'blocked',
     killSwitch: false,

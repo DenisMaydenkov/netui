@@ -13,6 +13,7 @@ import {
   createClientOps,
   deleteClientOps,
   editClientOps,
+  killSwitchText,
   normalizeVpnClient,
   onLan,
   parseSkip,
@@ -20,6 +21,7 @@ import {
   reachedFromOutside,
   skipsSites,
   validateClient,
+  whenDown,
   type ClientDraft,
   type WgConf,
 } from './vpnClient';
@@ -529,6 +531,43 @@ describe('chosen sites', () => {
     expect(gone.network).toEqual(c.network);
     expect(gone.firewall).toEqual(c.firewall);
     expect(gone.dhcp).toEqual(c.dhcp);
+  });
+});
+
+describe('chosen sites while the VPN is down', () => {
+  const SITES: ClientDraft = { ...ALL, mode: 'sites', sites: ['203.0.113.0/24', 'video.example.org'] };
+  const client = (d: ClientDraft, file = conf()) => {
+    const c = wrx();
+    const out = staged(c, createClientOps(file, d, c));
+    return normalizeVpnClient(out.network, out.firewall, undefined, undefined, 0, out.dhcp)!;
+  };
+
+  it('blocks only the chosen sites and addresses with the kill switch, and says so', () => {
+    expect(whenDown(client({ ...SITES, killSwitch: true }))).toBe(
+      'The chosen sites and addresses are blocked; everything else works as usual',
+    );
+    expect(killSwitchText('sites').label).toBe('Block the chosen sites if the VPN is down');
+    expect(killSwitchText('sites').hint).not.toMatch(/lose internet/);
+    // The other modes: their devices' internet.
+    expect(whenDown(client({ ...ALL, killSwitch: true }))).toBe('Their internet is blocked');
+    expect(killSwitchText('all').hint).toMatch(/lose internet access/);
+  });
+
+  it('says sites looked up through the VPN may not load without it, and addresses go out directly', () => {
+    const v = client(SITES);
+    expect(v.dns).toEqual(['10.66.0.1']);
+    expect(whenDown(v)).toBe(
+      'The chosen addresses go out directly. The chosen sites may not load until it is back: they are looked up through the VPN',
+    );
+    expect(whenDown(client({ ...SITES, sites: ['video.example.org'] }))).toBe(
+      'The chosen sites may not load until it is back: they are looked up through the VPN',
+    );
+    // Addresses only, or a file without DNS: nothing depends on the tunnel's DNS.
+    expect(whenDown(client({ ...SITES, sites: ['203.0.113.0/24'] }))).toBe('The chosen sites and addresses go out directly');
+    expect(whenDown(client(SITES, parseWgConf(CONF.replace('DNS = 10.66.0.1\n', '')) as WgConf))).toBe(
+      'The chosen sites and addresses go out directly',
+    );
+    expect(whenDown(client({ ...SITES, enabled: false }))).toBe('Switched off: everything goes out directly');
   });
 });
 
