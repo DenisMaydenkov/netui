@@ -223,15 +223,32 @@ put it back as netui left it. The router keeps about the last 100 changes.
   the chip moves skips Smart Queues and speed limits. With either, pausing a
   person blocks new connections, but ones already open last until they
   close. Not shown on an access point.
-- **A second internet connection (Multi-WAN).** If you have a second
-  connection (say a 4G/5G router as a backup), plug it into a free port on
-  your router and click **Add WAN2** under **Multi-WAN**. Choose:
+- **A second internet connection (Multi-WAN).** Click **Add WAN2** under
+  **Multi-WAN** and choose where it comes from:
+  - **Ethernet port**: a second modem or a 4G/5G router plugged into a free
+    port.
+  - **WiFi (repeater)**: the router joins another WiFi network, like a phone
+    hotspot or a café's WiFi. Pick it from the list of nearby networks. The
+    radio it uses moves its own WiFi to that network's channel; netui warns
+    you if that radio also carries the mesh to your access points.
+  - **USB tethering**: a phone or mobile hotspot plugged into the router's
+    USB port, with USB tethering turned on. It connects by itself whenever
+    it is plugged in. The drivers are an add-on (about 0.2 MB); phones that
+    ask you to trust the router need the pairing add-on too (about 7.5 MB).
+
+  Then choose:
   - **Failover**: everything uses your main connection; the second takes
     over only when the main one stops working, and hands back when it
-    recovers.
+    recovers. A WiFi repeater can **Stay idle while WAN1 works**: it
+    connects only while WAN1 is down, so a phone hotspot is not used until
+    it is needed. Switching takes about a minute, and the WiFi on that radio
+    restarts briefly each time.
   - **Load balance**: both connections are used at once.
 
-  (An add-on.)
+  A WAN2 card then shows its state, address and speed, and Smart Queues
+  gets separate limits for WAN2. To send one device out a particular
+  connection, open it under **Client Devices** and choose its **Internet
+  connection** (see [Your devices](#8-your-devices)). (An add-on.)
 
 **Add-ons.** Some features need an extra piece of software on the router.
 Where one is missing, its card says what the feature does and shows an
@@ -324,6 +341,12 @@ Click a device to:
   list.
 - **Block** it: it can no longer reach the internet or your network until you
   unblock it (under **Firewall & Security → Blocked Devices**).
+- **Choose its internet connection** (with a second connection set up, see
+  [Your internet connection](#5-your-internet-connection)): **Automatic**
+  follows the multi-WAN mode; **WAN1** or **WAN2** prefers that connection
+  and moves to the other while it is down; **WAN1 only** or **WAN2 only**
+  never moves. A device sent to WAN2 first gets no IPv6 to the internet,
+  since IPv6 runs over WAN1 only.
 
 ### People
 
@@ -370,6 +393,19 @@ asks for, and give that device a fixed address first (see
 and that no port forward or router service already uses, to one device. Some
 game consoles want this. That device is then fully exposed to the internet:
 use it only for something that needs it, and give it a fixed address first.
+
+**Local DNS records** (**Settings → Routing & DNS → DNS**) give a device a
+name every device on your networks can use, like `nas.lan`. A host name like
+`*.home.lan` covers `home.lan` and every name under it, which helps when one
+device serves several sites.
+
+**Force all devices to use the router's DNS** (same tab, under DNS settings)
+answers DNS that devices send to any other server from the router, so local
+names, ad blocking and the VPN service's chosen sites hold for devices that
+were set to their own DNS server too. Encrypted DNS (DoT, DoH) and VPNs on
+the device are not caught, and networks with Content Filtering keep their
+filtering servers. If ad blocking or DNS over HTTPS already does this, netui
+says so.
 
 **DNS over HTTPS** (**Settings → Routing & DNS → DNS**) encrypts the router's
 name lookups ("where is example.com?"), so your internet provider can no
@@ -548,9 +584,10 @@ your account).
 privacy or to appear in another country. Download a **WireGuard**
 configuration file from your provider (choose a server location there) and
 load it. Choose **All devices** (everything on the LAN, and the router
-itself; other networks such as a guest network go out directly) or only
-**Chosen devices** (give them fixed addresses first), and turn on **Block the
-internet if the VPN is down** if nothing should ever go out without it. After
+itself; other networks such as a guest network go out directly), only
+**Chosen devices** (give them fixed addresses first), or **Chosen sites**
+(see below), and turn on **Block the internet if the VPN is down** if
+nothing should ever go out without it. After
 installing WireGuard for the first time, restart the router once. Some
 providers' files leave the private key for you to fill in (a placeholder such
 as `<insert your private key here>`): create a key pair on the provider's
@@ -573,6 +610,14 @@ with the block on. Sites need the **Full DNS package** add-on (about 1.5 MB;
 DNS and DHCP restart once while it installs), and work for devices that ask
 the router for DNS, which most do. A device that looked a site up before
 uses the VPN for it until it looks it up again, usually within minutes.
+
+**Chosen sites** turns this around: only the sites, addresses and networks
+you list go through the VPN, for every device on the LAN, and everything
+else goes out directly. Sites need the Full DNS package, like skipped ones,
+and are looked up through the VPN provider's DNS. With **Block the chosen
+sites if the VPN is down** on, only those are blocked while the VPN is down;
+without it, listed addresses go out directly, but the chosen sites may not
+load until the VPN is back, since they are looked up through it.
 
 netui never removes the Full DNS package: without it the router has no DHCP
 or DNS. If it is removed by hand, or a firmware image flashed by hand leaves
@@ -622,6 +667,14 @@ kept.
 **Router password.** **Settings → System → Router password** sets the
 password for `ssh` and LuCI. A new router has none, so anyone on your network
 could sign in to it: set one.
+
+**SSH.** **Settings → System → SSH** turns command-line access (`ssh`) on or
+off, limits it to your local network, sets its port, and turns **Password
+sign-in** off once you have added a key. **Add SSH key** takes the contents
+of a `.pub` file. netui will not let you remove the last key while password
+sign-in is off. Key changes take effect at once: they do not go through the
+review and are not in Change History. Other lines in the keys file (comments,
+keys with options) are kept as they are.
 
 **Updating netui itself.** The header shows **netui 0.x.y available** when a
 newer version is out (**Settings → System → About netui** shows the version
