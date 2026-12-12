@@ -199,7 +199,7 @@ function AddKey({ existing, save, onClose }: { existing: string[]; save: (l: str
   };
   return (
     <Modal
-      title="Add SSH key"
+      title="Add SSH Key"
       onClose={onClose}
       footer={
         <>

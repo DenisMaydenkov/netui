@@ -28,7 +28,7 @@ describe('SSH', () => {
     expect(within(c).getByText('Add an SSH key below before turning this off.')).toBeTruthy();
 
     fireEvent.click(within(c).getByRole('button', { name: 'Add Key' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Add SSH key' });
+    const dialog = await screen.findByRole('dialog', { name: 'Add SSH Key' });
     fireEvent.input(within(dialog).getByLabelText('Public key'), { target: { value: KEY } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
     await within(c).findByText('me@mac');
@@ -63,7 +63,7 @@ describe('SSH', () => {
     renderApp('#/settings/system');
     const c = await card();
     fireEvent.click(within(c).getByRole('button', { name: 'Add Key' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Add SSH key' });
+    const dialog = await screen.findByRole('dialog', { name: 'Add SSH Key' });
     fireEvent.input(within(dialog).getByLabelText('Public key'), { target: { value: '-----BEGIN OPENSSH PRIVATE KEY-----' } });
     expect(within(dialog).getByText(/That is a private key/)).toBeTruthy();
     expect((within(dialog).getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true);

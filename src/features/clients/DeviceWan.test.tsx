@@ -31,14 +31,14 @@ beforeEach(() => resetRouter());
 describe('a device’s internet connection (multi-WAN)', () => {
   it('is not offered without WAN2', async () => {
     const drawer = await openSettings();
-    await within(drawer).findByText('Speed limit');
-    expect(within(drawer).queryByText('Internet connection')).toBeNull();
+    await within(drawer).findByText('Speed Limit');
+    expect(within(drawer).queryByText('Internet Connection')).toBeNull();
   });
 
   it('pins the device to WAN2 only, with a reservation, through the apply flow', async () => {
     withWan2();
     const drawer = await openSettings();
-    const section = (await within(drawer).findByText('Internet connection')).closest('section, div')!.parentElement! as HTMLElement;
+    const section = (await within(drawer).findByText('Internet Connection')).closest('section, div')!.parentElement! as HTMLElement;
     fireEvent.click(within(section).getByRole('radio', { name: /WAN2 only/ }));
     expect(within(section).getByText(/IPv6 to the internet is off for this device/)).toBeTruthy();
     fireEvent.click(within(section).getByRole('button', { name: 'Apply' }));

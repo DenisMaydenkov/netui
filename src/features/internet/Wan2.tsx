@@ -9,7 +9,8 @@ import { formatBitrate, formatBytes, formatDuration } from '../../lib/format';
 import { IconChevronRight, IconGlobe } from '../../components/icons';
 import { Button, Card, Detail, Dot, Pill, Stat } from '../../components/ui';
 import { MultiWanDrawer } from './MultiWan';
-import { PROTO_LABEL, speed } from './Wan';
+import { speed } from './Wan';
+import { PROTO_LABEL } from '../../model/network';
 
 const STA_POLL_MS = 5_000;
 

@@ -30,7 +30,7 @@ export function DeviceWan({ c, returnTo }: { c: Client; returnTo: string }) {
   const stale = wanRuleStale(current, c) || noV6Block;
 
   return (
-    <FormSection title="Internet connection">
+    <FormSection title="Internet Connection">
       <p class="pt-1 text-xs text-muted">Which internet connection this device uses. It keeps a fixed address for this.</p>
       <div role="radiogroup" aria-label="Internet connection" class="space-y-1.5 py-2">
         {(Object.keys(WAN_CHOICES) as WanChoice[]).map((k) => (

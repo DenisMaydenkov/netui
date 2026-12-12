@@ -154,7 +154,7 @@ export function MultiWanDrawer({
 
   return (
     <Drawer
-      title="Second internet connection (WAN2)"
+      title="Second Internet Connection (WAN2)"
       subtitle="Failover or load balancing with mwan3"
       icon={<IconGlobe size={20} />}
       onClose={onClose}
@@ -210,7 +210,7 @@ export function MultiWanDrawer({
           </FormSection>
         )}
         {draft.source === 'wifi' && (
-          <FormSection title="WiFi network">
+          <FormSection title="WiFi Network">
             <NetworkPicker radios={radios} draft={draft} update={update} />
             <Field label="Network name" stacked error={errors.ssid}>
               {(id) => <input id={id} class="input" value={draft.ssid} onInput={(e) => update({ ssid: e.currentTarget.value })} />}
@@ -289,7 +289,7 @@ export function MultiWanDrawer({
             </>
           )}
         </FormSection>
-        <FormSection title="How to use it">
+        <FormSection title="How to Use It">
           <div role="radiogroup" aria-label="Mode" class="space-y-2 py-2">
             {(Object.keys(MODE_TEXT) as MultiWanMode[]).map((k) => (
               <label key={k} class="flex cursor-pointer items-start gap-3 rounded-md border border-line p-3 has-[:checked]:border-accent">
