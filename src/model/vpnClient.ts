@@ -54,7 +54,8 @@
 // devices use IPv4 and the VPN. The kill switch refuses the listed addresses
 // and sites towards the WAN (netui_vpnclient_kill, netui_vpnclient_kills4/6).
 // Everything bound for the tunnel also gets MWAN3_DEFAULT (vmark4/6, vmarka,
-// and dnsmark for the router's own lookups), or multi-WAN sends it to a WAN.
+// and dnsmark for the router's own lookups), or multi-WAN sends it to a WAN;
+// switched off with the service, so mwan3 has it back.
 //
 // Kill switch: firewall.netui_vpnclient_kill rejects lan -> wan (all devices,
 // or the chosen devices by MAC, which covers their IPv6 too): when the tunnel
@@ -662,6 +663,7 @@ function sitesSections(d: ClientDraft, ipv6: boolean, firewall: UciConfig, dns: 
       proto: 'all',
       target: 'MARK',
       set_mark: SITE_MARK,
+      ...off,
     });
     fw('netui_vpnclient_vmark4', 'rule', mark(SITES_SET4));
     if (ipv6) fw('netui_vpnclient_vmark6', 'rule', mark(SITES_SET6));
@@ -683,6 +685,7 @@ function sitesSections(d: ClientDraft, ipv6: boolean, firewall: UciConfig, dns: 
         proto: 'all',
         target: 'MARK',
         set_mark: MWAN3_DEFAULT,
+        ...off,
       });
   }
   if (addrs.length)
@@ -694,6 +697,7 @@ function sitesSections(d: ClientDraft, ipv6: boolean, firewall: UciConfig, dns: 
       proto: 'all',
       target: 'MARK',
       set_mark: MWAN3_DEFAULT,
+      ...off,
     });
 
   // Without IPv6 in the tunnel, the listed sites' IPv6 would go around it: refused, so devices use IPv4.

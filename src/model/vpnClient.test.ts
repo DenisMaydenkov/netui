@@ -499,6 +499,19 @@ describe('chosen sites', () => {
     expect(dnsmasq.server ?? []).not.toContain('/video.example.org/10.66.0.1');
   });
 
+  it('switches its multi-WAN marks off with the service, so mwan3 has the traffic back', () => {
+    const c = wrx();
+    const on = staged(c, createClientOps(conf(), SITES, c));
+    const marks = ['netui_vpnclient_vmark4', 'netui_vpnclient_vmark6', 'netui_vpnclient_vmarka', 'netui_vpnclient_dnsmark'];
+    for (const m of marks) expect(on.firewall[m]?.enabled, m).toBeUndefined();
+    const v = normalizeVpnClient(on.network, on.firewall, undefined, undefined, 0, on.dhcp)!;
+    const off = staged(on, editClientOps(v, { ...clientDraft(v, () => undefined), enabled: false }, on));
+    for (const m of marks) expect(off.firewall[m], m).toMatchObject({ target: 'MARK', enabled: '0' });
+    const back = normalizeVpnClient(off.network, off.firewall, undefined, undefined, 0, off.dhcp)!;
+    const again = staged(off, editClientOps(back, { ...clientDraft(back, () => undefined), enabled: true }, off));
+    for (const m of marks) expect(again.firewall[m]?.enabled, m).toBeUndefined();
+  });
+
   it('switches to and from the other modes, and removes everything it made', () => {
     const c = wrx();
     let s = staged(c, createClientOps(conf(), SITES, c));
