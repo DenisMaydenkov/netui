@@ -33,6 +33,8 @@ describe('searchItems', () => {
     expect(searchItems(items, '10.231.1.10').map((i) => i.label)).toEqual(['laptop']);
     expect(searchItems(items, 'wifi').map((i) => `${i.group}:${i.label}`)).toEqual(['WiFi:Home', 'Pages:WiFi']);
     expect(searchItems(items, 'firewall rules').map((i) => i.href)).toEqual(['/settings/security']);
+    expect(searchItems(items, 'acceleration').map((i) => i.href)).toEqual(['/settings/internet']);
+    expect(searchItems(items, 'bufferbloat').map((i) => i.href)).toEqual(['/settings/internet']);
   });
 });
 

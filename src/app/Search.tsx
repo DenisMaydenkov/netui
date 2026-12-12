@@ -33,7 +33,7 @@ const PAGE_LIST: [string, string, string][] = [
   ['WiFi', 'wifi', 'wireless ssid radio'],
   ['Networks', 'networks', 'lan dhcp subnet'],
   ['Ports', 'ports', 'vlan switch ethernet'],
-  ['Internet', 'internet', 'wan upnp ddns sqm'],
+  ['Internet', 'internet', 'wan upnp ddns sqm smart queues speed test bufferbloat acceleration offloading'],
   ['Firewall & Security', 'security', 'port forward block rules'],
   ['VPN', 'vpn', 'wireguard'],
   ['Routing & DNS', 'routing', 'routes dns'],

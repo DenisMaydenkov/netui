@@ -210,11 +210,19 @@ put it back as netui left it. The router keeps about the last 100 changes.
 - **Speed test.** Click **Run speed test** to measure your internet speed from
   the router itself, without WiFi getting in the way. It takes about 40
   seconds. It also grades **bufferbloat** (A+ to F): how much ping rises
-  while the line is busy. A C or worse means Smart Queues will help. (An
-  add-on.)
+  while the line is busy (F if ping goes unanswered). A C or worse means
+  Smart Queues will help; if Smart Queues is already on, lower its limits a
+  little and test again. (An add-on.)
 - **Smart Queues** keep video calls and games smooth while someone downloads
   something big. Enter your connection's real speeds (run a speed test first)
   and turn it on. (An add-on.)
+- **Acceleration** lets the router move established connections faster and
+  with less work. **Software** suits most routers, and Smart Queues and
+  speed limits keep working. **Hardware** is fastest, but only on routers
+  whose network chip supports it (others use software instead), and traffic
+  the chip moves skips Smart Queues and speed limits. With either, pausing a
+  person blocks new connections, but ones already open last until they
+  close. Not shown on an access point.
 - **A second internet connection (Multi-WAN).** If you have a second
   connection (say a 4G/5G router as a backup), plug it into a free port on
   your router and click **Add WAN2** under **Multi-WAN**. Choose:
