@@ -169,6 +169,24 @@ describe('multi-WAN', () => {
     expect(within(c).getByText('WPA2 PSK (CCMP)')).toBeTruthy();
   });
 
+  it('warns when the repeater would take the radio that carries the mesh', async () => {
+    const radio = 'radio0';
+    router.configs.wireless = {
+      ...(router.configs.wireless ?? {}),
+      radio0: { '.name': 'radio0', '.type': 'wifi-device', '.anonymous': false, '.index': 0, band: '5g', channel: '36', htmode: 'HE80' },
+      radio1: { '.name': 'radio1', '.type': 'wifi-device', '.anonymous': false, '.index': 1, band: '2g', channel: '1', htmode: 'HE20' },
+      netui_mesh: { '.name': 'netui_mesh', '.type': 'wifi-iface', '.anonymous': false, '.index': 20, device: radio, mode: 'mesh', mesh_id: 'netui' },
+    } as never;
+    const c = await card();
+    fireEvent.click(within(c).getByRole('button', { name: 'Add WAN2' }));
+    const drawer = await screen.findByRole('complementary', { name: /WAN2/ });
+    fireEvent.click(within(drawer).getByRole('radio', { name: /WiFi \(repeater\)/ }));
+    pick(drawer, 'Radio', radio);
+    expect(await within(drawer).findByText(/This radio carries the wireless mesh/)).toBeTruthy();
+    pick(drawer, 'Radio', 'radio1');
+    await waitFor(() => expect(within(drawer).queryByText(/This radio carries the wireless mesh/)).toBeNull());
+  });
+
   it('removes WAN2 and gives the port back to the LAN', async () => {
     const c = await card();
     fireEvent.click(within(c).getByRole('button', { name: 'Add WAN2' }));

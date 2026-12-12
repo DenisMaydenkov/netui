@@ -18,6 +18,7 @@ import { IconEthernet, IconGlobe, IconLock, IconPhone, IconRefresh, IconWifi } f
 import { Banner, Button, Field, FormSection, Spinner, ToggleRow } from '../../components/ui';
 import { MODE_TEXT, PLAN } from './MultiWan';
 import { InstallAddon } from '../../components/InstallAddon';
+import { readMesh } from '../../model/mesh';
 
 const SOURCE_TEXT: Record<Wan2Source, { label: string; hint: string }> = {
   port: { label: 'Ethernet port', hint: 'A second modem or router on a spare port.' },
@@ -132,6 +133,8 @@ export function MultiWanDrawer({
   const pairing = addons?.usbpair?.installed;
   const ports = sw ? wan2Ports(sw, m.port) : [];
   const radios = radioBands(wireless);
+  const mesh = wireless ? readMesh(wireless, network) : undefined;
+  const meshOn = mesh?.enabled ? mesh.radio : undefined;
   const source = useMemo(
     () => (sw ? multiWanDraft(m, ports.filter((p) => !p.carrier).map((p) => p.name), radios.map((r) => r.name)) : undefined),
     [m, sw],
@@ -223,6 +226,12 @@ export function MultiWanDrawer({
                 </select>
               )}
             </Field>
+            {meshOn && draft.radio === meshOn && (
+              <Banner tone="warn" role="status">
+                This radio carries the wireless mesh. Joining another network moves it to that network’s channel, which cuts
+                off access points connected through the mesh. Choose another radio if you can.
+              </Banner>
+            )}
             <Field label="Security" stacked>
               {(id) => (
                 <select id={id} class="input" value={draft.security} onChange={(e) => update({ security: e.currentTarget.value as StaSecurity })}>
