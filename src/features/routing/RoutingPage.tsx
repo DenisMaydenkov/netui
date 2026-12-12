@@ -46,7 +46,8 @@ import {
 } from '../../components/ui';
 
 import { DohCard } from './Doh';
-import { forceDnsOps, localNets, localServers, readForceDns, upstreamServers } from '../../model/forceDns';
+import { forceDnsOps, forcedElsewhere, localNets, localServers, readForceDns, upstreamServers } from '../../model/forceDns';
+import { normalizeDoh } from '../../model/doh';
 
 const PLAN = { returnTo: '/settings/routing' };
 
@@ -481,8 +482,11 @@ type SettingsDraft = Omit<DnsSettings, 'servers' | 'rebindAllowed'> & {
 function DnsSettingsCard({ dhcp, fw, network }: { dhcp: UciConfig; fw?: UciConfig; network?: UciConfig }) {
   const apply = useApply();
   const ifaces = useInterfaces();
+  const adblock = useUci('adblock-fast');
+  const doh = useUci('https-dns-proxy');
   const settings = useMemo(() => normalizeDnsSettings(dhcp), [dhcp]);
   const force = useMemo(() => (fw ? readForceDns(fw) : undefined), [fw]);
+  const elsewhere = forcedElsewhere(adblock.data, doh.data, !!doh.data && normalizeDoh(doh.data, dhcp).active);
   const source = useMemo<SettingsDraft | undefined>(
     () =>
       settings && {
@@ -605,6 +609,13 @@ function DnsSettingsCard({ dhcp, fw, network }: { dhcp: UciConfig; fw?: UciConfi
           checked={forceDns}
           onChange={(v) => update({ forceDns: v })}
         />
+      )}
+      {fw && elsewhere.length > 0 && (
+        <p class="pb-2 text-xs text-muted">
+          {elsewhere.join(' and ').replace(/^./, (c) => c.toUpperCase())} already {elsewhere.length > 1 ? 'send' : 'sends'}{' '}
+          devices’ DNS to the router through {elsewhere.length > 1 ? 'their' : 'its'} own setting, whether this switch is on or
+          off.
+        </p>
       )}
       <ToggleRow
         label="DNS rebind protection"

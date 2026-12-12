@@ -29,7 +29,7 @@
 // alone.
 
 import type { InterfaceDump, UciConfig, UciValue } from '../api/types';
-import { diffSection, list, sectionsOfType, str, type UciOp } from '../api/uci';
+import { bool, diffSection, list, sectionsOfType, str, type UciOp } from '../api/uci';
 import { inSubnet, isIPv4 } from '../lib/ip';
 import { FILTER_PREFIX } from './contentFilter';
 import { zoneList, zoneOfNetwork, type Zone } from './policy';
@@ -129,6 +129,20 @@ export function localServers(servers: string[], nets: LocalNet[]): { v4: string[
     nets.some((n) => (isIPv4(h) ? isIPv4(n.address) && inSubnet(h, n.address, n.mask) : !isIPv4(n.address) && inPrefix6(h, n.address, n.mask)));
   const hosts = servers.filter(inside);
   return { v4: hosts.filter(isIPv4), v6: hosts.filter((h) => !isIPv4(h)) };
+}
+
+/**
+ * Which other packages already send devices' DNS to the router (their own
+ * `force_dns`, on by default): ad blocking while it is on, DNS over HTTPS
+ * while it runs. netui leaves their settings alone.
+ */
+export function forcedElsewhere(adblock: UciConfig | undefined, doh: UciConfig | undefined, dohActive: boolean): string[] {
+  // Both keep it in their section named config.
+  const forces = (cfg: UciConfig | undefined) => !!cfg?.config && bool(cfg.config.force_dns, true);
+  const out: string[] = [];
+  if (forces(adblock) && bool(adblock!.config!.enabled, false)) out.push('ad blocking');
+  if (forces(doh) && dohActive) out.push('DNS over HTTPS');
+  return out;
 }
 
 const defined = (v: Record<string, UciValue | undefined>) => Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) as Record<string, UciValue>;

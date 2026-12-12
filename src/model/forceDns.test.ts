@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UciConfig } from '../api/types';
 import { FILTER_PREFIX } from './contentFilter';
-import { forceDnsOps, forceDnsZones, localNets, localServers, readForceDns, upstreamServers } from './forceDns';
+import { forceDnsOps, forceDnsZones, forcedElsewhere, localNets, localServers, readForceDns, upstreamServers } from './forceDns';
 
 const zone = (name: string, extra: Record<string, string> = {}, section = name) => ({
   '.name': section,
@@ -152,5 +152,19 @@ describe('force the router’s DNS', () => {
 
     // Off: the sets go with the redirects.
     expect(Object.keys(apply(both, forceDnsOps(both, false))).filter((n) => n.startsWith('netui_dns'))).toEqual([]);
+  });
+
+  it('notices DNS already forced by ad blocking or DNS over HTTPS', () => {
+    const section = (type: string, v: Record<string, string>) => ({ config: { '.name': 'config', '.type': type, '.anonymous': false, '.index': 0, ...v } }) as unknown as UciConfig;
+    expect(forcedElsewhere(undefined, undefined, false)).toEqual([]);
+    // Ad blocking forces DNS while it is on, unless its own setting is off.
+    expect(forcedElsewhere(section('adblock-fast', { enabled: '0', force_dns: '1' }), undefined, false)).toEqual([]);
+    expect(forcedElsewhere(section('adblock-fast', { enabled: '1' }), undefined, false)).toEqual(['ad blocking']);
+    expect(forcedElsewhere(section('adblock-fast', { enabled: '1', force_dns: '0' }), undefined, false)).toEqual([]);
+    // DNS over HTTPS while it runs.
+    const doh = section('main', { force_dns: '1' });
+    expect(forcedElsewhere(undefined, doh, false)).toEqual([]);
+    expect(forcedElsewhere(section('adblock-fast', { enabled: '1' }), doh, true)).toEqual(['ad blocking', 'DNS over HTTPS']);
+    expect(forcedElsewhere(undefined, section('main', { force_dns: '0' }), true)).toEqual([]);
   });
 });

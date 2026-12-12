@@ -113,6 +113,13 @@ describe('DNS', () => {
     expect(router.configs.firewall!.netui_dns_lan_6).toMatchObject({ family: 'ipv6' });
   });
 
+  it('says when ad blocking already forces DNS', async () => {
+    resetRouter({ 'adblock-fast': { config: { '.name': 'config', '.type': 'adblock-fast', '.anonymous': false, '.index': 0, enabled: '1', force_dns: '1' } } });
+    renderApp('#/settings/routing');
+    fireEvent.click(await screen.findByRole('tab', { name: 'DNS' }));
+    expect(await screen.findByText(/Ad blocking already sends devices’ DNS to the router/)).toBeTruthy();
+  });
+
   it('sets custom upstream servers and the local domain', async () => {
     renderApp('#/settings/routing');
     fireEvent.click(await screen.findByRole('tab', { name: 'DNS' }));
