@@ -4,6 +4,7 @@ import { resetRouter, router } from '../../../test/fakeRouter';
 import { renderApp } from '../../../test/renderApp';
 import { applyReviewed } from '../../../test/applyFlow';
 import { pick } from '../../../test/dom';
+import { seedPackages } from '../../../test/fakeReads/packages';
 import type { UciGet } from '../../api/types';
 import mwan3Recorded from '../../../test/fixtures/ubus/bench-v2/gateway.uci.get.mwan3.json';
 
@@ -185,6 +186,19 @@ describe('multi-WAN', () => {
     expect(await within(drawer).findByText(/This radio carries the wireless mesh/)).toBeTruthy();
     pick(drawer, 'Radio', 'radio1');
     await waitFor(() => expect(within(drawer).queryByText(/This radio carries the wireless mesh/)).toBeNull());
+  });
+
+  it('says that Tailscale in its standard firewall mode keeps multi-WAN from switching', async () => {
+    seedPackages(router, '', { tailscale: true });
+    const c = await card();
+    expect(await within(c).findByText(/With its standard firewall mode, multi-WAN cannot switch connections/)).toBeTruthy();
+  });
+
+  it('says nothing about Tailscale without it', async () => {
+    seedPackages(router, '', { tailscale: false });
+    const c = await card();
+    await within(c).findByRole('button', { name: 'Add WAN2' });
+    expect(within(c).queryByText(/standard firewall mode/)).toBeNull();
   });
 
   it('removes WAN2 and gives the port back to the LAN', async () => {

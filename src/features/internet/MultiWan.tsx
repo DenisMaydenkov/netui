@@ -16,7 +16,8 @@ import { assignedDevices, WAN_CHOICES } from '../../model/wanRules';
 import { sectionsOfType, str } from '../../api/uci';
 import { Modal } from '../../components/overlay';
 import { IconExternal } from '../../components/icons';
-import { Button, Card, Detail, Dot, Pill } from '../../components/ui';
+import { Banner, Button, Card, Detail, Dot, Pill } from '../../components/ui';
+import { usePackages } from '../../api/packages';
 import { AddonCard } from '../../components/InstallAddon';
 
 export const MultiWanDrawer = lazy(() => import('./MultiWanDrawer').then((m) => ({ default: m.MultiWanDrawer })));
@@ -97,6 +98,7 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
   const dhcp = useUci('dhcp');
   const sqm = useUci('sqm');
   const status = useMwanStatus(!!mwan3.data);
+  const tailscale = usePackages().data?.addons.tailscale?.installed;
   const { sw } = useSwitch();
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -163,6 +165,18 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
         />
       ) : null}
       {m.enabled && <AssignedDevices mwan3={mwan3.data} dhcp={dhcp.data} />}
+      {tailscale && (
+        // Tailscale's own firewall rules (nftables mode, the package's default)
+        // make mwan3's iptables refuse the mangle table: mwan3 then marks
+        // nothing ("table `mangle' is incompatible", seen on the bench gateway).
+        <Banner tone="warn" role="status">
+          Tailscale is installed. With its standard firewall mode, multi-WAN cannot switch connections. To use both, set
+          Tailscale's firewall mode to iptables over ssh:{' '}
+          <code class="font-mono text-xs">
+            uci set tailscale.settings.fw_mode=iptables; uci commit tailscale; /etc/init.d/tailscale restart
+          </code>
+        </Banner>
+      )}
       {m.enabled ? null : (
         <p class="text-muted">
           Add a second internet connection: a spare port, another WiFi network (repeater) or a phone over USB. netui keeps

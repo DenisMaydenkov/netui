@@ -7,7 +7,7 @@ import { isIPv4, inSubnet } from '../lib/ip';
 import { currentPlan, switchOps, vlanOf, type Switch } from './ports';
 import { SQM_WAN2 } from './sqm';
 import { tailnetRuleOps } from './wanRules';
-import { FLUSH_CONNTRACK, ipv6RuleOps, POLICY, RULES, STA, STA_DEVICE, USB_DEVICE, WAN1, WAN2, wanZone, type MultiWan, type MultiWanMode, type StaSecurity, type Wan2Source } from './multiwan';
+import { FLUSH_CONNTRACK, MMX_MASK, ipv6RuleOps, POLICY, RULES, STA, STA_DEVICE, USB_DEVICE, WAN1, WAN2, wanZone, type MultiWan, type MultiWanMode, type StaSecurity, type Wan2Source } from './multiwan';
 
 export interface MultiWanDraft {
   source: Wan2Source;
@@ -155,6 +155,11 @@ export function multiWanOps(
   // Traffic to tailnet addresses (Tailscale) keeps the normal routing, which
   // holds Tailscale's own table, instead of going out a WAN. First: moving the
   // other rules behind them re-adds them with their current values.
+  ops.push(
+    ...(mwan3.globals
+      ? diffSection('mwan3', 'globals', mwan3.globals, { mmx_mask: MMX_MASK })
+      : [{ op: 'add', config: 'mwan3', type: 'globals', name: 'globals', values: { mmx_mask: MMX_MASK } } as UciOp]),
+  );
   ops.push(...tailnetRuleOps(mwan3));
   for (const r of RULES) if (mwan3[r]) ops.push(...diffSection('mwan3', r, mwan3[r], { use_policy: POLICY[d.mode] }));
   ops.push(...ipv6RuleOps(mwan3, POLICY[d.mode]));

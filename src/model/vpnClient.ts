@@ -89,21 +89,23 @@ export { CLIENT_IFACE, CLIENT_TABLE, clientSection };
 const PRIO_SKIP = '5300';
 const PRIO_MAIN = '5310';
 const PRIO_VPN = '5320';
-/** Marks traffic to a skipped site. Clear of mwan3's 0x3f00 and Tailscale's 0xff0000. */
+/** Marks traffic to a skipped site. Clear of mwan3's mask (0x0f00, stock 0x3f00) and Tailscale's 0xff0000. */
 export const SKIP_MARK = '0x1000000/0x1000000';
 /**
- * mwan3's "use the main routing table" mark (its default mmx_mask, all bits).
- * With multi-WAN, mwan3 marks every connection for a WAN, and its rules come
- * before the VPN's: traffic for the tunnel carries this too, so mwan3 leaves
- * it to them. Unused without mwan3.
+ * mwan3's "use the main routing table" mark (all bits of the mmx_mask netui
+ * sets with WAN2, model/multiwan MMX_MASK). With multi-WAN, mwan3 marks every
+ * connection for a WAN, and its rules come before the VPN's: traffic for the
+ * tunnel carries this too, so mwan3 leaves it to them. Under the stock mask
+ * (0x3f00, multi-WAN set up elsewhere) it reads as an interface mwan3 has no
+ * rules for, which leaves it to the VPN as well. Unused without mwan3.
  */
-export const MWAN3_DEFAULT = '0x3f00/0x3f00';
+export const MWAN3_DEFAULT = '0x0f00/0x0f00';
 export const SKIP_SET4 = 'netui_vpnskip4';
 export const SKIP_SET6 = 'netui_vpnskip6';
 /** Marks traffic to a chosen site (mode 'sites'). Clear of SKIP_MARK, mwan3's and Tailscale's. */
 export const VPN_MARK = '0x10000000/0x10000000';
 /** VPN_MARK and MWAN3_DEFAULT together, for the chosen sites. */
-const SITE_MARK = '0x10003f00/0x10003f00';
+const SITE_MARK = '0x10000f00/0x10000f00';
 export const SITES_SET4 = 'netui_vpnsites4';
 export const SITES_SET6 = 'netui_vpnsites6';
 /** More would make a long firewall and routing table for little gain. */

@@ -65,6 +65,10 @@ describe('multi-WAN', () => {
     // whole table, so the backup going away in failover flushes nothing.
     expect(next.mwan3.wan!.flush_conntrack).toEqual(['ifdown', 'disconnected']);
     expect(next.mwan3.wanb!.flush_conntrack).toBeUndefined();
+    // mwan3 flushes routing tables up to its interface limit when it stops:
+    // a 4-bit mask keeps it to tables 1-12, clear of Tailscale's 52.
+    expect(b.configs.mwan3!.globals!.mmx_mask).toBe('0x3F00');
+    expect(next.mwan3.globals!.mmx_mask).toBe('0x0f00');
     const balanced = apply(b.configs, multiWanOps({ ...draft, mode: 'balance' }, b.ctx));
     expect(balanced.mwan3.wanb!.flush_conntrack).toEqual(['ifdown', 'disconnected']);
     // IPv6 stays on WAN1's normal routing: mwan3's IPv6 members are off.

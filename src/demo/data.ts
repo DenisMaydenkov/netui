@@ -246,8 +246,8 @@ function firewall(): UciConfig {
     ['netui_vpnclient_pass4', 'rule', { name: 'netui: skip the VPN', src: 'lan', dest: 'wan', proto: 'all', target: 'ACCEPT', ipset: 'netui_vpnskip4' }],
     ['netui_vpnclient_pass6', 'rule', { name: 'netui: skip the VPN', src: 'lan', dest: 'wan', proto: 'all', target: 'ACCEPT', ipset: 'netui_vpnskip6' }],
     ['netui_vpnclient_kill', 'rule', { name: 'netui: VPN kill switch', src: 'lan', dest: 'wan', proto: 'all', target: 'REJECT' }],
-    ['netui_vpnclient_mwan4', 'rule', { name: 'netui: VPN past multi-WAN', src: 'lan', dest: '*', family: 'ipv4', proto: 'all', ipset: '!netui_vpnskip4', dest_ip: ['!203.0.113.0/24'], target: 'MARK', set_mark: '0x3f00/0x3f00' }],
-    ['netui_vpnclient_dnsmark', 'rule', { name: 'netui: VPN DNS past multi-WAN', dest_ip: ['10.64.0.1'], proto: 'all', target: 'MARK', set_mark: '0x3f00/0x3f00' }],
+    ['netui_vpnclient_mwan4', 'rule', { name: 'netui: VPN past multi-WAN', src: 'lan', dest: '*', family: 'ipv4', proto: 'all', ipset: '!netui_vpnskip4', dest_ip: ['!203.0.113.0/24'], target: 'MARK', set_mark: '0x0f00/0x0f00' }],
+    ['netui_vpnclient_dnsmark', 'rule', { name: 'netui: VPN DNS past multi-WAN', dest_ip: ['10.64.0.1'], proto: 'all', target: 'MARK', set_mark: '0x0f00/0x0f00' }],
     ['@redirect', 'redirect', { name: 'Game server', target: 'DNAT', src: 'wan', dest: 'lan', proto: ['tcp', 'udp'], src_dport: '25565', dest_ip: '192.168.1.103' }],
     ['@redirect', 'redirect', { name: 'Photo library', target: 'DNAT', src: 'wan', dest: 'lan', proto: ['tcp'], src_dport: '8443', dest_ip: '192.168.1.102', dest_port: '443', enabled: '0' }],
   ]);

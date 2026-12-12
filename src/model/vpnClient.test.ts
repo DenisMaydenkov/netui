@@ -462,7 +462,7 @@ describe('chosen sites', () => {
     expect(out.network.netui_vpnclient_sitemark6).toMatchObject({ '.type': 'rule6', mark: VPN_MARK });
     expect(out.network.netui_vpnclient_route6).toMatchObject({ target: '::/0', table: '1051' });
     // VPN_MARK, plus mwan3's "main table" bits so multi-WAN leaves it to the VPN's rules.
-    expect(out.firewall.netui_vpnclient_vmark4).toMatchObject({ src: 'lan', dest: '*', ipset: 'netui_vpnsites4', set_mark: '0x10003f00/0x10003f00' });
+    expect(out.firewall.netui_vpnclient_vmark4).toMatchObject({ src: 'lan', dest: '*', ipset: 'netui_vpnsites4', set_mark: '0x10000f00/0x10000f00' });
     expect(out.firewall.netui_vpnclient_vmarka).toMatchObject({ src: 'lan', dest: '*', dest_ip: ['203.0.113.0/24', '2001:db8::1/128'], set_mark: MWAN3_DEFAULT });
     // The router's own lookups to the provider's DNS too (no src: mangle_output).
     expect(out.firewall.netui_vpnclient_dnsmark).toMatchObject({ dest_ip: ['10.66.0.1'], target: 'MARK', set_mark: MWAN3_DEFAULT });
