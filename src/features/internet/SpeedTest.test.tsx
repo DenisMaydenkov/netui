@@ -63,6 +63,15 @@ describe('speed test', () => {
     expect(within(within(c).getByRole('table', { name: 'Earlier speed tests' })).getByText('–')).toBeTruthy();
   });
 
+  it('fails a run whose ping went unanswered under load', async () => {
+    const r = (done as SpeedTestStatus).history[0]!;
+    seedSpeedTest(router, { ...(done as SpeedTestStatus), history: [{ ...r, latency: { idle: 15, download: 18, upload: null } }] });
+    const c = await card();
+    expect(await within(c).findByText('F')).toBeTruthy();
+    expect(within(c).getByText('+3 ms down · ping lost up')).toBeTruthy();
+    expect(within(c).getByText(/Ping went unanswered while the line was busy/)).toBeTruthy();
+  });
+
   it('says what to install when no speed test tool is there', async () => {
     seedSpeedTest(router, { available: false, tool: null, running: false, started: null, error: null, history: [] });
     const c = await card();

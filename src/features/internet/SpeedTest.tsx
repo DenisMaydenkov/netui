@@ -6,7 +6,7 @@ import { useSpeedTest } from '../../api/speedtest';
 import type { SpeedTestResult } from '../../api/types';
 import { formatBitrate } from '../../lib/format';
 import { relativeTime } from '../../model/events';
-import { bloated, bufferbloat, type Bufferbloat } from '../../model/bufferbloat';
+import { bloated, bufferbloat, type Bufferbloat, type Rise } from '../../model/bufferbloat';
 import { IconArrowDown, IconArrowUp } from '../../components/icons';
 import { Banner, Button, Card, Spinner, Stat } from '../../components/ui';
 import { AddonCard } from '../../components/InstallAddon';
@@ -22,7 +22,7 @@ const when = (r: SpeedTestResult) =>
 
 const GRADE_TONE: Record<string, string> = { 'A+': 'text-ok', A: 'text-ok', B: 'text-ok', C: 'text-warn', D: 'text-bad', F: 'text-bad' };
 
-const rise = (ms: number | null) => (ms == null ? '–' : `+${Math.round(ms)} ms`);
+const rise = (ms: Rise) => (ms == null ? '–' : ms === 'lost' ? 'ping lost' : `+${Math.round(ms)} ms`);
 
 function BloatStat({ b }: { b: Bufferbloat | null }) {
   if (!b) return <Stat label="Bufferbloat" value="–" hint="Not measured" />;
@@ -164,7 +164,10 @@ export function SpeedTestCard() {
             {bloat && bloated(bloat) && (
               <div class="mt-3">
                 <Banner tone="warn">
-                  Ping rises a lot while the line is busy, so calls and games lag during downloads. Smart Queues fixes most of this.
+                  {bloat.download === 'lost' || bloat.upload === 'lost'
+                    ? 'Ping went unanswered while the line was busy, so calls and games stall during downloads.'
+                    : 'Ping rises a lot while the line is busy, so calls and games lag during downloads.'}{' '}
+                  Smart Queues fixes most of this.
                 </Banner>
               </div>
             )}
