@@ -304,7 +304,11 @@ export function MultiWanDrawer({
           {draft.source === 'wifi' && draft.mode === 'failover' && (
             <ToggleRow
               label="Stay idle while WAN1 works"
-              hint="The repeater connects only when WAN1 goes down, and goes idle once WAN1 is back. Switching over takes about a minute, and the WiFi on that radio restarts briefly each time."
+              hint={`The repeater connects only when WAN1 goes down, and goes idle once WAN1 is back. Switching over takes about a minute, and the WiFi on that radio restarts briefly each time.${
+                radios.find((r) => r.name === draft.radio)?.band === '5g'
+                  ? ' On 5 GHz, if that network uses a radar (DFS) channel, your 5 GHz WiFi is off for about a minute each time it switches.'
+                  : ''
+              }`}
               checked={draft.standby}
               onChange={(standby) => update({ standby })}
             />
