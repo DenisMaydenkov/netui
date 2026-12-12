@@ -5,6 +5,7 @@ import { resetRouter, router } from '../../../test/fakeRouter';
 import { renderApp } from '../../../test/renderApp';
 import { pick, type } from '../../../test/dom';
 import { applyReviewed } from '../../../test/applyFlow';
+import { asAccessPoint } from '../../../test/accessPoint';
 import netJson from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.network.json';
 import sqmJson from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.sqm.json';
 import upnpdJson from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.upnpd.json';
@@ -182,5 +183,45 @@ describe('Internet', () => {
     }
     const adv = (await screen.findByRole('heading', { name: 'Advanced' })).closest('section') as HTMLElement;
     expect(within(adv).queryByRole('button', { name: 'Install' })).toBeNull();
+  });
+});
+
+describe('Acceleration', () => {
+  const defaults = () => Object.values(router.configs.firewall!).find((s) => s['.type'] === 'defaults')!;
+
+  it('turns on software offloading through the apply flow', async () => {
+    renderApp('#/settings/internet');
+    const c = await card('Acceleration');
+    expect(within(c).getByRole('tab', { name: 'Off', selected: true })).toBeTruthy();
+    fireEvent.click(within(c).getByRole('tab', { name: 'Software' }));
+    expect(within(c).getByText(/ones already open last until they close/)).toBeTruthy();
+    fireEvent.click(within(c).getByRole('button', { name: 'Apply Changes' }));
+    await applyReviewed();
+    expect(defaults()).toMatchObject({ flow_offloading: '1' });
+    expect(defaults().flow_offloading_hw).toBeUndefined();
+  });
+
+  it('says hardware offloading needs the chip, and what it would skip', async () => {
+    router.configs.sqm!.eth1!.enabled = '1';
+    router.configs.firewall!.l = { '.anonymous': false, '.index': 90, '.name': 'l', '.type': 'netui_limit', mac: '00:11:22:33:44:55', download: '5' };
+    router.configs.firewall!.p = { '.anonymous': false, '.index': 91, '.name': 'p', '.type': 'netui_person', name: 'Kid', mac: ['00:11:22:33:44:66'], paused: '1' };
+    renderApp('#/settings/internet');
+    const c = await card('Acceleration');
+    expect(within(c).queryByRole('status')).toBeNull();
+    fireEvent.click(within(c).getByRole('tab', { name: 'Hardware' }));
+    expect(within(c).getByText(/on routers whose network chip supports it \(others use software offloading instead\)/)).toBeTruthy();
+    expect(within(c).getByRole('status').textContent).toBe(
+      'In use now: Smart Queues, speed limits. Hardware offloading will skip them. Pick Software to keep them working.',
+    );
+  });
+
+  it('is not shown on an access point', async () => {
+    // The card is a lazy chunk: loaded first, so its absence is not just a slow import.
+    await import('./Offload');
+    asAccessPoint(router);
+    renderApp('#/settings/internet');
+    await card('Internet through the LAN');
+    await card('Smart Queues');
+    expect(screen.queryByRole('heading', { name: 'Acceleration' })).toBeNull();
   });
 });

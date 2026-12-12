@@ -129,7 +129,8 @@ export function InternetPage() {
           </Suspense>
           {sqm.data && l3 && <SqmCard cfg={sqm.data} wanL3={l3} fw={firewall.data} wan2={sqmWan2} />}
           <Suspense fallback={null}>
-            {firewall.data && <OffloadCard fw={firewall.data} sqm={sqm.data} />}
+            {/* An access point only bridges: it routes nothing to offload. */}
+            {firewall.data && !viaLan && <OffloadCard fw={firewall.data} sqm={sqm.data} />}
           </Suspense>
           {upnpd.data && <UpnpCard cfg={upnpd.data} />}
           {ddns.data && wan && <DdnsCard cfg={ddns.data} wan={wan.section} wan6={wan.v6?.section} />}
