@@ -20,6 +20,7 @@ import {
   validateClientSettings,
   type Client,
   type ClientFilter,
+  filterFromHistory,
 } from '../../model/clients';
 import { clientExperience } from '../../model/experience';
 import { blockOps, unblockOps } from '../../model/firewall';
@@ -544,7 +545,7 @@ const FILTERS: [ClientFilter, string][] = [
 export function ClientsPage() {
   const { clients, subnets, dhcp, firewall, isPending, error } = useClientDetails();
   useFullOuiTable();
-  const [filter, setFilter] = useState<ClientFilter>('all');
+  const [filter, setFilter] = useState<ClientFilter>(filterFromHistory);
   const [query, setQuery] = useState('');
   const params = useParams<{ mac?: string }>();
   const [, navigate] = useLocation();

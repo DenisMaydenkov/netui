@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'preact/compat';
 import { Link } from 'wouter-preact';
 import { firstError, useInterfaces, useManagedDevices, useSystemBoard, useSystemInfo, useThroughput, useUci } from '../../api/queries';
 import { PROTO_LABEL, findUplink, lanUplink, networkLabel, normalizeSystem, uplinkOnline, wanNetworks } from '../../model/network';
-import { clientAddresses, displayName, isOffline, type Client } from '../../model/clients';
+import { clientAddresses, displayName, isOffline, type Client, clientsShowing } from '../../model/clients';
 import { averageExperience } from '../../model/experience';
 import { topClientsByUsage } from '../../model/traffic';
 import { collapseRepeats, relativeTime, type NetEvent } from '../../model/events';
@@ -150,6 +150,8 @@ type Branch = {
   label: string;
   sub: string;
   href: string;
+  /** Navigation state for the link, e.g. which Client Devices filter to open on. */
+  state?: object;
   up: boolean;
   busy: boolean;
 };
@@ -191,6 +193,7 @@ function NetworkPath({
             label: 'WiFi',
             sub: plural(onGatewayWifi, 'device'),
             href: '/clients',
+            state: clientsShowing('wireless'),
             up: true,
             busy: onGatewayWifi > 0,
           },
@@ -202,6 +205,7 @@ function NetworkPath({
       label: 'Wired',
       sub: plural(wired, 'device'),
       href: '/clients',
+      state: clientsShowing('wired'),
       up: true,
       busy: wired > 0,
     },
@@ -273,7 +277,7 @@ function NetworkPath({
       <PathNode style={at(INTERNET_X, MID_Y)} href="/settings/internet" icon={<IconGlobe size={18} />} label="Internet" up={online} />
       <PathNode style={at(GATEWAY_X, MID_Y)} href="/topology" icon={<IconRouter size={18} />} label={gateway} sub="Gateway" up main />
       {branches.map((b, i) => (
-        <PathNode key={b.key} style={at(BRANCH_X, ys[i]!)} href={b.href} icon={b.icon} label={b.label} sub={b.sub} up={b.up} side />
+        <PathNode key={b.key} style={at(BRANCH_X, ys[i]!)} href={b.href} state={b.state} icon={b.icon} label={b.label} sub={b.sub} up={b.up} side />
       ))}
     </div>
   );
@@ -282,6 +286,7 @@ function NetworkPath({
 function PathNode({
   style,
   href,
+  state,
   icon,
   label,
   sub,
@@ -291,6 +296,7 @@ function PathNode({
 }: {
   style: JSX.CSSProperties;
   href: string;
+  state?: object;
   icon: ComponentChildren;
   label: string;
   sub?: string;
@@ -300,7 +306,7 @@ function PathNode({
   side?: boolean;
 }) {
   return (
-    <Link href={href} tabIndex={-1} class="group absolute -translate-x-1/2 -translate-y-1/2" style={style}>
+    <Link href={href} state={state} tabIndex={-1} class="group absolute -translate-x-1/2 -translate-y-1/2" style={style}>
       <span
         class={cx(
           'relative grid place-items-center rounded-full border bg-surface transition-colors group-hover:border-accent',

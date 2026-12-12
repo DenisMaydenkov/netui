@@ -311,6 +311,19 @@ export function displayName(c: Client): string {
 export type ClientFilter = 'all' | 'wired' | 'wireless' | 'blocked' | 'offline';
 
 /**
+ * A link can open Client Devices on a filter by passing this as its
+ * navigation state (`<Link href="/clients" state={clientsShowing('wired')}>`):
+ * it applies to that one visit, and Back/Forward bring it back.
+ */
+export const clientsShowing = (filter: ClientFilter) => ({ clientFilter: filter });
+
+/** The filter the link that opened the page asked for, else All. */
+export function filterFromHistory(): ClientFilter {
+  const f = (history.state as { clientFilter?: unknown } | null)?.clientFilter;
+  return f === 'wired' || f === 'wireless' || f === 'blocked' || f === 'offline' ? f : 'all';
+}
+
+/**
  * Known but not here now: not associated to a radio and not heard from on a
  * bridge port in the last few minutes. A DHCP lease does not count: a phone
  * that left keeps one for up to 12 hours. Without the bridge table (it could

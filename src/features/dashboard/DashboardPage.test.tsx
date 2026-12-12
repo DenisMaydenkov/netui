@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { resetRouter, router } from '../../../test/fakeRouter';
 import { renderApp } from '../../../test/renderApp';
 import { wireless } from '../../../test/wireless';
@@ -72,6 +72,19 @@ describe('Dashboard', () => {
     const said = Number(/(\d+) device/.exec(within(hero).getByRole('heading').textContent!)![1]);
     expect(Number(screen.getByText('Devices online').nextElementSibling!.textContent)).toBe(said);
     expect(within(hero).getByText(/^Online for /)).toBeTruthy();
+  });
+
+  it('opens Client Devices on the filter of the branch clicked in the path', async () => {
+    renderApp('#/');
+    const hero = await screen.findByRole('region', { name: 'Internet connection' });
+    fireEvent.click(await within(hero).findByText('Wired'));
+    await waitFor(() => expect(location.hash).toBe('#/clients'));
+    await waitFor(() => expect(screen.getByRole('tab', { name: /^Wired/ }).getAttribute('aria-selected')).toBe('true'));
+    // Opened from the menu (no state), the page shows everything again.
+    history.pushState(null, '', '#/');
+    dispatchEvent(new HashChangeEvent('hashchange'));
+    fireEvent.click(await screen.findByRole('link', { name: 'Client Devices' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: /^All/ }).getAttribute('aria-selected')).toBe('true'));
   });
 
   it('counts the clients connected now, as the Clients page does, not a known device that is away', async () => {
