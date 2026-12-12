@@ -258,7 +258,7 @@ const netifd: Rule = (text, r, ctx) => {
     const [, iface, state] = m;
     const up = state === 'up';
     if (r.wan(iface!)) {
-      const which = /6$/.test(iface!) ? ' (IPv6)' : iface === 'wan' ? '' : ` (${iface})`;
+      const which = /6$/.test(iface!) ? ' (IPv6)' : iface === 'wan' ? '' : ` (${networkLabel(iface!)})`;
       return {
         category: 'internet',
         severity: up ? 'info' : 'warning',

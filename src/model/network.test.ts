@@ -296,6 +296,17 @@ describe('attachedSubnets', () => {
 });
 
 describe('networkLabel', () => {
+  it('names known networks, keeps technical names as written', () => {
+    expect(['vpnclient', 'wwan', 'wan2', 'iot2', 'wg0', 'br-lan.10', 'tailscale'].map(networkLabel)).toEqual([
+      'VPN Service',
+      'WWAN',
+      'WAN2',
+      'IoT2',
+      'wg0',
+      'br-lan.10',
+      'Tailscale',
+    ]);
+  });
   it('upper-cases the usual abbreviations and capitalizes the rest', () => {
     expect(['lan', 'wan6', 'iot', 'guest', 'guest_wifi'].map(networkLabel)).toEqual(['LAN', 'WAN6', 'IoT', 'Guest', 'Guest wifi']);
   });
@@ -392,5 +403,19 @@ describe('normalizeNetworks with a VPN', () => {
     const ids = normalizeNetworks(net, f.uci.dhcp(), f.uci.firewall(), f.ifaceDump()).map((n) => n.id);
     expect(ids).toContain('lan');
     expect(ids).not.toContain('wg0');
+  });
+});
+
+describe('findUplink with a VPN service', () => {
+  it('is the WAN, not the tunnel whose default route lives in its own table', () => {
+    // From the bench gateway: the VPN service's default route is in table 51.
+    const dump = {
+      interface: [
+        { interface: 'lan', up: true, proto: 'static', route: [] },
+        { interface: 'vpnclient', up: true, proto: 'wireguard', l3_device: 'vpnclient', route: [{ target: '0.0.0.0', mask: 0, nexthop: '0.0.0.0', table: 51, source: '0.0.0.0/0' }] },
+        { interface: 'wan', up: true, proto: 'dhcp', l3_device: 'wan', 'ipv4-address': [{ address: '192.168.0.127', mask: 24 }], route: [{ target: '0.0.0.0', mask: 0, nexthop: '192.168.0.1', source: '192.168.0.127/32' }] },
+      ],
+    } as unknown as InterfaceDump;
+    expect(findUplink(dump)).toMatchObject({ name: 'wan', address: '192.168.0.127', gateway: '192.168.0.1', proto: 'dhcp' });
   });
 });

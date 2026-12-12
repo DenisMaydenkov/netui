@@ -69,7 +69,7 @@ export function LoginPage({ notice, onLogin }: { notice?: string | null; onLogin
             />
           </label>
           <Button type="submit" variant="primary" disabled={busy} class="h-10 w-full">
-            {busy ? 'Signing in…' : 'Sign in'}
+            {busy ? 'Signing In…' : 'Sign In'}
           </Button>
         </form>
         {insecure && (

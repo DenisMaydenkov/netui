@@ -171,7 +171,7 @@ function EntryRow({ entry, later, admin, now }: { entry: HistoryEntry; later: Hi
         </span>
         <span class="shrink-0 text-right text-xs text-muted" title={new Date(t).toLocaleString()}>
           {relativeTime(t, now)}
-          <span class="block">{new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+          <span class="block">{new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
         </span>
       </button>
       {open && (

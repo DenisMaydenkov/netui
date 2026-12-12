@@ -196,7 +196,7 @@ describe('parseEvents on the synthetic supplement', () => {
 
   it('honours a custom uplink interface', () => {
     const custom = parseEvents([entry(1, "netifd: Interface 'wwan' is now up")], { wanNetworks: new Set(['wwan']) });
-    expect(custom[0]!.text).toBe('Internet connected (wwan)');
+    expect(custom[0]!.text).toBe('Internet connected (WWAN)');
   });
 
   it('reports logins and failed logins over ssh and LuCI', () => {

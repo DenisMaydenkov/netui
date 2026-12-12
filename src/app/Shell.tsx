@@ -200,7 +200,7 @@ export function Shell({
                 <IconExternal size={14} /> Open LuCI
               </a>
               <button type="button" onClick={onLogout} class="flex h-8 w-full items-center gap-2 rounded-md px-3 text-left hover:bg-hover">
-                <IconLogout size={14} /> Sign out
+                <IconLogout size={14} /> Sign Out
               </button>
             </div>
           </details>

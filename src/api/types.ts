@@ -15,6 +15,8 @@ export interface IfaceRoute {
   mask: number;
   nexthop: string;
   source?: string;
+  /** Routing table when not the main one (a VPN service's default route is in 51). */
+  table?: number | string;
 }
 
 export interface InterfaceStatus {

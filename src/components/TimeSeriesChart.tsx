@@ -91,7 +91,15 @@ export function TimeSeriesChart({
         y: { range: (_u, _min, max) => [0, Math.max(max ?? 0, 1) * 1.1] },
       },
       axes: [
-        { stroke: muted, grid: { show: false }, ticks: { show: false }, font: '11px sans-serif', gap: 6 },
+        // Whole seconds at the finest: with a few seconds of data uPlot would label ":41.500".
+        {
+          stroke: muted,
+          grid: { show: false },
+          ticks: { show: false },
+          font: '11px sans-serif',
+          gap: 6,
+          incrs: [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600],
+        },
         {
           stroke: muted,
           grid,

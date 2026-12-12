@@ -30,8 +30,13 @@ export interface Uplink {
 /** VPN client protocols: their default route runs inside the real uplink. */
 const TUNNEL_PROTOS = new Set(['wireguard', 'openvpn', 'openconnect', 'vpnc']);
 
+/**
+ * An interface's default route in the main table: the way to the internet.
+ * A VPN service puts its own default route in another table (51) for the
+ * devices it carries; that is not the router's uplink.
+ */
 function defaultRoute(i: InterfaceStatus) {
-  return i.route?.find((r) => r.target === '0.0.0.0' && r.mask === 0);
+  return i.route?.find((r) => r.target === '0.0.0.0' && r.mask === 0 && (r.table == null || r.table === 254 || r.table === 'main'));
 }
 
 /**
@@ -261,7 +266,7 @@ const NETWORK_NAMES: Record<string, string> = { iot: 'IoT', vpnclient: 'VPN Serv
 export function networkLabel(id: string): string {
   const known = NETWORK_NAMES[id.toLowerCase()];
   if (known) return known;
-  if (/^(lan|wan|vpn|dmz)\d*$/i.test(id)) return id.toUpperCase();
+  if (/^(lan|wan|wwan|vpn|dmz)\d*$/i.test(id)) return id.toUpperCase();
   if (/^iot\d+$/i.test(id)) return `IoT${id.slice(3)}`;
   if (/^[a-z]+(_[a-z]+)*$/i.test(id)) return id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' ');
   return id;

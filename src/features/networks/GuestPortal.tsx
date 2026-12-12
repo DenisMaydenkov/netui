@@ -74,7 +74,7 @@ function Guests({ clients }: { clients: PortalClient[] }) {
                   </td>
                   <td class="text-right">
                     <Button disabled={busy === g.mac} onClick={() => void act(g.mac, signedIn ? 'portal_deauth' : 'portal_auth')}>
-                      {signedIn ? 'Sign out' : 'Let in'}
+                      {signedIn ? 'Sign Out' : 'Let In'}
                     </Button>
                   </td>
                 </tr>

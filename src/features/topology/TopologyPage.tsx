@@ -132,7 +132,7 @@ function Lane({
   children?: ComponentChildren;
 }) {
   return (
-    <section class="flex items-start gap-3 md:w-60 md:shrink-0 md:flex-col md:items-center md:gap-2.5">
+    <section class="flex items-start gap-3 md:w-64 md:shrink-0 md:flex-col md:items-center md:gap-2.5">
       <Bead node={node} icon={icon} tone={tone} live={live} />
       <div class="min-w-0 flex-1 md:w-full">
         <header class="md:text-center">

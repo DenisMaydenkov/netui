@@ -51,10 +51,10 @@ describe('guest portal', () => {
 
     const guests = await screen.findByRole('table', { name: 'Guests' }, { timeout: 20_000 });
     expect(within(guests).getByText('At the portal')).toBeTruthy();
-    fireEvent.click(within(guests).getByRole('button', { name: 'Let in' }));
+    fireEvent.click(within(guests).getByRole('button', { name: 'Let In' }));
     expect(await within(guests).findByText('Signed in')).toBeTruthy();
     expect(router.calls.find((x) => x.method === 'portal_auth')!.args).toEqual({ mac: '8c:de:f9:b6:f3:26' });
-    fireEvent.click(within(guests).getByRole('button', { name: 'Sign out' }));
+    fireEvent.click(within(guests).getByRole('button', { name: 'Sign Out' }));
     expect(await screen.findByText('No guests yet.')).toBeTruthy();
   }, 30_000);
 

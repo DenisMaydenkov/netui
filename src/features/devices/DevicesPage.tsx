@@ -130,7 +130,7 @@ function PendingCard({ pending, onAdopt }: { pending: ReturnType<typeof usePendi
         <Empty>
           No access points waiting. On another OpenWrt router, install the <code>netui-agent</code> package, run{' '}
           <code>netui-agent prepare</code>, and plug any of its ports into this router's LAN. Not showing up? A device
-          that did not answer is checked again every 10 minutes: Scan again checks it now.
+          that did not answer is checked again every 10 minutes: Scan Again checks it now.
         </Empty>
       ) : (
         <div class="overflow-x-auto">

@@ -141,7 +141,7 @@ function RadioCard({ radio, neighbors, scanned }: { radio: WifiDeviceState & { b
   const rec = scanned && info.channel ? recommendChannel(radio.band, info.channel, width, slots, survey.data) : undefined;
 
   return (
-    <Card title={`${BAND_LABEL[radio.band]} · ${info.ssid ?? radio.ifname}`} actions={<span class="text-muted">{radio.ifname}</span>}>
+    <Card title={`${BAND_LABEL[radio.band]} · ${info.ssid ?? radio.ifname}`}>
       <div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <Stat label="Channel" value={info.channel ?? '—'} hint={[info.htmode, info.frequency && `${info.frequency} MHz`].filter(Boolean).join(' · ')} />
         <div class="min-w-0">

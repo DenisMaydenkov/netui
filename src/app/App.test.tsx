@@ -32,7 +32,7 @@ describe('App', () => {
     renderSignedOut();
 
     fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'pw' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
 
     await screen.findByRole('heading', { name: 'Dashboard' });
     expect(ubus.login).toHaveBeenCalledWith('netui', 'pw');
@@ -42,7 +42,7 @@ describe('App', () => {
     vi.mocked(ubus.login).mockRejectedValue(new ubus.LoginError());
     renderSignedOut();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
 
     expect((await screen.findByRole('alert')).textContent).toContain('Invalid username or password');
   });
@@ -51,7 +51,7 @@ describe('App', () => {
     vi.mocked(ubus.login).mockRejectedValue(new ubus.TransportError('Router unreachable'));
     renderSignedOut();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
 
     expect((await screen.findByRole('alert')).textContent).toContain('Cannot reach the router.');
   });
@@ -66,7 +66,7 @@ describe('App', () => {
     expect(location.hash).toBe('#/clients');
 
     vi.mocked(ubus.login).mockResolvedValue(session);
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
     await waitFor(() => screen.getByRole('heading', { name: 'Client Devices' }));
   });
 
@@ -75,7 +75,7 @@ describe('App', () => {
 
     fireEvent.click(await screen.findByTitle('Sign out netui'));
 
-    await screen.findByRole('button', { name: 'Sign in' });
+    await screen.findByRole('button', { name: 'Sign In' });
   });
 
   it('renders the dashboard from the recorded router', async () => {
