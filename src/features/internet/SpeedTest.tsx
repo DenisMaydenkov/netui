@@ -3,10 +3,12 @@ import { useInterfaces, useThroughput } from '../../api/queries';
 import { findUplink } from '../../model/network';
 import { TimeSeriesChart } from '../../components/TimeSeriesChart';
 import { useSpeedTest } from '../../api/speedtest';
-import type { SpeedTestResult } from '../../api/types';
+import type { SpeedTestResult, UciConfig } from '../../api/types';
 import { formatBitrate } from '../../lib/format';
 import { relativeTime } from '../../model/events';
 import { bloated, bufferbloat, type Bufferbloat, type Rise } from '../../model/bufferbloat';
+import { readOffload } from '../../model/offload';
+import { shapingOn } from '../../model/offloadBypasses';
 import { IconArrowDown, IconArrowUp } from '../../components/icons';
 import { Banner, Button, Card, Spinner, Stat } from '../../components/ui';
 import { AddonCard } from '../../components/InstallAddon';
@@ -85,7 +87,16 @@ function LiveSpeed({ phase }: { phase?: string | null }) {
   );
 }
 
-export function SpeedTestCard() {
+/** What to do about bufferbloat, given what is on now. */
+function bloatAdvice(fw?: UciConfig, sqm?: UciConfig): string {
+  if (fw && readOffload(fw) === 'hardware')
+    return 'Smart Queues fixes most of this, but hardware offloading skips it: set Acceleration to Software first.';
+  if (shapingOn(sqm)) return 'Smart Queues is on: lower its download and upload limits a little and test again.';
+  return 'Smart Queues fixes most of this.';
+}
+
+/** fw and sqm: the Internet page's firewall and Smart Queues config, for the advice on bufferbloat. */
+export function SpeedTestCard({ fw, sqm }: { fw?: UciConfig; sqm?: UciConfig }) {
   const { status, start } = useSpeedTest();
   const [error, setError] = useState<string | null>(null);
   const s = status.data;
@@ -167,7 +178,7 @@ export function SpeedTestCard() {
                   {bloat.download === 'lost' || bloat.upload === 'lost'
                     ? 'Ping went unanswered while the line was busy, so calls and games stall during downloads.'
                     : 'Ping rises a lot while the line is busy, so calls and games lag during downloads.'}{' '}
-                  Smart Queues fixes most of this.
+                  {bloatAdvice(fw, sqm)}
                 </Banner>
               </div>
             )}

@@ -125,7 +125,7 @@ export function InternetPage() {
           )}
           <MultiWanCard network={network.data} firewall={firewall.data} />
           <Suspense fallback={null}>
-            <SpeedTestCard />
+            <SpeedTestCard fw={firewall.data} sqm={sqm.data} />
           </Suspense>
           {sqm.data && l3 && <SqmCard cfg={sqm.data} wanL3={l3} fw={firewall.data} wan2={sqmWan2} />}
           <Suspense fallback={null}>

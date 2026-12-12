@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/preact';
+import { cleanup, fireEvent, screen, within } from '@testing-library/preact';
 import { resetRouter, router } from '../../../test/fakeRouter';
 import { seedSpeedTest } from '../../../test/fakeReads/speedtest';
 import { renderApp } from '../../../test/renderApp';
@@ -61,6 +61,21 @@ describe('speed test', () => {
     expect(within(c).getByText(/Smart Queues fixes most of this/)).toBeTruthy();
     // An older run without latency has no grade.
     expect(within(within(c).getByRole('table', { name: 'Earlier speed tests' })).getByText('–')).toBeTruthy();
+  });
+
+  it('suggests lower limits when Smart Queues is on, and Software first under hardware offloading', async () => {
+    const r = (done as SpeedTestStatus).history[0]!;
+    const bloatedRun = { ...(done as SpeedTestStatus), history: [{ ...r, latency: { idle: 15, download: 300, upload: 20 } }] };
+    router.configs.sqm = { eth1: { '.anonymous': false, '.index': 0, '.name': 'eth1', '.type': 'queue', enabled: '1', interface: 'eth1' } };
+    seedSpeedTest(router, bloatedRun);
+    let c = await card();
+    expect(await within(c).findByText(/Smart Queues is on: lower its download and upload limits/)).toBeTruthy();
+    cleanup();
+
+    const d = Object.values(router.configs.firewall!).find((x) => x['.type'] === 'defaults')!;
+    Object.assign(d, { flow_offloading: '1', flow_offloading_hw: '1' });
+    c = await card();
+    expect(await within(c).findByText(/hardware offloading skips it: set Acceleration to Software first/)).toBeTruthy();
   });
 
   it('fails a run whose ping went unanswered under load', async () => {
