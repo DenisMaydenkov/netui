@@ -248,7 +248,10 @@ put it back as netui left it. The router keeps about the last 100 changes.
   A WAN2 card then shows its state, address and speed, and Smart Queues
   gets separate limits for WAN2. To send one device out a particular
   connection, open it under **Client Devices** and choose its **Internet
-  connection** (see [Your devices](#8-your-devices)). (An add-on.)
+  connection** (see [Your devices](#8-your-devices)). With Tailscale
+  installed, multi-WAN cannot switch connections while Tailscale uses its
+  standard firewall mode; the Multi-WAN card shows the command that changes
+  it. (An add-on.)
 
 **Add-ons.** Some features need an extra piece of software on the router.
 Where one is missing, its card says what the feature does and shows an
