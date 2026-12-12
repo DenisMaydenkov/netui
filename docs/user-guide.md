@@ -207,7 +207,7 @@ put it back as netui left it. The router keeps about the last 100 changes.
   provider for a public IPv4 address, put the other router in bridge mode, or
   use Tailscale or Cloudflare Tunnel ([section 11](#11-reaching-home-from-away-vpn)),
   which work without one.
-- **Speed Test.** Click **Run speed test** to measure your internet speed from
+- **Speed Test.** Click **Run Speed Test** to measure your internet speed from
   the router itself, without WiFi getting in the way. It takes about 40
   seconds. It also grades **bufferbloat** (A+ to F): how much ping rises
   while the line is busy (F if ping goes unanswered). A C or worse means
@@ -273,7 +273,7 @@ on the router. Nothing switches on by itself just because it was installed.
 **Name (SSID)** or **Password**, and apply. Devices that were connected have
 to join again with the new password.
 
-**Create a WiFi network:** click **Create New**, give it a name and a
+**Create a WiFi network:** click **Add WiFi Network**, give it a name and a
 password, and choose which network its devices join (normally *LAN*).
 
 **Good choices for most homes:**
@@ -299,10 +299,10 @@ nearest access point.
 Visitors should be able to use your internet without seeing your computers,
 printers and cameras. That takes two steps, and an optional third.
 
-1. **Create the network.** **Settings → Networks → Create New Network.** Name
+1. **Create the network.** **Settings → Networks → Add Network.** Name
    it `guest` and set **Access** to **Isolated**: devices on it can reach the
    internet, but not your own network or each other. Apply.
-2. **Give it WiFi.** **Settings → WiFi → Create New.** Name it, for example,
+2. **Give it WiFi.** **Settings → WiFi → Add WiFi Network.** Name it, for example,
    "Smith Guests", give it a password, turn on **Guest network** and choose the
    `guest` network. Apply.
 3. **Optional: a sign-in page.** Like hotel WiFi, guests then see a page
@@ -484,7 +484,7 @@ The first time netui carries these networks to an access point, the access
 point restarts its network for a few seconds and may get a new address from
 the main router.
 
-**Finding an access point again.** On its panel, **Keep this address** makes
+**Finding an access point again.** On its panel, **Keep This Address** makes
 the main router always give it the same address (a reservation, like the one
 for any device under **Client Devices**). Its name works too: an access point
 named "Upstairs" answers at `Upstairs.lan`, so `ssh root@Upstairs.lan` reaches
@@ -655,7 +655,7 @@ gone:
 
 ## 13. Updates and backups
 
-**Firmware updates.** **Settings → System → Firmware → Check for updates.**
+**Firmware updates.** **Settings → System → Firmware → Check for Updates.**
 If there is one, click **Update**: the router has an image built with your
 add-ons, installs it and restarts. Allow about five minutes; your settings and
 netui are kept. Access points update the same way from their panel in
@@ -664,7 +664,7 @@ netui are kept. Access points update the same way from their panel in
 **Installing a firmware file yourself.** If the router has no internet, or
 you need a particular version, download the *sysupgrade* file for your model
 from [firmware-selector.openwrt.org](https://firmware-selector.openwrt.org/)
-and use **Settings → System → Firmware → Install it by hand**. netui checks
+and use **Settings → System → Firmware → Install It by Hand**. netui checks
 that the file is made for your router and shows its checksum (compare it with
 the one on the download page) before anything is installed. Settings are
 kept.
@@ -702,7 +702,7 @@ restarts with those settings.
 
 ## 14. Other people who manage the network
 
-**Settings → System → Admins → Add user.**
+**Settings → System → Users → Add User.**
 
 - **Admin** can change everything.
 - **Read only** can look at everything (devices, usage, settings) but change

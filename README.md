@@ -233,7 +233,7 @@ from netui's **Devices** page. On that router:
 
 On the gateway, open **Devices**: the router appears under *Ready to adopt*
 (one that did not answer is checked again every 10 minutes, or when its DHCP
-lease renews; **Scan again** checks now). Click **Adopt**, name it, and give
+lease renews; **Scan Again** checks now). Click **Adopt**, name it, and give
 its current root password (empty on a fresh install). netui then gives it a
 dedicated login and a new random root password (shown on its details page),
 and copies the gateway's WiFi networks to it. From then on every WiFi change
@@ -408,7 +408,7 @@ keep it private.
 
 ### Users and roles
 
-**Settings → System → Admins** adds people who can sign in to netui: an
+**Settings → System → Users** adds people who can sign in to netui: an
 **Admin** changes settings; **Read only** sees everything netui shows but
 changes nothing, cannot download a backup and never sees a password or key
 (WiFi, VPN, internet login, Dynamic DNS). Each user is a login on the router,
@@ -475,7 +475,7 @@ image with the packages you have installed, and the router installs it and
 restarts with its settings. Access points upgrade the same way from their
 panel on the Devices page. The device needs internet access.
 
-No internet on the router, or a particular version? **Install it by hand**
+No internet on the router, or a particular version? **Install It by Hand**
 under the same card takes a *sysupgrade* file from
 [firmware-selector.openwrt.org](https://firmware-selector.openwrt.org/),
 checks it is made for this router, shows its SHA-256 and installs it keeping
