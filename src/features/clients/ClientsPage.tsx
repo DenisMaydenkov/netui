@@ -167,8 +167,8 @@ function ClientRow({ c, selected, onSelect }: { c: Client; selected: boolean; on
         <Activity c={c} />
       </td>
       <td class="text-xs text-muted tabular-nums">{usage(c) ?? '—'}</td>
-      <td class="text-xs text-muted">{c.wireless?.connectedTime != null ? formatDuration(c.wireless.connectedTime) : '—'}</td>
-      <td class="text-xs text-muted">{lease(c) ?? '—'}</td>
+      <td class="hidden text-xs text-muted 2xl:table-cell">{c.wireless?.connectedTime != null ? formatDuration(c.wireless.connectedTime) : '—'}</td>
+      <td class="hidden text-xs text-muted 2xl:table-cell">{lease(c) ?? '—'}</td>
     </tr>
   );
 }
@@ -613,8 +613,9 @@ export function ClientsPage() {
                 <th>Experience</th>
                 <th>Activity</th>
                 <th>Usage</th>
-                <th>Uptime</th>
-                <th>Lease</th>
+                {/* Also in each client's panel; on screens narrower than 1536 px the table fits without them. */}
+                <th class="hidden 2xl:table-cell">Uptime</th>
+                <th class="hidden 2xl:table-cell">Lease</th>
               </tr>
             </thead>
             <tbody>

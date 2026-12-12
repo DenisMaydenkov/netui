@@ -128,7 +128,7 @@ function PersonCard({
     <Card
       title={
         <span class="flex items-center gap-3">
-          <span class="grid size-9 place-items-center rounded-full bg-accent-soft text-sm font-semibold text-accent uppercase">
+          <span class="grid size-9 place-items-center rounded-full border border-line bg-subtle text-sm font-semibold text-fg/80 uppercase">
             {p.name.slice(0, 1)}
           </span>
           <span class="flex flex-col">
