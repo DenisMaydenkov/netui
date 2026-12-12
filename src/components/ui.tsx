@@ -232,7 +232,8 @@ export function ToggleRow({
       <div>
         <div class="flex items-center gap-1.5">
           {label}
-          {badge}
+          {/* Inside the label, a click on the badge would flip the switch. */}
+          {badge && <span class="inline-flex" onClick={(e) => e.preventDefault()}>{badge}</span>}
         </div>
         {hint && <div class="text-xs text-muted">{hint}</div>}
       </div>
