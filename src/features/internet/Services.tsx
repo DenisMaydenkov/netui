@@ -25,22 +25,7 @@ import { IconGlobe, IconPlus, IconTrash } from '../../components/icons';
 import { Banner, Button, Card, Dot, Empty, Field, FormSection, Pill, Spinner, ToggleRow } from '../../components/ui';
 import { PLAN, Secret } from './Wan';
 import { HwOffloadWarning } from './OffloadWarning';
-
-/** Reset / Apply for an inline card form, shown once it is edited. */
-export function SaveRow({ dirty, valid, onReset, onApply }: { dirty: boolean; valid: boolean; onReset: () => void; onApply: () => void }) {
-  const apply = useApply();
-  if (!dirty) return null;
-  return (
-    <div class="flex justify-end gap-2 border-t border-line pt-3">
-      <Button onClick={onReset} disabled={apply.busy}>
-        Reset
-      </Button>
-      <Button variant="primary" onClick={onApply} disabled={apply.busy || !valid}>
-        Apply Changes
-      </Button>
-    </div>
-  );
-}
+import { SaveRow } from '../../components/SaveRow';
 
 function Mbps({ label, value, error, onInput }: { label: string; value: string; error?: string; onInput: (v: string) => void }) {
   return (

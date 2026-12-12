@@ -1,6 +1,8 @@
 // SSH (dropbear) on, password sign-in, LAN only, port, and root's
-// keys. Settings go through the apply flow (its rollback keeps a bad change
-// from sticking); keys are saved at once.
+// keys. Settings go through the apply flow, but its rollback only undoes a
+// change that cuts netui's own connection, never one that only locks SSH out:
+// the lock-out guards below (and the router's for keys) are what keep root
+// able to sign in. Keys are written at once: no rollback, no Change History.
 
 import { useMemo, useState } from 'preact/hooks';
 import { useUci } from '../../api/queries';
@@ -11,9 +13,10 @@ import { useDraft } from '../../lib/useDraft';
 import { describeKey, parseKeys, readSsh, sshOps, validateSsh, type SshDraft } from '../../model/ssh';
 import { Modal } from '../../components/overlay';
 import { IconTrash } from '../../components/icons';
+import { SaveRow } from '../../components/SaveRow';
 import { Banner, Button, Card, Field, ToggleRow } from '../../components/ui';
-import { SaveRow } from '../internet/Services';
-import { PLAN } from '../internet/Wan';
+
+const PLAN = { returnTo: '/settings/system' };
 
 export function SshCard() {
   const cfg = useUci('dropbear');
@@ -92,7 +95,10 @@ export function SshCard() {
           <div class="mb-2 flex items-center justify-between gap-2">
             <div>
               <div class="font-medium">SSH keys</div>
-              <div class="text-xs text-muted">Sign in as root without a password.</div>
+              <div class="text-xs text-muted">
+                Sign in as root without a password. Adding or removing a key takes effect at once; Change History does
+                not list it.
+              </div>
             </div>
             {admin && <Button onClick={() => setAdding(true)}>Add Key</Button>}
           </div>

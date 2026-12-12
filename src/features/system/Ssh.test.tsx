@@ -35,6 +35,8 @@ describe('SSH', () => {
     fireEvent.click(within(c).getByRole('button', { name: 'Apply Changes' }));
     await applyReviewed();
     await waitFor(() => expect(router.configs.dropbear!.cfg).toMatchObject({ PasswordAuth: 'off', RootPasswordAuth: 'off', enable: '1' }));
+    // Recorded as a change made on the System page.
+    expect(router.calls.find((x) => x.object === 'netui.history' && x.method === 'record')?.args).toMatchObject({ page: '/settings/system' });
   });
 
   it('refuses a private key', async () => {

@@ -7,7 +7,7 @@ import { useApply } from '../../api/useApply';
 import { offloadOps, readOffload, type Offload } from '../../model/offload';
 import { hardwareBypasses } from '../../model/offloadBypasses';
 import { Banner, Card, Segmented } from '../../components/ui';
-import { SaveRow } from './Services';
+import { SaveRow } from '../../components/SaveRow';
 import { PLAN } from './Wan';
 
 // Pauses and bedtimes block new connections with either kind of offloading;
