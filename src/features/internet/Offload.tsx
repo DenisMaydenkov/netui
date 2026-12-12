@@ -10,10 +10,15 @@ import { Banner, Card, Segmented } from '../../components/ui';
 import { SaveRow } from './Services';
 import { PLAN } from './Wan';
 
+// Pauses and bedtimes block new connections with either kind of offloading;
+// connections already open last until they close (model/offloadBypasses.ts).
+// fw4 turns hardware offloading into software where the chip cannot do it.
 const HINT: Record<Offload, string> = {
   off: 'Every packet goes through the CPU.',
-  software: 'Faster routing with less CPU. Speed limits and Smart Queues still work.',
-  hardware: 'Fastest. The network chip moves traffic itself, skipping Smart Queues, speed limits and pauses.',
+  software:
+    'Faster routing with less CPU. Speed limits and Smart Queues still work. A pause or bedtime stops new connections, but ones already open last until they close.',
+  hardware:
+    'Fastest, on routers whose network chip supports it (others use software offloading instead). The chip moves traffic itself, skipping Smart Queues and speed limits. Pauses work as with software.',
 };
 
 export function OffloadCard({ fw, sqm }: { fw: UciConfig; sqm?: UciConfig }) {
