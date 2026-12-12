@@ -180,6 +180,7 @@ function SignedIn({
                   <Route path="/settings/ports/:mac" component={PortsPage} />
                   <Route path="/settings/internet" component={InternetPage} />
                   <Route path="/settings/security" component={FirewallPage} />
+                  <Route path="/settings/security/:tab/:focus?" component={FirewallPage} />
                   <Route path="/settings/vpn" component={VpnPage} />
                   <Route path="/settings/routing" component={RoutingPage} />
                   <Route path="/settings/system" component={SystemPage} />

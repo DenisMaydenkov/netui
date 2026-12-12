@@ -109,14 +109,14 @@ describe('planShare', () => {
 
     const p = planShare({ verb: 'print', src: net('iot'), dest: dev(tv) }, ctx());
     if (!p.ok) throw new Error(p.error);
-    expect(p.sentence).toBe('IOT can print and scan on living-room-tv');
+    expect(p.sentence).toBe('IoT can print and scan on living-room-tv');
     expect(p.ops[0]).toEqual({
       op: 'add',
       config: 'firewall',
       type: 'rule',
       name: 'netui_share_print_1',
       values: {
-        name: 'IOT can print and scan on living-room-tv',
+        name: 'IoT can print and scan on living-room-tv',
         src: 'iot',
         dest: 'lan',
         dest_ip: ['192.168.1.110'],

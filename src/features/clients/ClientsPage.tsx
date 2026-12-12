@@ -60,6 +60,7 @@ import {
 import { ConnectionsTable } from './ConnectionsTable';
 
 const DeviceWan = lazy(() => import('./DeviceWan').then((m) => ({ default: m.DeviceWan })));
+const AccessTab = lazy(() => import('./AccessTab').then((m) => ({ default: m.AccessTab })));
 
 const path = (c: Client) => `/clients/${c.mac}`;
 
@@ -489,16 +490,18 @@ function Settings({ c, subnets, dhcp, fw }: { c: Client; subnets: Subnet[]; dhcp
   );
 }
 
-type DrawerTab = 'overview' | 'connections' | 'settings';
+type DrawerTab = 'overview' | 'connections' | 'access' | 'settings';
 
 function ClientDrawer({
   c,
+  clients,
   subnets,
   dhcp,
   fw,
   onClose,
 }: {
   c: Client;
+  clients: Client[];
   subnets: Subnet[];
   dhcp?: UciConfig;
   fw?: UciConfig;
@@ -518,6 +521,7 @@ function ClientDrawer({
         tabs={[
           { value: 'overview', label: 'Overview' },
           { value: 'connections', label: 'Connections' },
+          { value: 'access', label: 'Access' },
           { value: 'settings', label: 'Settings' },
         ]}
       />
@@ -525,6 +529,14 @@ function ClientDrawer({
         <Overview c={c} />
       ) : tab === 'connections' ? (
         <ConnectionsTable ips={clientAddresses(c)} />
+      ) : tab === 'access' ? (
+        fw ? (
+          <Suspense fallback={<Spinner class="m-5" />}>
+            <AccessTab c={c} fw={fw} subnets={subnets} clients={clients} />
+          </Suspense>
+        ) : (
+          <Spinner class="m-5" />
+        )
       ) : dhcp ? (
         <Settings key={c.mac} c={c} subnets={subnets} dhcp={dhcp} fw={fw} />
       ) : (
@@ -646,7 +658,7 @@ export function ClientsPage() {
         router's connection table.
       </p>
       {current && (
-        <ClientDrawer c={current} subnets={subnets} dhcp={dhcp.data} fw={firewall.data} onClose={() => navigate('/clients')} />
+        <ClientDrawer c={current} clients={clients} subnets={subnets} dhcp={dhcp.data} fw={firewall.data} onClose={() => navigate('/clients')} />
       )}
     </Page>
   );

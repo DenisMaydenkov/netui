@@ -98,7 +98,7 @@ describe('Firewall & Security', () => {
   });
 
   it('blocks LAN from the internet from the zone matrix', async () => {
-    renderApp('#/settings/security');
+    renderApp('#/settings/security/policies');
     fireEvent.click(await screen.findByRole('button', { name: 'LAN to Internet: Allow' }));
     const dialog = await screen.findByRole('dialog', { name: 'LAN → Internet' });
     fireEvent.click(within(dialog).getByRole('tab', { name: 'Block' }));
@@ -111,7 +111,7 @@ describe('Firewall & Security', () => {
   });
 
   it('keeps internet sources locked and asks before closing the router', async () => {
-    renderApp('#/settings/security');
+    renderApp('#/settings/security/policies');
     fireEvent.click(await screen.findByRole('button', { name: 'Internet to LAN: Custom' }));
     const locked = await screen.findByRole('dialog', { name: 'Internet → LAN' });
     expect(locked.textContent).toContain('Port Forwarding');
@@ -134,7 +134,7 @@ describe('Firewall & Security', () => {
   });
 
   it('turns off ping from the internet', async () => {
-    renderApp('#/settings/security');
+    renderApp('#/settings/security/policies');
     fireEvent.click(await screen.findByRole('switch', { name: 'Respond to ping from the internet' }));
     await applyReviewed();
     expect(ofType('rule').find((r) => r.name === 'Allow-Ping')!.enabled).toBe('0');

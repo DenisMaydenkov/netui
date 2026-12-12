@@ -82,7 +82,7 @@ describe('Sharing', () => {
       '.type': 'rule',
       '.anonymous': false,
       '.index': 99,
-      name: 'IOT can print and scan on laptop',
+      name: 'IoT can print and scan on laptop',
       src: 'iot',
       dest: 'lan',
       dest_ip: ['10.231.1.128'],
@@ -91,7 +91,7 @@ describe('Sharing', () => {
       target: 'ACCEPT',
     } as never;
     await openSharing();
-    const item = (await screen.findByText('IOT can print and scan on laptop')).closest('li')!;
+    const item = (await screen.findByText('IoT can print and scan on laptop')).closest('li')!;
     fireEvent.click(within(item).getByRole('button', { name: /Stop sharing/ }));
     await applyReviewed();
     expect(router.configs.firewall!.netui_share_print_1).toBeUndefined();

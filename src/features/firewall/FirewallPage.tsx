@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'preact/compat';
 import { useMemo, useState } from 'preact/hooks';
+import { useParams } from 'wouter-preact';
 import type { UciConfig } from '../../api/types';
 import { useApply } from '../../api/useApply';
 import { displayName } from '../../model/clients';
@@ -45,6 +46,7 @@ import { LUCI_FIREWALL, LUCI_RULES, PLAN, PROTOCOLS, protoLabel, type Host } fro
 import { DmzCard } from './Dmz';
 
 const SharingTab = lazy(() => import('./SharingTab').then((m) => ({ default: m.SharingTab })));
+const AccessMapTab = lazy(() => import('./AccessMapTab').then((m) => ({ default: m.AccessMapTab })));
 
 /** Zone that holds the destination address, so forwards to a guest network go to its zone. */
 function zoneFor(ip: string, subnets: Subnet[], fw: UciConfig): string | undefined {
@@ -227,9 +229,10 @@ function PortForwardForm({
   );
 }
 
-type Tab = 'policies' | 'sharing' | 'rules' | 'forwards' | 'filtering' | 'blocked';
+type Tab = 'access' | 'policies' | 'sharing' | 'rules' | 'forwards' | 'filtering' | 'blocked';
 
 const TABS: { value: Tab; label: string }[] = [
+  { value: 'access', label: 'Access Map' },
   { value: 'policies', label: 'Policies' },
   { value: 'sharing', label: 'Sharing' },
   { value: 'rules', label: 'Traffic Rules' },
@@ -321,7 +324,10 @@ export function FirewallPage() {
   const { clients, subnets, firewall, dhcp, error } = useClients();
   const { networks } = useNetworks();
   const apply = useApply();
-  const [tab, setTab] = useState<Tab>('policies');
+  // /settings/security/access/device:<mac> opens the Access Map on that device.
+  const params = useParams<{ tab?: string; focus?: string }>();
+  const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.value === params.tab) ? (params.tab as Tab) : 'access'));
+  const focus = params.focus ? decodeURIComponent(params.focus) : undefined;
   const fw = firewall.data;
   const blocked = clients.filter((c) => c.block?.enabled);
   const hosts = clients
@@ -334,13 +340,17 @@ export function FirewallPage() {
   const networkIds = useMemo(() => (networks ?? []).map((n) => n.id), [networks]);
 
   return (
-    <Page title="Firewall & Security" subtitle="Zone policies, traffic rules, port forwarding and content filtering">
+    <Page title="Firewall & Security" subtitle="Who can reach what, zone policies, traffic rules, port forwarding and content filtering">
       <LoadError error={error} />
       <div class="mb-4">
         <Tabs flush value={tab} onChange={setTab} tabs={TABS} />
       </div>
       {!fw ? (
         <Loading />
+      ) : tab === 'access' ? (
+        <Suspense fallback={<Loading />}>
+          <AccessMapTab key={focus} fw={fw} subnets={subnets} clients={clients} initialFocus={focus} onTab={setTab} />
+        </Suspense>
       ) : tab === 'policies' ? (
         <PolicyTab fw={fw} uiZone={uiZone} />
       ) : tab === 'sharing' ? (
