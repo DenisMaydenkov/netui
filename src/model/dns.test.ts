@@ -10,6 +10,7 @@ import {
   isHostname,
   isIPv6,
   normalizeDnsRecords,
+  removeDnsRecordOps,
   normalizeDnsSettings,
   readDhcpDns,
   readDhcpDomain,
@@ -155,6 +156,34 @@ describe('local DNS records', () => {
     expect(validateDnsRecord({ kind: 'CNAME', name: 'nas', value: 'other' }, all).name).toMatch(/already/);
     expect(validateDnsRecord({ kind: 'CNAME', name: 'files', value: 'files' }, all).value).toMatch(/itself/);
     expect(validateDnsRecord({ kind: 'A', name: 'tv', value: 'fd00::5' }, all)).toEqual({});
+  });
+
+  it('keeps a wildcard host in dnsmasq address entries', () => {
+    const cfg = dhcp();
+    const dm = Object.values(cfg).find((x) => x['.type'] === 'dnsmasq')!;
+    dm.address = ['/home.lan/10.0.0.50', '/ads.example/', '/a.example/b.example/10.0.0.9'];
+    const recs = normalizeDnsRecords(cfg);
+    // Only one domain and one address make a record; the rest stay as they are.
+    expect(recs).toEqual([{ kind: 'A', section: '@address/home.lan/10.0.0.50', name: '*.home.lan', value: '10.0.0.50' }]);
+    const name = dm['.name'];
+    expect(dnsRecordOps({ kind: 'A', name: '*.lab.lan', value: '10.0.0.60' }, undefined, cfg)).toEqual([
+      { op: 'set', config: 'dhcp', section: name, values: { address: [...dm.address, '/lab.lan/10.0.0.60'] } },
+    ]);
+    expect(dnsRecordOps({ ...recs[0]!, value: '10.0.0.51' }, recs[0], cfg)).toEqual([
+      { op: 'set', config: 'dhcp', section: name, values: { address: ['/ads.example/', '/a.example/b.example/10.0.0.9', '/home.lan/10.0.0.51'] } },
+    ]);
+    // Back to a plain host: out of the list, into a domain section.
+    expect(dnsRecordOps({ kind: 'A', name: 'home.lan', value: '10.0.0.50' }, recs[0], cfg)).toEqual([
+      { op: 'set', config: 'dhcp', section: name, values: { address: ['/ads.example/', '/a.example/b.example/10.0.0.9'] } },
+      { op: 'add', config: 'dhcp', type: 'domain', values: { name: 'home.lan', ip: '10.0.0.50' } },
+    ]);
+    expect(removeDnsRecordOps(recs[0]!, cfg)).toEqual([
+      { op: 'set', config: 'dhcp', section: name, values: { address: ['/ads.example/', '/a.example/b.example/10.0.0.9'] } },
+    ]);
+    // dnsmasq has no wildcard alias.
+    expect(validateDnsRecord({ kind: 'CNAME', name: '*.home.lan', value: 'nas' }, []).name).toMatch(/IP address/);
+    expect(validateDnsRecord({ kind: 'A', name: '*.home.lan', value: '10.0.0.50' }, [])).toEqual({});
+    expect(validateDnsRecord({ kind: 'A', name: '*.', value: '10.0.0.50' }, []).name).toBeDefined();
   });
 });
 

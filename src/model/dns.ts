@@ -173,9 +173,21 @@ export function dnsSettingsOps(d: DnsSettings, dhcp: UciConfig): UciOp[] {
 // ---------------------------------------------------------------------------
 // Local DNS records
 
+// A wildcard host (*.home.lan) is dnsmasq's address=/home.lan/<ip>, an entry
+// in the dnsmasq section's address list: the name and everything under it.
+// The hosts file that domain sections go to has no wildcards, and dnsmasq has
+// no wildcard CNAME (tried on 2.93: refused), so a wildcard needs an address.
+// `section` is then WILD + the entry, to tell records apart.
+
 export type DnsRecord =
   | { kind: 'A'; section?: string; name: string; value: string }
   | { kind: 'CNAME'; section?: string; name: string; value: string };
+
+const WILD = '@address';
+const WILD_ENTRY = /^\/([^/#]+)\/([^/]+)$/;
+export const isWildcard = (name: string) => name.startsWith('*.');
+const wildEntry = (r: DnsRecord) => `/${r.name.slice(2)}/${r.value}`;
+const entryOf = (r: DnsRecord | undefined) => (r?.section?.startsWith(WILD) ? r.section.slice(WILD.length) : undefined);
 
 export function normalizeDnsRecords(dhcp: UciConfig): DnsRecord[] {
   const a = sectionsOfType(dhcp, 'domain').map(
@@ -184,12 +196,19 @@ export function normalizeDnsRecords(dhcp: UciConfig): DnsRecord[] {
   const c = sectionsOfType(dhcp, 'cname').map(
     (s): DnsRecord => ({ kind: 'CNAME', section: s['.name'], name: str(s.cname) ?? '', value: str(s.target) ?? '' }),
   );
-  return [...a, ...c];
+  // One domain and one address: other address entries (several domains, none) are not records.
+  const w = list(dnsmasqSection(dhcp)?.address).flatMap((entry): DnsRecord[] => {
+    const m = WILD_ENTRY.exec(entry);
+    return m && isHostname(m[1]!) && isIP(m[2]!) ? [{ kind: 'A', section: WILD + entry, name: `*.${m[1]}`, value: m[2]! }] : [];
+  });
+  return [...a, ...w, ...c];
 }
 
 export function validateDnsRecord(r: DnsRecord, all: DnsRecord[]): Partial<Record<'name' | 'value', string>> {
   const e: Partial<Record<'name' | 'value', string>> = {};
-  if (!isHostname(r.name)) e.name = 'Enter a host name, e.g. nas or nas.lan.';
+  const wild = isWildcard(r.name);
+  if (!isHostname(wild ? r.name.slice(2) : r.name)) e.name = 'Enter a host name, e.g. nas.lan, or *.home.lan for everything under it.';
+  else if (wild && r.kind === 'CNAME') e.name = 'A wildcard needs an IP address: choose Host.';
   else if (all.some((o) => o.section !== r.section && o.name.toLowerCase() === r.name.toLowerCase() && (o.kind === 'CNAME' || r.kind === 'CNAME'))) {
     e.name = `${r.name} already has a record; an alias cannot share its name.`;
   }
@@ -201,7 +220,32 @@ export function validateDnsRecord(r: DnsRecord, all: DnsRecord[]): Partial<Recor
   return e;
 }
 
+/** The dnsmasq section's address list with `drop` taken out and `add` put in. */
+function addressOps(dhcp: UciConfig, drop: string | undefined, add: string | undefined): UciOp[] {
+  const s = dnsmasqSection(dhcp);
+  if (!s) return [];
+  const before = list(s.address);
+  const after = before.filter((e) => e !== drop);
+  if (add && !after.includes(add)) after.push(add);
+  if (after.length === before.length && after.every((e, i) => e === before[i])) return [];
+  return after.length
+    ? [{ op: 'set', config: 'dhcp', section: s['.name'], values: { address: after } }]
+    : [{ op: 'unset', config: 'dhcp', section: s['.name'], options: ['address'] }];
+}
+
+export function removeDnsRecordOps(r: DnsRecord, dhcp: UciConfig): UciOp[] {
+  const entry = entryOf(r);
+  if (entry) return addressOps(dhcp, entry, undefined);
+  return r.section ? [{ op: 'delete', config: 'dhcp', section: r.section }] : [];
+}
+
 export function dnsRecordOps(r: DnsRecord, prev: DnsRecord | undefined, dhcp: UciConfig): UciOp[] {
+  const prevEntry = entryOf(prev);
+  if (r.kind === 'A' && isWildcard(r.name)) {
+    const ops = prev?.section && !prevEntry ? [{ op: 'delete', config: 'dhcp', section: prev.section } as UciOp] : [];
+    return [...ops, ...addressOps(dhcp, prevEntry, wildEntry(r))];
+  }
+  if (prevEntry) return [...addressOps(dhcp, prevEntry, undefined), ...dnsRecordOps(r, undefined, dhcp)];
   const values: Record<string, string> = r.kind === 'A' ? { name: r.name, ip: r.value } : { cname: r.name, target: r.value };
   const type = r.kind === 'A' ? 'domain' : 'cname';
   if (prev?.section && prev.kind === r.kind) return diffSection('dhcp', prev.section, dhcp[prev.section], values);

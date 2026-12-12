@@ -82,6 +82,19 @@ describe('DNS', () => {
     expect(ofType('dhcp', 'cname')).toEqual([expect.objectContaining({ cname: 'files', target: 'laptop' })]);
   });
 
+  it('forces every device onto the router’s DNS through the apply flow', async () => {
+    renderApp('#/settings/routing');
+    fireEvent.click(await screen.findByRole('tab', { name: 'DNS' }));
+    await screen.findByText('DNS Settings');
+    fireEvent.click(await screen.findByRole('switch', { name: "Force all devices to use the router's DNS" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Changes' }));
+
+    await applyReviewed();
+    const redirects = ofType('firewall', 'redirect').filter((r) => r['.name'].startsWith('netui_dns_'));
+    expect(redirects.length).toBeGreaterThan(0);
+    expect(redirects[0]).toMatchObject({ src_dport: '53', dest_port: '53', target: 'DNAT', family: 'any' });
+  });
+
   it('sets custom upstream servers and the local domain', async () => {
     renderApp('#/settings/routing');
     fireEvent.click(await screen.findByRole('tab', { name: 'DNS' }));
