@@ -173,8 +173,9 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
           Tailscale is installed. With its standard firewall mode, multi-WAN cannot switch connections. To use both, set
           Tailscale's firewall mode to iptables over ssh:{' '}
           <code class="font-mono text-xs">
-            uci set tailscale.settings.fw_mode=iptables; uci commit tailscale; /etc/init.d/tailscale restart
+            uci set tailscale.settings.fw_mode=iptables; uci commit tailscale
           </code>
+          , then restart the router.
         </Banner>
       )}
       {m.enabled ? null : (
