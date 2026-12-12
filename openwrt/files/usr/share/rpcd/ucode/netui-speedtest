@@ -1,15 +1,20 @@
 // netui.speedtest: an internet speed test with librespeed-cli (LibreSpeed
 // servers) or, when only that is installed, the much smaller speedtestcpp
-// (Ookla servers).
+// (Ookla servers). Each run also measures bufferbloat: ping to PING_HOST while
+// idle, then while the line is busy.
 //
-//   status   a speed test installed, a run in progress, and the last results.
-//   start    run a test in the background (about 30 s, and as much data as
+//   status   a speed test installed, a run in progress (and its phase), and the last results.
+//   start    run a test in the background (about 40 s, and as much data as
 //            the line moves in that time).
 //
 // rpcd runs ucode in-process, so the test runs as a detached job in
 // /var/run/netui-speedtest. A finished run is added to /etc/netui/speedtest.json
 // the first time status sees it; only speeds, latency and the server are
 // kept, never the public address, provider or location speedtestcpp reports.
+//
+// librespeed-cli runs twice (download only, then upload only) so latency is
+// known per direction. speedtestcpp cannot split them: its latency covers the
+// whole run.
 
 'use strict';
 
@@ -21,33 +26,62 @@ const LIBRESPEED = '/usr/bin/librespeed-cli';
 const SPEEDTEST = '/usr/bin/speedtest';
 const KEEP = 20;
 const TIMEOUT_S = 120;
+const PING_HOST = '1.1.1.1';
 
 function tool() {
 	return access(LIBRESPEED) ? 'librespeed' : access(SPEEDTEST) ? 'speedtestcpp' : null;
 }
 
 // speedtestcpp has no connect timeout: a server that does not answer leaves
-// it waiting forever. Pick servers by a real latency test, and stop either
-// tool after two minutes.
+// it waiting forever. Pick servers by a real latency test, and stop the job
+// after two minutes.
 const COMMAND = {
-	librespeed: `${LIBRESPEED} --json --duration 10`,
-	speedtestcpp: `${SPEEDTEST} --force-by-latency-test --output json`,
+	librespeed: [
+		['down', `${LIBRESPEED} --json --duration 10 --no-upload > out.json`],
+		['up', `${LIBRESPEED} --json --duration 10 --no-download > up.json`],
+	],
+	speedtestcpp: [['loaded', `${SPEEDTEST} --force-by-latency-test --output json > out.json`]],
 };
+
+// Each step runs with ping in the background; cur holds what the watchdog
+// stops. A failed step ends the run.
+function step(c) {
+	return '[ $rc = 0 ] && {\n' +
+		`\tping -W 2 ${PING_HOST} > ${c[0]}.ping 2>/dev/null &\n` +
+		'\tp=$!\n' +
+		`\t${c[1]} 2> err &\n` +
+		'\tt=$!\n\techo "$t $p" > cur\n\twait $t\n\trc=$?\n\tkill $p 2>/dev/null\n}\n';
+}
 
 const job = (name) => `#!/bin/sh
 cd ${DIR} || exit 1
 echo $$ > pid
 echo ${name} > tool
-${COMMAND[name]} > out.json 2> err &
-t=$!
 (
 	i=0
 	while [ $i -lt ${TIMEOUT_S} ] && [ ! -f exit ]; do sleep 1; i=$((i + 1)); done
-	[ -f exit ] || { kill $t; echo 'The speed test did not finish within ${TIMEOUT_S / 60} minutes.' > err; }
+	[ -f exit ] || { kill $(cat cur) 2>/dev/null; echo 'The speed test did not finish within ${TIMEOUT_S / 60} minutes.' > err; }
 ) &
-wait $t
-echo $? > exit
+ping -c 5 -W 2 ${PING_HOST} > idle.ping 2>/dev/null
+rc=0
+${join('', map(COMMAND[name], step))}echo $rc > exit
 `;
+
+// Median round trip of a ping log, in ms; null with too few replies.
+function median_ping(file) {
+	const ms = [];
+	for (let l in split(readfile(`${DIR}/${file}`) ?? '', '\n')) {
+		const m = match(l, /time=([0-9.]+) ms/);
+		if (m)
+			push(ms, +m[1]);
+	}
+	if (length(ms) < 3)
+		return null;
+	sort(ms, (a, b) => a - b);
+	const n = length(ms);
+	const h = int(n / 2);
+	return n % 2 ? ms[h] : (ms[h - 1] + ms[h]) / 2;
+}
 
 function parse(s) {
 	try {
@@ -80,20 +114,36 @@ function collect() {
 	if (exit != '0' || r?.download == null)
 		return trim(readfile(`${DIR}/err`) ?? '') || r?._ || `the speed test exited with ${exit}`;
 	const scale = lib ? 1e6 : 1;
+	// The upload-only run of librespeed-cli.
+	const up = lib ? parse(readfile(`${DIR}/up.json`))?.[0] : r;
 	const started = +(readfile(`${DIR}/started`) ?? 0);
+	const latency = { idle: median_ping('idle.ping') };
+	for (let k in (lib ? ['download', 'upload'] : ['loaded']))
+		latency[k] = median_ping(`${k == 'download' ? 'down' : k == 'upload' ? 'up' : k}.ping`);
 	const h = history();
 	unshift(h, {
 		at: started || time(),
 		download: r.download * scale,
-		upload: r.upload * scale,
+		upload: (up?.upload ?? 0) * scale,
 		ping: r.ping,
 		jitter: r.jitter,
+		latency,
 		server: r.server?.sponsor ? `${r.server.sponsor} (${r.server.name})` : r.server?.name,
 	});
 	mkdir('/etc/netui', 0700);
 	writefile(`${HISTORY}.new`, sprintf('%J\n', slice(h, 0, KEEP)));
 	rename(`${HISTORY}.new`, HISTORY);
 	return null;
+}
+
+// What a run is measuring now: each step's ping log appears as it starts.
+function phase() {
+	if (!running())
+		return null;
+	for (let p in [['up', 'upload'], ['down', 'download'], ['loaded', 'both']])
+		if (access(`${DIR}/${p[0]}.ping`))
+			return p[1];
+	return 'ping';
 }
 
 const methods = {
@@ -107,6 +157,7 @@ const methods = {
 				tool: tool(),
 				running: running(),
 				started: running() ? +(readfile(`${DIR}/started`) ?? 0) : null,
+				phase: phase(),
 				error: length(error) ? error : null,
 				history: history(),
 			};
@@ -121,7 +172,7 @@ const methods = {
 			if (running())
 				return { error: 'a speed test is already running' };
 			mkdir(DIR, 0700);
-			for (let f in ['exit', 'pid', 'out.json', 'err', 'collected', 'error', 'tool'])
+			for (let f in ['exit', 'pid', 'cur', 'out.json', 'up.json', 'err', 'collected', 'error', 'tool', 'idle.ping', 'down.ping', 'up.ping', 'loaded.ping'])
 				unlink(`${DIR}/${f}`);
 			writefile(`${DIR}/started`, `${time()}`);
 			writefile(`${DIR}/job.sh`, job(t));

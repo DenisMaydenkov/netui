@@ -208,8 +208,10 @@ put it back as netui left it. The router keeps about the last 100 changes.
   use Tailscale or Cloudflare Tunnel ([section 11](#11-reaching-home-from-away-vpn)),
   which work without one.
 - **Speed test.** Click **Run speed test** to measure your internet speed from
-  the router itself, without WiFi getting in the way. It takes about 30
-  seconds. (An add-on.)
+  the router itself, without WiFi getting in the way. It takes about 40
+  seconds. It also grades **bufferbloat** (A+ to F): how much ping rises
+  while the line is busy. A C or worse means Smart Queues will help. (An
+  add-on.)
 - **Smart Queues** keep video calls and games smooth while someone downloads
   something big. Enter your connection's real speeds (run a speed test first)
   and turn it on. (An add-on.)

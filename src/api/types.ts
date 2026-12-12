@@ -663,6 +663,9 @@ export interface SpeedTestResult {
   upload: number;
   ping: number;
   jitter: number;
+  /** Median ping in ms: idle, then under load (per direction, or the whole run
+   * for speedtestcpp). Missing on runs from before bufferbloat was measured. */
+  latency?: { idle: number | null; download?: number | null; upload?: number | null; loaded?: number | null };
   server?: string;
 }
 
@@ -671,6 +674,8 @@ export interface SpeedTestStatus {
   tool: 'librespeed' | 'speedtestcpp' | null;
   running: boolean;
   started: number | null;
+  /** What a run measures now (missing on older routers). */
+  phase?: 'ping' | 'download' | 'upload' | 'both' | null;
   /** Why the last run failed, until the next one starts. */
   error: string | null;
   /** Newest first. */

@@ -5,6 +5,7 @@ import { seedSpeedTest } from '../../../test/fakeReads/speedtest';
 import { renderApp } from '../../../test/renderApp';
 import type { SpeedTestStatus } from '../../api/types';
 import done from '../../../test/fixtures/ubus/bench-v2/netui.speedtest.status.done.json';
+import running from '../../../test/fixtures/ubus/bench-v2/netui.speedtest.status.running.json';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -22,19 +23,44 @@ describe('speed test', () => {
     const c = await card();
     expect(within(c).getByText(/No speed test yet/)).toBeTruthy();
     fireEvent.click(within(c).getByRole('button', { name: 'Run speed test' }));
-    expect(await within(c).findByText(/takes about 30 seconds/)).toBeTruthy();
+    expect(await within(c).findByText(/takes about 40 seconds/)).toBeTruthy();
     expect(await within(c).findByText('913 Mbps', {}, { timeout: 8_000 })).toBeTruthy();
     expect(within(c).getByText('40 Mbps')).toBeTruthy();
     expect(within(c).getByText('15 ms')).toBeTruthy();
     expect(within(c).getByText(/Example City \(LibreSpeed\)/)).toBeTruthy();
+    expect(within(c).getByText('A')).toBeTruthy();
+    expect(within(c).getByText('+26 ms down · +2 ms up')).toBeTruthy();
+    expect(within(c).queryByText(/Smart Queues fixes/)).toBeNull();
     expect(router.calls.filter((x) => x.object === 'netui.speedtest' && x.method === 'start')).toHaveLength(1);
   }, 12_000);
+
+  it('shows live speeds and the phase only while a test runs', async () => {
+    seedSpeedTest(router, { ...(running as SpeedTestStatus), phase: 'download' });
+    const c = await card();
+    expect(await within(c).findByText('Measuring download…')).toBeTruthy();
+    expect(within(c).getByText('Download now')).toBeTruthy();
+    expect(within(c).getByText('Upload now')).toBeTruthy();
+    seedSpeedTest(router, done as SpeedTestStatus);
+    const c2 = await card();
+    await within(c2).findByText('913 Mbps');
+    expect(within(c2).queryByText('Download now')).toBeNull();
+  });
 
   it('lists earlier results and shows the last one on the dashboard', async () => {
     const r = (done as SpeedTestStatus).history[0]!;
     seedSpeedTest(router, { ...(done as SpeedTestStatus), history: [r, { ...r, at: r.at - 86400, download: 500e6 }] });
     const c = await card();
     expect(within(await within(c).findByRole('table', { name: 'Earlier speed tests' })).getByText('500 Mbps')).toBeTruthy();
+  });
+
+  it('suggests Smart Queues when ping rises a lot under load', async () => {
+    const r = (done as SpeedTestStatus).history[0]!;
+    seedSpeedTest(router, { ...(done as SpeedTestStatus), history: [{ ...r, latency: { idle: 15, download: 300, upload: 20 } }, { ...r, at: r.at - 86400, latency: undefined }] });
+    const c = await card();
+    expect(await within(c).findByText('D')).toBeTruthy();
+    expect(within(c).getByText(/Smart Queues fixes most of this/)).toBeTruthy();
+    // An older run without latency has no grade.
+    expect(within(within(c).getByRole('table', { name: 'Earlier speed tests' })).getByText('–')).toBeTruthy();
   });
 
   it('says what to install when no speed test tool is there', async () => {

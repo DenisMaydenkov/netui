@@ -215,7 +215,7 @@ export class DemoRouter {
   };
   private speed: { job: Job | null; history: SpeedTestResult[] } = {
     job: null,
-    history: [{ at: Math.floor(now() - 86400 * 2), download: 912_400_000, upload: 41_800_000, ping: 9.8, jitter: 1.2, server: 'Example City' }],
+    history: [{ at: Math.floor(now() - 86400 * 2), download: 912_400_000, upload: 41_800_000, ping: 9.8, jitter: 1.2, latency: { idle: 9.6, download: 74.3, upload: 22.1 }, server: 'Example City' }],
   };
   private tailscale = { up: false };
   /** When each outgoing WireGuard tunnel was first seen, for its handshake and counters. */
@@ -1381,6 +1381,7 @@ export class DemoRouter {
               upload: Math.floor(38e6 + Math.random() * 5e6),
               ping: Number((8 + Math.random() * 4).toFixed(2)),
               jitter: Number((0.8 + Math.random()).toFixed(2)),
+              latency: { idle: 9.5, download: Number((12 + Math.random() * 20).toFixed(1)), upload: Number((10 + Math.random() * 6).toFixed(1)) },
               server: 'Example City',
             }),
         });

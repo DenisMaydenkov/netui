@@ -11,6 +11,11 @@
 			"upload": 40080000,
 			"ping": 15.16,
 			"jitter": 1.1799999999999999,
+			"latency": {
+				"idle": 14.9,
+				"download": 41.2,
+				"upload": 17.3
+			},
 			"server": "Example City (LibreSpeed)"
 		}
 	]

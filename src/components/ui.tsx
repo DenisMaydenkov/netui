@@ -216,9 +216,12 @@ export function ToggleRow({
   checked,
   onChange,
   disabled,
+  badge,
 }: {
   label: string;
   hint?: ComponentChildren;
+  /** Shown right after the label, e.g. a warning icon. */
+  badge?: ComponentChildren;
   checked: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
@@ -227,7 +230,10 @@ export function ToggleRow({
   return (
     <label class={cx('flex items-start justify-between gap-4 py-2.5', disabled ? 'opacity-50' : 'cursor-pointer')}>
       <div>
-        <div>{label}</div>
+        <div class="flex items-center gap-1.5">
+          {label}
+          {badge}
+        </div>
         {hint && <div class="text-xs text-muted">{hint}</div>}
       </div>
       <Switch label={label} checked={checked} onChange={onChange} disabled={disabled} />

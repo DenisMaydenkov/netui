@@ -207,6 +207,13 @@ export const IconPulse = (p: P) => (
   </Svg>
 );
 
+export const IconWarning = (p: P) => (
+  <Svg {...p}>
+    <path d="M8.7 3.3 2.2 15a1.5 1.5 0 0 0 1.3 2.2h13a1.5 1.5 0 0 0 1.3-2.2L11.3 3.3a1.5 1.5 0 0 0-2.6 0Z" />
+    <path d="M10 8v3.5M10 14.2v.1" />
+  </Svg>
+);
+
 export const IconCheckCircle = (p: P) => (
   <Svg {...p}>
     <circle cx="10" cy="10" r="7.5" />

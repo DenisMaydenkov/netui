@@ -1,8 +1,12 @@
 import { useState } from 'preact/hooks';
+import { useInterfaces, useThroughput } from '../../api/queries';
+import { findUplink } from '../../model/network';
+import { TimeSeriesChart } from '../../components/TimeSeriesChart';
 import { useSpeedTest } from '../../api/speedtest';
 import type { SpeedTestResult } from '../../api/types';
 import { formatBitrate } from '../../lib/format';
 import { relativeTime } from '../../model/events';
+import { bloated, bufferbloat, type Bufferbloat } from '../../model/bufferbloat';
 import { IconArrowDown, IconArrowUp } from '../../components/icons';
 import { Banner, Button, Card, Spinner, Stat } from '../../components/ui';
 import { AddonCard } from '../../components/InstallAddon';
@@ -16,6 +20,71 @@ const when = (r: SpeedTestResult) =>
     timeStyle: 'short',
   });
 
+const GRADE_TONE: Record<string, string> = { 'A+': 'text-ok', A: 'text-ok', B: 'text-ok', C: 'text-warn', D: 'text-bad', F: 'text-bad' };
+
+const rise = (ms: number | null) => (ms == null ? '–' : `+${Math.round(ms)} ms`);
+
+function BloatStat({ b }: { b: Bufferbloat | null }) {
+  if (!b) return <Stat label="Bufferbloat" value="–" hint="Not measured" />;
+  return (
+    <Stat
+      label="Bufferbloat"
+      value={<span class={GRADE_TONE[b.grade]}>{b.grade}</span>}
+      hint={`${rise(b.download)} down · ${rise(b.upload)} up`}
+    />
+  );
+}
+
+const PHASE: Record<string, string> = {
+  ping: 'Measuring ping…',
+  download: 'Measuring download…',
+  upload: 'Measuring upload…',
+  both: 'Measuring download and upload…',
+};
+
+const SERIES = [
+  { label: 'Download', color: '--accent' },
+  { label: 'Upload', color: '--violet' },
+];
+
+/** Live WAN rates while a test runs (the dashboard's traffic graph). */
+function LiveSpeed({ phase }: { phase?: string | null }) {
+  const ifaces = useInterfaces();
+  const uplink = ifaces.data ? findUplink(ifaces.data) : undefined;
+  const tp = useThroughput(uplink?.device);
+  // Rates are bytes/s here; mbps() takes bits.
+  const live = (v: number | null | undefined) => (v == null ? '–' : mbps(v * 8));
+  return (
+    <div>
+      {phase && PHASE[phase] && <p class="mb-2 text-sm font-medium">{PHASE[phase]}</p>}
+      <div class="grid grid-cols-2 gap-4">
+        <Stat
+          label="Download now"
+          value={
+            <span class="inline-flex items-center gap-1 text-accent">
+              <IconArrowDown size={16} />
+              {live(tp.latest?.rx)}
+            </span>
+          }
+        />
+        <Stat
+          label="Upload now"
+          value={
+            <span class="inline-flex items-center gap-1 text-violet">
+              <IconArrowUp size={16} />
+              {live(tp.latest?.tx)}
+            </span>
+          }
+        />
+      </div>
+      <div class="mt-3">
+        <TimeSeriesChart data={tp.data} series={SERIES} height={170} formatValue={(v) => formatBitrate(v, 0)} />
+      </div>
+      <p class="mt-1 text-xs text-muted">All traffic on the internet port, updated every 3 s.</p>
+    </div>
+  );
+}
+
 export function SpeedTestCard() {
   const { status, start } = useSpeedTest();
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +97,7 @@ export function SpeedTestCard() {
     );
   }
   const [last, ...earlier] = s.history;
+  const bloat = last ? bufferbloat(last) : null;
   const run = async () => {
     setError(null);
     try {
@@ -54,9 +124,12 @@ export function SpeedTestCard() {
     >
       <div class="space-y-4">
         {s.running && (
-          <p role="status" class="text-muted">
-            Measuring download, then upload. This takes about 30 seconds and uses as much data as the line moves in that time.
-          </p>
+          <>
+            <p role="status" class="text-muted">
+              Measuring download, then upload, and how much ping rises while the line is busy. This takes about 40 seconds and uses as much data as the line moves in that time.
+            </p>
+            <LiveSpeed phase={s.phase} />
+          </>
         )}
         {(error ?? s.error) && (
           <Banner tone="bad" role="alert">
@@ -65,7 +138,7 @@ export function SpeedTestCard() {
         )}
         {last ? (
           <div>
-            <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div class="grid grid-cols-2 gap-4 sm:grid-cols-5">
               <Stat
                 label="Download"
                 value={
@@ -86,7 +159,15 @@ export function SpeedTestCard() {
               />
               <Stat label="Ping" value={`${Math.round(last.ping)} ms`} />
               <Stat label="Jitter" value={`${Math.round(last.jitter)} ms`} />
+              <BloatStat b={bloat} />
             </div>
+            {bloat && bloated(bloat) && (
+              <div class="mt-3">
+                <Banner tone="warn">
+                  Ping rises a lot while the line is busy, so calls and games lag during downloads. Smart Queues fixes most of this.
+                </Banner>
+              </div>
+            )}
             <p class="mt-2 text-xs text-muted">
               {relativeTime(last.at * 1000, Date.now())}
               {last.server && ` · ${last.server}`}
@@ -108,6 +189,7 @@ export function SpeedTestCard() {
                   <th>Download</th>
                   <th>Upload</th>
                   <th>Ping</th>
+                  <th>Bufferbloat</th>
                 </tr>
               </thead>
               <tbody>
@@ -117,6 +199,7 @@ export function SpeedTestCard() {
                     <td class="tabular-nums">{mbps(r.download)}</td>
                     <td class="tabular-nums">{mbps(r.upload)}</td>
                     <td class="tabular-nums">{Math.round(r.ping)} ms</td>
+                    <td>{bufferbloat(r)?.grade ?? '–'}</td>
                   </tr>
                 ))}
               </tbody>
