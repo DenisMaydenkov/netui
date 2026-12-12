@@ -67,9 +67,13 @@ const ADDONS = {
 	// opkg needs dnsmasq removed first (`swap`), and gets it back if the
 	// install fails. Both keep /etc/config/dhcp (modified conffile) and leave
 	// the package's copy beside it. Not removable: no DHCP or DNS without it.
-	// USB tethering as WAN2: phones' drivers (Android: RNDIS, CDC Ethernet or
-	// NCM; iPhone: ipheth, which needs usbmuxd to pair).
-	usbtether: { packages: ['kmod-usb-net-rndis', 'kmod-usb-net-cdc-ether', 'kmod-usb-net-cdc-ncm', 'kmod-usb-net-ipheth', 'usbmuxd'] },
+	// USB tethering as WAN2: the drivers most phones and mobile hotspots use
+	// (RNDIS, CDC Ethernet, NCM; ~0.2 MB). Not removable from netui: USB
+	// Ethernet adapters and mobile dongles use the same drivers, maybe as WAN1.
+	usbtether: { packages: ['kmod-usb-net-rndis', 'kmod-usb-net-cdc-ether', 'kmod-usb-net-cdc-ncm'], keep: true },
+	// Phones that have to be paired (trusted) before they tether over USB:
+	// their driver and the pairing daemon, which pulls in OpenSSL (~7.5 MB).
+	usbpair: { packages: ['kmod-usb-net-ipheth', 'usbmuxd'] },
 	dnsfull: { packages: ['dnsmasq-full'], swap: ['dnsmasq', 'dnsmasq-dhcpv6'], after: 'rm -f /etc/config/dhcp.apk-new /etc/config/dhcp-opkg; /etc/init.d/dnsmasq restart', keep: true },
 };
 

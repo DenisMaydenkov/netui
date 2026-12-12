@@ -865,7 +865,8 @@ export type AddonKey =
   | 'mesh'
   | 'https'
   | 'dnsfull'
-  | 'usbtether';
+  | 'usbtether'
+  | 'usbpair';
 
 export interface PackagesJob {
   action: 'install' | 'remove';

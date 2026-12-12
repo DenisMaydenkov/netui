@@ -66,7 +66,12 @@ export const ADDONS: Record<AddonKey, AddonInfo> = {
   usbtether: {
     label: 'USB tethering',
     description: 'Drivers for a phone or mobile hotspot plugged into the USB port, as a second internet connection.',
-    mb: 1.5,
+    mb: 0.2,
+  },
+  usbpair: {
+    label: 'USB tethering with pairing',
+    description: 'For phones that ask you to trust this device before they share their connection over USB.',
+    mb: 7.5,
   },
   dnsfull: {
     label: 'Full DNS package (sites that skip the VPN)',

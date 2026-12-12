@@ -1590,6 +1590,7 @@ const PACKAGE_NAMES: Record<AddonKey, string> = {
   https: 'luci-ssl',
   dnsfull: 'dnsmasq-full',
   usbtether: 'kmod-usb-net-rndis',
+  usbpair: 'usbmuxd',
 };
 
 /** Neighboring networks: a handful, at the strengths and channels of a block of flats. */

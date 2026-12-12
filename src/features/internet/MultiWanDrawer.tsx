@@ -127,7 +127,9 @@ export function MultiWanDrawer({
   const sqm = useUci('sqm');
   const m = useMemo(() => readMultiWan(network, mwan3, wireless), [network, mwan3, wireless]);
   // Unknown (an older router, or still loading): say nothing.
-  const tether = usePackages().data?.addons.usbtether?.installed;
+  const addons = usePackages().data?.addons;
+  const tether = addons?.usbtether?.installed;
+  const pairing = addons?.usbpair?.installed;
   const ports = sw ? wan2Ports(sw, m.port) : [];
   const radios = radioBands(wireless);
   const source = useMemo(
@@ -244,13 +246,19 @@ export function MultiWanDrawer({
         {draft.source === 'usb' && (
           <FormSection title="USB">
             <p class="py-2 text-sm text-muted">
-              Plug a phone into the USB port and turn on USB tethering (some phones call it Personal Hotspot, and ask you to trust this device), or plug
-              in a USB mobile hotspot. It connects by itself whenever it is plugged in.
+              Plug a phone into the USB port and turn on USB tethering, or plug in a USB mobile hotspot. It connects by itself
+              whenever it is plugged in.
             </p>
             {tether === false && (
               <Banner tone="warn" role="status" actions={<InstallAddon addon="usbtether" />}>
                 USB tethering needs its drivers: install them first.
               </Banner>
+            )}
+            {pairing === false && (
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2 text-sm text-muted">
+                <span>Does your phone ask you to trust this device? It needs the pairing add-on (about 7.5 MB).</span>
+                <InstallAddon addon="usbpair" />
+              </div>
             )}
           </FormSection>
         )}
