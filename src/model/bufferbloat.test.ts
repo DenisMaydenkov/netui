@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bloated, bufferbloat, gradeFor } from './bufferbloat';
-import type { SpeedTestResult } from '../api/types';
+import type { SpeedTestResult, SpeedTestStatus } from '../api/types';
+import recorded from '../../test/fixtures/ubus/dl-wrx36/netui.speedtest.status.vpn.json';
 
 const run = (latency?: SpeedTestResult['latency']): SpeedTestResult => ({ at: 0, download: 1, upload: 1, ping: 10, jitter: 1, latency });
 
@@ -40,5 +41,10 @@ describe('bufferbloat', () => {
   it('suggests Smart Queues from C down', () => {
     expect(bloated({ grade: 'B', download: 50, upload: 0 })).toBe(false);
     expect(bloated({ grade: 'C', download: 70, upload: 0 })).toBe(true);
+  });
+
+  it('grades a run recorded on a router: through a VPN tunnel, ping barely rose', () => {
+    const r = (recorded as SpeedTestStatus).history[0]!;
+    expect(bufferbloat(r)).toEqual({ grade: 'A+', download: expect.closeTo(0.93, 2), upload: expect.closeTo(0.74, 2) });
   });
 });

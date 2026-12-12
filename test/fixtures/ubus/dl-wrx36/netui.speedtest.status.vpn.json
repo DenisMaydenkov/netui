@@ -1,0 +1,23 @@
+{
+	"available": true,
+	"tool": "librespeed",
+	"running": false,
+	"started": null,
+	"phase": null,
+	"error": null,
+	"history": [
+		{
+			"at": 1797112680,
+			"download": 209480000,
+			"upload": 94150000,
+			"ping": 103.06,
+			"jitter": 0.98,
+			"latency": {
+				"idle": 103.434,
+				"download": 104.366,
+				"upload": 104.172
+			},
+			"server": "Example City (LibreSpeed)"
+		}
+	]
+}
