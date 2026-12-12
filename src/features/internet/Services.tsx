@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { deleteUpnpRule, internetKeys, useDdnsStatus, useUpnpStatus } from '../../api/queries';
 import type { UciConfig, UpnpRule } from '../../api/types';
 import { useApply } from '../../api/useApply';
-import { normalizeSqm, sqmDraft, sqmOps, validateSqm, type SqmDraft } from '../../model/sqm';
+import { dropSqmWan2, normalizeSqm, sqmDraft, sqmOps, sqmWan2Draft, sqmWan2Ops, validateSqm, validateSqmWan2, type SqmDraft, type SqmWan2Draft } from '../../model/sqm';
 import { normalizeUpnp, upnpOps, type UpnpDraft } from '../../model/upnp';
 import {
   CUSTOM,
@@ -64,13 +64,19 @@ function Mbps({ label, value, error, onInput }: { label: string; value: string; 
 // ---------------------------------------------------------------------------
 // Smart Queues
 
-export function SqmCard({ cfg, wanL3, fw }: { cfg: UciConfig; wanL3: string; fw?: UciConfig }) {
+/** WAN2 (multi-WAN): what it is, and its device; its limits show only with one. */
+export interface SqmWan2 {
+  label: string;
+  l3: string;
+}
+
+export function SqmCard({ cfg, wanL3, fw, wan2 }: { cfg: UciConfig; wanL3: string; fw?: UciConfig; wan2?: SqmWan2 }) {
   const apply = useApply();
   const q = useMemo(() => normalizeSqm(cfg, wanL3), [cfg, wanL3]);
-  const source = useMemo(() => sqmDraft(q), [q]);
-  const { draft, dirty, reset, update } = useDraft<SqmDraft>(source);
+  const source = useMemo(() => ({ ...sqmDraft(q), ...sqmWan2Draft(cfg) }), [q, cfg]);
+  const { draft, dirty, reset, update } = useDraft<SqmDraft & SqmWan2Draft>(source);
   if (!draft) return null;
-  const errors = validateSqm(draft);
+  const errors = { ...validateSqm(draft), ...(wan2 && draft.enabled ? validateSqmWan2(draft) : {}) };
   const misplaced = q?.enabled && q.interface !== wanL3;
   return (
     <Card title="Smart Queues">
@@ -85,6 +91,13 @@ export function SqmCard({ cfg, wanL3, fw }: { cfg: UciConfig; wanL3: string; fw?
         <div class="grid grid-cols-2 gap-3">
           <Mbps label="Download limit" value={draft.down} error={errors.down} onInput={(down) => update({ down })} />
           <Mbps label="Upload limit" value={draft.up} error={errors.up} onInput={(up) => update({ up })} />
+          {wan2 && (
+            <>
+              <Mbps label={`WAN2 download (${wan2.label})`} value={draft.down2} error={errors.down2} onInput={(down2) => update({ down2 })} />
+              <Mbps label="WAN2 upload" value={draft.up2} error={errors.up2} onInput={(up2) => update({ up2 })} />
+              <p class="col-span-2 text-xs text-muted">Leave WAN2's limits empty to leave it unshaped.</p>
+            </>
+          )}
         </div>
       )}
       {misplaced && (
@@ -96,7 +109,7 @@ export function SqmCard({ cfg, wanL3, fw }: { cfg: UciConfig; wanL3: string; fw?
         dirty={dirty || (!!misplaced && draft.enabled)}
         valid={Object.keys(errors).length === 0}
         onReset={reset}
-        onApply={() => void apply.start(sqmOps(draft, q, cfg, wanL3), PLAN)}
+        onApply={() => void apply.start([...sqmOps(draft, q, cfg, wanL3), ...(wan2 ? sqmWan2Ops(draft.enabled, draft, cfg, wan2.l3) : dropSqmWan2(cfg))], PLAN)}
       />
     </Card>
   );

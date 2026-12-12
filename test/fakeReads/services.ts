@@ -85,6 +85,7 @@ function portal(method: string, args: Record<string, unknown>, router: FakeRoute
 }
 
 export const handle: FakeReadHandler = (object, method, args, router) => {
+  if (object === 'netui.services' && method === 'wan2') return { result: true };
   if (object === 'netui.services') return method.startsWith('portal') ? portal(method, args, router) : adblock(method, router);
   if (object !== 'file' || method !== 'exec') return undefined;
   if (args.command === '/usr/sbin/nlbw') return nlbw((args.params as string[]) ?? []);

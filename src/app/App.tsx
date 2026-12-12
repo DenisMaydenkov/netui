@@ -21,13 +21,13 @@ import { PortsPage } from '../features/networks/PortsPage';
 import { WifiPage } from '../features/wifi/WifiPage';
 import { InternetPage } from '../features/networks/InternetPage';
 import { FirewallPage } from '../features/firewall/FirewallPage';
-import { TopologyPage } from '../features/topology/TopologyPage';
 import { InsightsPage } from '../features/insights/InsightsPage';
 import { LogsPage } from '../features/logs/LogsPage';
 import { DevicesPage } from '../features/devices/DevicesPage';
 import { SettingsLayout } from './SettingsLayout';
 
 // Rarely opened screens load on demand (not counted in the initial bundle budget).
+const TopologyPage = lazy(() => import('../features/topology/TopologyPage').then((m) => ({ default: m.TopologyPage })));
 const DiagnosticsPage = lazy(() => import('../features/diagnostics/DiagnosticsPage').then((m) => ({ default: m.DiagnosticsPage })));
 const SetupPage = lazy(() => import('../features/setup/SetupPage').then((m) => ({ default: m.SetupPage })));
 const VpnPage = lazy(() => import('../features/vpn/VpnPage').then((m) => ({ default: m.VpnPage })));
@@ -145,7 +145,11 @@ function SignedIn({
         <Switch>
           <Route path="/" component={DashboardPage} />
           <Route path="/clients/:mac?" component={ClientsPage} />
-          <Route path="/topology" component={TopologyPage} />
+          <Route path="/topology">
+            <Suspense fallback={<Spinner class="m-6" />}>
+              <TopologyPage />
+            </Suspense>
+          </Route>
           <Route path="/devices/:mac?" component={DevicesPage} />
           <Route path="/people">
             <Suspense fallback={<Spinner class="m-6" />}>

@@ -263,6 +263,18 @@ describe('WiFi', () => {
     expect(within(dialog).getByRole('button', { name: 'Copy password' })).toBeTruthy();
   });
 
+  it('shows the channel a WiFi uplink holds the radio on, with why', async () => {
+    const w = wrx();
+    w.radio0!.channel = '157';
+    w.wanb_sta = { '.name': 'wanb_sta', '.type': 'wifi-iface', '.anonymous': false, '.index': 9, device: 'radio0', mode: 'sta', network: 'wanb', ssid: 'Upstream' };
+    resetRouter({ wireless: w });
+    liveWrx();
+    renderApp('#/settings/wifi');
+    const radio5 = () => screen.getAllByRole('row').find((r) => r.textContent!.startsWith('5 GHz'))!;
+    await waitFor(() => expect(within(radio5()).getByText('36*')).toBeTruthy());
+    expect(screen.getByText(/Channel set by the WAN2 WiFi uplink \(Upstream\)\./)).toBeTruthy();
+  });
+
   it('lists the regulatory channels from iwinfo, marking DFS', async () => {
     resetRouter({ wireless: wrx() });
     renderApp('#/settings/wifi');

@@ -1,0 +1,73 @@
+#!/bin/sh
+# netui: a WiFi repeater as WAN2 on standby (wireless.wanb_sta.netui_standby=1,
+# failover; see src/model/multiwan.ts) stays off while WAN1 works.
+#
+# Idle = wireless.wanb_sta.disabled=1 and its radio reloaded, wake = the same
+# undone. Disconnecting it at runtime instead is not enough on a radio that
+# also has access points: while a client is disconnected or scanning,
+# wpa_supplicant has hostapd stop every AP on that radio, and on a Flint 2
+# (mt76, OpenWrt 25.12) the AP often never came back ("Failed to set beacon
+# parameters") until the radio was restarted. Without the client the radio
+# restarts as a plain access point on its own channel. Costs a short WiFi
+# outage on that radio and a config commit per switch.
+#
+#   connected / disconnected  mwan3's tracking of WAN1 (INTERFACE wan)
+#   ifup                      WAN2 came up (woken, or standby just set) while
+#                             mwan3 has WAN1 online: check that it reaches the
+#                             internet (one-shot, at most ~40 s; mwan3 use: its
+#                             mark, or mwan3 routes it via WAN1), then idle; on
+#                             failure it stays up, so netui shows it never got
+#                             online
+[ "$(uci -q get wireless.wanb_sta.netui_standby)" = 1 ] || exit 0
+[ "$(uci -q get mwan3.wanb.enabled)" = 1 ] || exit 0
+dev=$(uci -q get wireless.wanb_sta.ifname)
+dev=${dev:-wanb-sta}
+
+# One switch at a time (events can arrive together).
+lock /var/lock/netui-standby
+
+idle() {
+	[ "$(uci -q get wireless.wanb_sta.disabled)" = 1 ] && return
+	logger -t netui "WAN1 is online: the WiFi repeater goes idle"
+	uci set wireless.wanb_sta.disabled=1
+	uci commit wireless
+	wifi reload
+}
+
+wake() {
+	[ "$(uci -q get wireless.wanb_sta.disabled)" = 1 ] || return
+	logger -t netui "WAN1 is offline: the WiFi repeater connects"
+	uci -q delete wireless.wanb_sta.disabled
+	uci commit wireless
+	wifi reload
+}
+
+case "$ACTION:$INTERFACE" in
+connected:wan) idle ;;
+disconnected:wan) wake ;;
+ifup:wanb)
+	mwan3 interfaces 2>/dev/null | grep -q '^ *interface wan is online' || { lock -u /var/lock/netui-standby; exit 0; }
+	target=$(uci -q get mwan3.wanb.track_ip | cut -d' ' -f1)
+	lock -u /var/lock/netui-standby
+	(
+		i=0
+		while [ $i -lt 8 ]; do
+			if mwan3 use wanb ping -q -c 1 -W 2 -I "$dev" "${target:-1.1.1.1}" >/dev/null 2>&1; then
+				logger -t netui "the WiFi repeater reaches the internet"
+				if mwan3 interfaces 2>/dev/null | grep -q '^ *interface wan is online'; then
+					lock /var/lock/netui-standby
+					idle
+					lock -u /var/lock/netui-standby
+				fi
+				exit 0
+			fi
+			sleep 3
+			i=$((i + 1))
+		done
+		logger -t netui "the WiFi repeater has no internet: check its network"
+	) </dev/null >/dev/null 2>&1 &
+	exit 0
+	;;
+esac
+lock -u /var/lock/netui-standby
+exit 0

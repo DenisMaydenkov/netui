@@ -134,12 +134,12 @@ describe('VPN client config', () => {
       route_allowed_ips: '0',
       preshared_key: PSK,
     });
-    expect(out.network.netui_vpnclient_route).toMatchObject({ '.type': 'route', interface: 'vpnclient', target: '0.0.0.0/0', table: '51' });
+    expect(out.network.netui_vpnclient_route).toMatchObject({ '.type': 'route', interface: 'vpnclient', target: '0.0.0.0/0', table: '1051' });
     expect(out.network.netui_vpnclient_main).toMatchObject({ '.type': 'rule', lookup: 'main', suppress_prefixlength: '0', priority: '5310' });
-    expect(out.network.netui_vpnclient_all).toMatchObject({ '.type': 'rule', in: 'lan', lookup: '51', priority: '5320' });
-    expect(out.network.netui_vpnclient_self).toMatchObject({ in: 'loopback', lookup: '51', priority: '5320' });
+    expect(out.network.netui_vpnclient_all).toMatchObject({ '.type': 'rule', in: 'lan', lookup: '1051', priority: '5320' });
+    expect(out.network.netui_vpnclient_self).toMatchObject({ in: 'loopback', lookup: '1051', priority: '5320' });
     // The file routes IPv6: the same for IPv6.
-    expect(out.network.netui_vpnclient_route6).toMatchObject({ '.type': 'route6', target: '::/0', table: '51' });
+    expect(out.network.netui_vpnclient_route6).toMatchObject({ '.type': 'route6', target: '::/0', table: '1051' });
     expect(out.network.netui_vpnclient_main6).toMatchObject({ '.type': 'rule6', suppress_prefixlength: '0' });
     expect(out.network.netui_vpnclient_all6).toMatchObject({ '.type': 'rule6', in: 'lan' });
     expect(out.network.netui_vpnclient_self6).toMatchObject({ '.type': 'rule6', in: 'loopback' });
@@ -187,9 +187,9 @@ describe('VPN client config', () => {
     expect(out.network.netui_vpnclient_route).toMatchObject({
       interface: 'vpnclient',
       target: '0.0.0.0/0',
-      table: '51',
+      table: '1051',
     });
-    expect(out.network.netui_vpnclient_dev0).toMatchObject({ '.type': 'rule', src: '192.168.1.201/32', lookup: '51', priority: '5320' });
+    expect(out.network.netui_vpnclient_dev0).toMatchObject({ '.type': 'rule', src: '192.168.1.201/32', lookup: '1051', priority: '5320' });
     expect(out.network.netui_vpnclient_dev1).toMatchObject({ src: '192.168.1.150/32' });
     // LAN to LAN stays local for them too.
     expect(out.network.netui_vpnclient_main).toBeDefined();
@@ -454,11 +454,11 @@ describe('chosen sites', () => {
     const out = staged(c, createClientOps(conf(), { ...SITES, skip: ['ignored.example.com'] }, c));
     expect(out.network.netui_vpnclient_all).toBeUndefined();
     expect(out.network.vpnclient!.dns).toBeUndefined();
-    expect(out.network.netui_vpnclient_site0).toMatchObject({ '.type': 'rule', in: 'lan', dest: '203.0.113.0/24', lookup: '51', priority: '5320' });
-    expect(out.network.netui_vpnclient_site1).toMatchObject({ '.type': 'rule6', dest: '2001:db8::1/128', lookup: '51' });
-    expect(out.network.netui_vpnclient_sitemark).toMatchObject({ mark: VPN_MARK, lookup: '51', priority: '5320' });
+    expect(out.network.netui_vpnclient_site0).toMatchObject({ '.type': 'rule', in: 'lan', dest: '203.0.113.0/24', lookup: '1051', priority: '5320' });
+    expect(out.network.netui_vpnclient_site1).toMatchObject({ '.type': 'rule6', dest: '2001:db8::1/128', lookup: '1051' });
+    expect(out.network.netui_vpnclient_sitemark).toMatchObject({ mark: VPN_MARK, lookup: '1051', priority: '5320' });
     expect(out.network.netui_vpnclient_sitemark6).toMatchObject({ '.type': 'rule6', mark: VPN_MARK });
-    expect(out.network.netui_vpnclient_route6).toMatchObject({ target: '::/0', table: '51' });
+    expect(out.network.netui_vpnclient_route6).toMatchObject({ target: '::/0', table: '1051' });
     // VPN_MARK, plus mwan3's "main table" bits so multi-WAN leaves it to the VPN's rules.
     expect(out.firewall.netui_vpnclient_vmark4).toMatchObject({ src: 'lan', dest: '*', ipset: 'netui_vpnsites4', set_mark: '0x10003f00/0x10003f00' });
     expect(out.firewall.netui_vpnclient_vmarka).toMatchObject({ src: 'lan', dest: '*', dest_ip: ['203.0.113.0/24', '2001:db8::1/128'], set_mark: MWAN3_DEFAULT });
@@ -469,7 +469,7 @@ describe('chosen sites', () => {
     // The skip list belongs to the other modes.
     expect(out.dhcp.netui_vpnclient_skip).toBeUndefined();
     // The sites' lookups go to the provider's DNS, routed into the tunnel.
-    expect(out.network.netui_vpnclient_dns0).toMatchObject({ dest: '10.66.0.1/32', lookup: '51' });
+    expect(out.network.netui_vpnclient_dns0).toMatchObject({ dest: '10.66.0.1/32', lookup: '1051' });
     const dnsmasq = Object.values(out.dhcp).find((x) => x['.type'] === 'dnsmasq')!;
     expect(dnsmasq.server).toContain('/video.example.org/10.66.0.1');
     // An IPv6 tunnel carries their IPv6: nothing refused.
@@ -528,6 +528,38 @@ describe('the demo router', () => {
     expect(v).toMatchObject({ mode: 'all', killSwitch: true, skip: ['203.0.113.0/24', 'bank.example.com'] });
     // Nothing to change: the demo's sections are the model's.
     expect(editClientOps(v, clientDraft(v, () => undefined), ctx)).toEqual([]);
+  });
+});
+
+describe('past multi-WAN', () => {
+  it('lets mwan3 leave tunnel traffic to the VPN, but not what skips it', () => {
+    const c = wrx();
+    const out = staged(c, createClientOps(conf(), { ...ALL, skip: ['203.0.113.0/24', '2001:db8::1', 'bank.example.com'] }, c));
+    expect(out.firewall.netui_vpnclient_mwan4).toMatchObject({
+      src: 'lan',
+      dest: '*',
+      family: 'ipv4',
+      ipset: '!netui_vpnskip4',
+      dest_ip: ['!203.0.113.0/24'],
+      target: 'MARK',
+      set_mark: MWAN3_DEFAULT,
+    });
+    expect(out.firewall.netui_vpnclient_mwan6).toMatchObject({ family: 'ipv6', ipset: '!netui_vpnskip6', dest_ip: ['!2001:db8::1/128'] });
+    // The router's lookups to the provider's DNS: no src (mangle_output).
+    expect(out.firewall.netui_vpnclient_dnsmark).toMatchObject({ target: 'MARK', set_mark: MWAN3_DEFAULT });
+    expect(out.firewall.netui_vpnclient_dnsmark!.src).toBeUndefined();
+
+    // Chosen devices: only theirs, no IPv6 and no DNS (theirs is the router's).
+    const some: ClientDraft = { ...ALL, mode: 'some', devices: [{ ip: '192.168.1.201', mac: '02:42:c0:a8:01:c9' }] };
+    const s = staged(c, createClientOps(conf(), some, c));
+    expect(s.firewall.netui_vpnclient_mwan4).toMatchObject({ src_mac: ['02:42:c0:a8:01:c9'], set_mark: MWAN3_DEFAULT });
+    expect(s.firewall.netui_vpnclient_mwan4!.ipset).toBeUndefined();
+    expect(s.firewall.netui_vpnclient_mwan6).toBeUndefined();
+    expect(s.firewall.netui_vpnclient_dnsmark).toBeUndefined();
+
+    // Off: the rules stay, switched off, so mwan3 has everything back.
+    const off = staged(c, createClientOps(conf(), { ...ALL, enabled: false }, c));
+    expect(off.firewall.netui_vpnclient_mwan4).toMatchObject({ enabled: '0' });
   });
 });
 

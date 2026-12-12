@@ -1,0 +1,20 @@
+#!/bin/sh
+# netui: a tethered phone or USB hotspot shows up as usb0, eth2, enx...
+# While WAN2 is set to USB (network.wanb.device is usbwan, see
+# src/model/multiwan.ts), rename it to usbwan and bring WAN2 up. Only a
+# tethering driver's device, and never one a network already uses (a USB
+# Ethernet adapter as WAN1, a USB WiFi radio).
+[ "$ACTION" = add ] || exit 0
+[ "$(uci -q get network.wanb.device)" = usbwan ] || exit 0
+[ -n "$INTERFACE" ] && [ "$INTERFACE" != usbwan ] || exit 0
+[ -e /sys/class/net/usbwan ] && exit 0
+case "$(basename "$(readlink -f "/sys/class/net/$INTERFACE/device/driver" 2>/dev/null)")" in
+	rndis_host|cdc_ether|cdc_ncm|ipheth) ;;
+	*) exit 0 ;;
+esac
+uci -q show network | grep -qF "'$INTERFACE'" && exit 0
+logger -t usbwan "using $INTERFACE as WAN2"
+ip link set "$INTERFACE" down
+ip link set "$INTERFACE" name usbwan || exit 0
+ip link set usbwan up
+ifup wanb

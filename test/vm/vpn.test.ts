@@ -64,7 +64,7 @@ describe('VPN service', () => {
     expect(rules).toMatch(/^5300:\s+from all to 198\.51\.100\.20 lookup main$/m);
     expect(rules).not.toMatch(/^5300:\s+from all lookup main$/m);
     // After Tailscale's rules (5210-5270), ahead of main.
-    for (const p of [...rules.matchAll(/^(\d+):.*lookup 51/gm)].map((m) => Number(m[1]))) expect(p).toBeGreaterThan(5270);
+    for (const p of [...rules.matchAll(/^(\d+):.*lookup 1051/gm)].map((m) => Number(m[1]))) expect(p).toBeGreaterThan(5270);
   });
 
   it('kill switch: nothing but skipped addresses while the tunnel is down', async () => {

@@ -352,9 +352,14 @@ too.
 
 A few notes:
 
-- **Multi-WAN** turns a spare LAN port into a second internet port (WAN2)
-  and uses it for failover (WAN2 takes over when WAN1 stops answering) or
-  load balancing. A custom mwan3 setup made in LuCI is left alone.
+- **Multi-WAN** adds a second internet connection (WAN2): a spare LAN
+  port, another WiFi network joined as a client (repeater, optionally on
+  standby until WAN1 goes down), or a phone tethered over USB (drivers from
+  the USB tethering add-on). It uses it for
+  failover (WAN2 takes over when WAN1 stops answering) or load balancing, and
+  each device can be sent to WAN1 or WAN2 from its client panel; Smart
+  Queues gives WAN2 limits of its own. A custom mwan3 setup made in LuCI is
+  left alone.
 - **Ad blocking** blocks ads and trackers for every device through the
   router's DNS, from block lists you pick. Networks that use Content
   Filtering keep Cloudflare's filter instead.

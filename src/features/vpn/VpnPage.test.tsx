@@ -230,7 +230,7 @@ describe('VPN service (the router as a client)', () => {
     fireEvent.input(within(drawer).getByLabelText('Use the VPN for'), { target: { value: 'video.example.org\n203.0.113.0/24' } });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Set Up' }));
     await applyReviewed();
-    expect(router.configs.network!.netui_vpnclient_site0).toMatchObject({ dest: '203.0.113.0/24', lookup: '51' });
+    expect(router.configs.network!.netui_vpnclient_site0).toMatchObject({ dest: '203.0.113.0/24', lookup: '1051' });
     expect(router.configs.dhcp!.netui_vpnclient_sites).toMatchObject({ domain: ['video.example.org'] });
     expect(await screen.findByText('All devices, for the chosen sites')).toBeTruthy();
     expect(screen.getByText('203.0.113.0/24, video.example.org')).toBeTruthy();

@@ -22,7 +22,7 @@ export const PROTO_LABEL: Record<string, string> = {
 
 const hasDefaultRoute = (i?: InterfaceStatus) => !!i?.route?.some((r) => r.target === '0.0.0.0' && r.mask === 0);
 
-function speed(dev?: DeviceStatus): string | undefined {
+export function speed(dev?: DeviceStatus): string | undefined {
   if (!dev) return undefined;
   if (!dev.carrier) return 'No cable';
   const m = /^(\d+)([FH])$/.exec(dev.speed ?? '');

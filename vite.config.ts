@@ -30,12 +30,12 @@ const csp = (): Plugin => ({
 });
 
 // Modules only the lazily loaded screens use (import() in App, SystemPage,
-// VpnPage, lib/oui): whole folders for Diagnostics, Setup, System, VPN and Routing & DNS. Everything else goes into the one entry chunk: left alone,
+// VpnPage, lib/oui, and the lazy cards): whole folders for Diagnostics, Setup, System, VPN and Routing & DNS. Everything else goes into the one entry chunk: left alone,
 // rolldown splits the modules the entry shares with lazy chunks into a
 // common chunk that loads up front anyway and compresses worse (+2 KB).
 // A module missing here still works; it just loads with the entry.
 const LAZY =
-  /src\/(features\/(diagnostics|setup|system|vpn|routing|health|people|history)\/|features\/dashboard\/HealthBanner\.tsx|model\/(health|healthHooks|people|history|diagnostics|vpnClient|tailscale|tunnel|addons|backup|doh|routing|system|vpn|reconnect)\.ts|api\/(diagnostics|tailscale|tunnel|backup)\.ts|lib\/ouiFull\.ts|components\/(AddonDialog|AddonsList)\.tsx|features\/networks\/ApPortsView\.tsx|features\/internet\/(SpeedTest|Offload)\.tsx|model\/offloadBypasses\.ts|model\/bufferbloat\.ts)/;
+  /src\/(features\/(diagnostics|setup|system|vpn|routing|health|people|history|topology)\/|features\/dashboard\/HealthBanner\.tsx|model\/(health|healthHooks|people|history|diagnostics|vpnClient|tailscale|tunnel|addons|backup|doh|routing|system|vpn|reconnect|offloadBypasses|bufferbloat|topologyUplinks|wanChoice|multiwanEdit)\.ts|api\/(diagnostics|tailscale|tunnel|backup)\.ts|lib\/ouiFull\.ts|components\/(AddonDialog|AddonsList)\.tsx|features\/networks\/ApPortsView\.tsx|features\/internet\/(SpeedTest|Offload|MultiWanDrawer|Wan2)\.tsx|features\/clients\/DeviceWan\.tsx)/;
 
 // The demo build's simulated router (src/demo and the fixtures it reads):
 // its own chunk, so the entry does not carry ~45 KB of fixtures.

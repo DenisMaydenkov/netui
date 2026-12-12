@@ -76,6 +76,10 @@ define Package/netui/install
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/lib/upgrade/keep.d/netui $(1)/lib/upgrade/keep.d/
 	$(INSTALL_DATA) ./files/lib/upgrade/netui.sh $(1)/lib/upgrade/
+	$(INSTALL_DIR) $(1)/etc/hotplug.d/net
+	$(INSTALL_BIN) ./files/etc/hotplug.d/net/30-netui-usbwan $(1)/etc/hotplug.d/net/
+	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
+	$(INSTALL_BIN) ./files/etc/hotplug.d/iface/30-netui-standby $(1)/etc/hotplug.d/iface/
 endef
 
 # rpcd reads ACLs at startup.

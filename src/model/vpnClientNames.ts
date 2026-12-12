@@ -2,7 +2,10 @@
 // so the eagerly loaded screens (Firewall) can use them without the VPN model.
 
 export const CLIENT_IFACE = 'vpnclient';
-export const CLIENT_TABLE = '51';
+// Past mwan3's own tables: stopping or restarting mwan3 flushes every table
+// up to its iface_max (60 with the stock mark mask), which wiped the
+// tunnel's routes when the table was 51.
+export const CLIENT_TABLE = '1051';
 
 export const clientSection = {
   peer: 'netui_vpnclient_peer',

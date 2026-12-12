@@ -183,10 +183,10 @@ function network(): UciConfig {
     ['netui_vpnclient_skip0', 'rule', { dest: '203.0.113.0/24', lookup: 'main', priority: '5300' }],
     ['netui_vpnclient_skipmark', 'rule', { mark: '0x1000000/0x1000000', lookup: 'main', priority: '5300' }],
     ['netui_vpnclient_skipmark6', 'rule6', { mark: '0x1000000/0x1000000', lookup: 'main', priority: '5300' }],
-    ['netui_vpnclient_route', 'route', { interface: 'vpnclient', target: '0.0.0.0/0', table: '51' }],
+    ['netui_vpnclient_route', 'route', { interface: 'vpnclient', target: '0.0.0.0/0', table: '1051' }],
     ['netui_vpnclient_main', 'rule', { lookup: 'main', suppress_prefixlength: '0', priority: '5310' }],
-    ['netui_vpnclient_all', 'rule', { in: 'lan', lookup: '51', priority: '5320' }],
-    ['netui_vpnclient_self', 'rule', { in: 'loopback', lookup: '51', priority: '5320' }],
+    ['netui_vpnclient_all', 'rule', { in: 'lan', lookup: '1051', priority: '5320' }],
+    ['netui_vpnclient_self', 'rule', { in: 'loopback', lookup: '1051', priority: '5320' }],
     // The provider's file has no IPv6: refused, never around the VPN.
     ['netui_vpnclient_main6', 'rule6', { lookup: 'main', suppress_prefixlength: '0', priority: '5310' }],
     ['netui_vpnclient_all6', 'rule6', { in: 'lan', action: 'unreachable', priority: '5320' }],
@@ -246,6 +246,8 @@ function firewall(): UciConfig {
     ['netui_vpnclient_pass4', 'rule', { name: 'netui: skip the VPN', src: 'lan', dest: 'wan', proto: 'all', target: 'ACCEPT', ipset: 'netui_vpnskip4' }],
     ['netui_vpnclient_pass6', 'rule', { name: 'netui: skip the VPN', src: 'lan', dest: 'wan', proto: 'all', target: 'ACCEPT', ipset: 'netui_vpnskip6' }],
     ['netui_vpnclient_kill', 'rule', { name: 'netui: VPN kill switch', src: 'lan', dest: 'wan', proto: 'all', target: 'REJECT' }],
+    ['netui_vpnclient_mwan4', 'rule', { name: 'netui: VPN past multi-WAN', src: 'lan', dest: '*', family: 'ipv4', proto: 'all', ipset: '!netui_vpnskip4', dest_ip: ['!203.0.113.0/24'], target: 'MARK', set_mark: '0x3f00/0x3f00' }],
+    ['netui_vpnclient_dnsmark', 'rule', { name: 'netui: VPN DNS past multi-WAN', dest_ip: ['10.64.0.1'], proto: 'all', target: 'MARK', set_mark: '0x3f00/0x3f00' }],
     ['@redirect', 'redirect', { name: 'Game server', target: 'DNAT', src: 'wan', dest: 'lan', proto: ['tcp', 'udp'], src_dport: '25565', dest_ip: '192.168.1.103' }],
     ['@redirect', 'redirect', { name: 'Photo library', target: 'DNAT', src: 'wan', dest: 'lan', proto: ['tcp'], src_dport: '8443', dest_ip: '192.168.1.102', dest_port: '443', enabled: '0' }],
   ]);
@@ -408,6 +410,7 @@ export const INSTALLED: Record<AddonKey, boolean> = {
   mesh: false,
   https: true,
   dnsfull: true,
+  usbtether: false,
 };
 
 /** The UCI config each add-on brings. */

@@ -6,6 +6,7 @@
 //   adblock-fast  ignores being switched off and reuses cached lists on reload;
 //                 netui.services adblock_apply downloads/starts or stops it
 //   opennds       no reload trigger; netui.services portal_apply restarts or stops it
+//   network, wireless  netui.services wan2: a phone already plugged in (WAN2 on USB), a repeater off standby
 //   https-dns-proxy  no on/off option: switchDoh() below, run after the apply
 //                 (model/doh explains why not as a hook here). Its reload
 //                 trigger handles resolver changes.
@@ -27,9 +28,12 @@ const HOOKS: Record<string, [command: string, params: string[]][]> = {
 };
 
 /** Packages whose follow-up runs in the netui.services plugin, in the background. */
-const PLUGIN_HOOKS: [pkg: string, method: string, label: string][] = [
+const PLUGIN_HOOKS: [pkg: string, method: string, label: string, also?: string[]][] = [
   ['adblock-fast', 'adblock_apply', 'ad blocking'],
   ['opennds', 'portal_apply', 'guest portal'],
+  // WAN2: a phone already plugged in when it is switched to USB tethering, a
+  // repeater taken off standby. Once for either package.
+  ['network', 'wan2', 'WAN2', ['wireless']],
 ];
 
 const SYNC_ATTEMPTS = 7;
@@ -45,8 +49,8 @@ export const SERVICE_COMMANDS = [...new Set([...Object.values(HOOKS).flatMap((h)
  */
 export async function runServiceHooks(packages: readonly string[]): Promise<string[]> {
   const failed: string[] = [];
-  for (const [pkg, method, label] of PLUGIN_HOOKS) {
-    if (!packages.includes(pkg)) continue;
+  for (const [pkg, method, label, also = []] of PLUGIN_HOOKS) {
+    if (![pkg, ...also].some((p) => packages.includes(p))) continue;
     try {
       const r = await call<{ error?: string }>('netui.services', method, {}, { permissionDeniedIsAuth: false });
       if (r?.error) failed.push(label);

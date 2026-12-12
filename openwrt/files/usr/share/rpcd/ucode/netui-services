@@ -14,6 +14,14 @@
 //                  reload trigger: restart (enabled) or stop it.
 //   portal_auth, portal_deauth {mac}
 //                  let one guest through without the portal, or sign one out.
+//   wan2           after a confirmed apply of the network or wireless config:
+//                  when WAN2 is set to USB tethering, pick up a phone that was
+//                  plugged in before (hotplug.d/net/30-netui-usbwan only sees
+//                  new ones); a WiFi repeater taken off standby connects again
+//                  (the standby script left it idle), and one put on
+//                  standby is checked and idled by that script as if it had
+//                  just come up. netifd does not reload WiFi for netui's own
+//                  option, so neither happens by itself.
 //   tunnel         cloudflared (Cloudflare Tunnel): whether it is set up and
 //                  running, its connections to the edge (the metrics server's
 //                  /ready), and the last error since it started (its log file).
@@ -25,7 +33,7 @@
 
 'use strict';
 
-import { readfile, writefile, mkdir, access, unlink, popen, open } from 'fs';
+import { readfile, writefile, mkdir, access, unlink, popen, open, lsdir } from 'fs';
 import { cursor } from 'uci';
 import { connect } from 'ubus';
 
@@ -35,6 +43,8 @@ const OPENNDS = '/etc/init.d/opennds';
 const NDSCTL = '/usr/bin/ndsctl';
 const CLOUDFLARED = '/usr/bin/cloudflared';
 const LOG_TAIL = 32768;
+const USBWAN = '/etc/hotplug.d/net/30-netui-usbwan';
+const STANDBY = '/etc/hotplug.d/iface/30-netui-standby';
 
 function sh(cmd) {
 	const p = popen(cmd);
@@ -141,6 +151,35 @@ methods.portal_apply = {
 			return { error: 'the guest portal is still being applied' };
 		const on = cursor().get_first('opennds', 'opennds', 'enabled') != '0';
 		spawn('portal', `${OPENNDS} ${on ? 'restart' : 'stop'}`);
+		return { result: true };
+	}
+};
+
+// USB: the hotplug script decides (WAN2 set to USB, a tethering driver, not
+// a device a network already uses, no usbwan yet); run it as if each link had
+// just appeared. It renames at most one.
+methods.wan2 = {
+	call: function() {
+		const c = cursor();
+		if (access(USBWAN) && c.get('network', 'wanb', 'device') == 'usbwan' && !access('/sys/class/net/usbwan'))
+			for (let dev in lsdir('/sys/class/net') ?? [])
+				if (match(dev, /^[A-Za-z0-9_.-]+$/))
+					system(`ACTION=add INTERFACE=${dev} /bin/sh ${USBWAN} </dev/null >/dev/null 2>&1`);
+		const sta = c.get('wireless', 'wanb_sta', 'ifname') ?? 'wanb-sta';
+		if (c.get('wireless', 'wanb_sta', 'mode') == 'sta' && c.get('wireless', 'wanb_sta', 'disabled') != '1' &&
+		    match(sta, /^[A-Za-z0-9_.-]+$/) && access(`/sys/class/net/${sta}`)) {
+			const up = !!(+readfile(`/sys/class/net/${sta}/flags`) & 1);
+			if (c.get('wireless', 'wanb_sta', 'netui_standby') != '1') {
+				// Standby off: netui's save already cleared `disabled`; undo what
+				// older netui's standby left at runtime (link down, networks off).
+				if (!up)
+					system(`ip link set ${sta} up`);
+				system(`ubus call wpa_supplicant.${sta} control '{"command":"ENABLE_NETWORK all"}' >/dev/null 2>&1`);
+			}
+			// The script checks the rest (failover, WAN1 online) and backgrounds the ping.
+			else if (up && access(STANDBY))
+				system(`ACTION=ifup INTERFACE=wanb /bin/sh ${STANDBY} </dev/null >/dev/null 2>&1`);
+		}
 		return { result: true };
 	}
 };

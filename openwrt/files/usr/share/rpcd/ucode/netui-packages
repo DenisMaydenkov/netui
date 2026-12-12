@@ -67,6 +67,9 @@ const ADDONS = {
 	// opkg needs dnsmasq removed first (`swap`), and gets it back if the
 	// install fails. Both keep /etc/config/dhcp (modified conffile) and leave
 	// the package's copy beside it. Not removable: no DHCP or DNS without it.
+	// USB tethering as WAN2: phones' drivers (Android: RNDIS, CDC Ethernet or
+	// NCM; iPhone: ipheth, which needs usbmuxd to pair).
+	usbtether: { packages: ['kmod-usb-net-rndis', 'kmod-usb-net-cdc-ether', 'kmod-usb-net-cdc-ncm', 'kmod-usb-net-ipheth', 'usbmuxd'] },
 	dnsfull: { packages: ['dnsmasq-full'], swap: ['dnsmasq', 'dnsmasq-dhcpv6'], after: 'rm -f /etc/config/dhcp.apk-new /etc/config/dhcp-opkg; /etc/init.d/dnsmasq restart', keep: true },
 };
 

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'preact/compat';
 import type { ComponentChildren } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { Link, useLocation, useParams } from 'wouter-preact';
@@ -69,6 +70,8 @@ import {
   ToggleRow,
 } from '../../components/ui';
 import { ConnectionsTable } from './ConnectionsTable';
+
+const DeviceWan = lazy(() => import('./DeviceWan').then((m) => ({ default: m.DeviceWan })));
 
 const path = (c: Client) => `/clients/${c.mac}`;
 
@@ -480,6 +483,9 @@ function Settings({ c, subnets, dhcp, fw }: { c: Client; subnets: Subnet[]; dhcp
       </FormSection>
 
       {fw && <SpeedLimit c={c} name={name} fw={fw} returnTo={path(c)} />}
+      <Suspense fallback={null}>
+        <DeviceWan c={c} returnTo={path(c)} />
+      </Suspense>
 
       <FormSection title="Access">
         {block?.enabled ? (

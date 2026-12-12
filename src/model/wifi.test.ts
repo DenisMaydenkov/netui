@@ -26,6 +26,7 @@ import {
   radiosToTurnOn,
   radioDraft,
   radioOps,
+  runningNote,
   securityOf,
   switchBroadcast,
   validateRadio,
@@ -189,6 +190,22 @@ const wrxLive = [
 ];
 
 describe('DL-WRX36 wireless', () => {
+  it('says when a WiFi uplink pins the radio to another channel', () => {
+    const w = wrx();
+    const note = () => runningNote(normalizeWifi(w, wrxLive).radios[0]!);
+    w.radio0!.channel = '157';
+    expect(note()).toBe('Running on 36. Not the channel set.');
+    w.wanb_sta = { '.name': 'wanb_sta', '.type': 'wifi-iface', '.anonymous': false, '.index': 9, device: 'radio0', mode: 'sta', ssid: 'Upstream' };
+    expect(normalizeWifi(w, wrxLive).radios[0]!.uplink).toEqual({ ssid: 'Upstream', network: undefined });
+    expect(note()).toBe('Running on 36. Channel set by the WiFi uplink (Upstream).');
+    w.wanb_sta!.network = 'wanb';
+    expect(note()).toBe('Running on 36. Channel set by the WAN2 WiFi uplink (Upstream).');
+    w.radio0!.channel = '36';
+    expect(note()).toBeUndefined();
+    w.radio0!.channel = 'auto';
+    expect(note()).toBeUndefined();
+  });
+
   it('pairs both bands into one WiFi and maps radios to their live interfaces', () => {
     const { wlans, radios } = normalizeWifi(wrx(), wrxLive);
     expect(wlans).toHaveLength(1);

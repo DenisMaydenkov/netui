@@ -63,6 +63,11 @@ export const ADDONS: Record<AddonKey, AddonInfo> = {
     mb: 0.7,
     note: 'WiFi restarts once: devices drop off for about a minute and reconnect.',
   },
+  usbtether: {
+    label: 'USB tethering',
+    description: 'Drivers for a phone or mobile hotspot plugged into the USB port, as a second internet connection.',
+    mb: 1.5,
+  },
   dnsfull: {
     label: 'Full DNS package (sites that skip the VPN)',
     description: 'Replaces the basic DNS and DHCP software with the full one, which can send chosen sites around the VPN.',

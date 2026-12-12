@@ -1403,6 +1403,7 @@ export class DemoRouter {
         return { installed: true, busy: false, running: on, clients: [] };
       },
       'netui.services.portal_apply': () => ({}),
+      'netui.services.wan2': () => ({ result: true }),
       'netui.services.portal_auth': () => ({}),
       'netui.services.portal_deauth': () => ({}),
       // Any well-formed token connects: the demo has no tunnel service to ask.
@@ -1550,6 +1551,7 @@ const WRITES = new Set([
   'netui.speedtest.start',
   'netui.services.adblock_apply',
   'netui.services.portal_apply',
+  'netui.services.wan2',
   'netui.services.portal_auth',
   'netui.services.portal_deauth',
   'netui.tailscale.login',
@@ -1579,6 +1581,7 @@ const PACKAGE_NAMES: Record<AddonKey, string> = {
   mesh: 'wpad-mbedtls',
   https: 'luci-ssl',
   dnsfull: 'dnsmasq-full',
+  usbtether: 'kmod-usb-net-rndis',
 };
 
 /** Neighboring networks: a handful, at the strengths and channels of a block of flats. */

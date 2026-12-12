@@ -10,6 +10,8 @@ import {
   bssTransitionBlock,
   bssTransitionOffOps,
   isolatedNetworks,
+  offChannel,
+  offChannelReason,
   type BssTransitionBlock,
   type Radio,
   type Wlan,
@@ -63,7 +65,13 @@ function RadioRow({
         </span>
       </td>
       <td>
-        {radio.channel === 'auto' ? 'Auto' : radio.channel}
+        {offChannel(radio) ? (
+          <span title={offChannelReason(radio)}>{offChannel(radio)}*</span>
+        ) : radio.channel === 'auto' ? (
+          'Auto'
+        ) : (
+          radio.channel
+        )}
         {radio.live?.channel && radio.channel === 'auto' && <span class="text-muted"> ({radio.live.channel})</span>}
       </td>
       <td>{width ? `${width} MHz` : '—'}</td>
@@ -298,6 +306,14 @@ export function WifiPage() {
                   ))}
                 </tbody>
               </table>
+              {radios
+                .filter((r) => offChannel(r))
+                .map((r) => (
+                  <p key={r.section} class="px-4 py-2 text-xs text-muted">
+                    * {radios.filter((x) => offChannel(x)).length > 1 ? `${r.bandLabel}: ` : ''}
+                    {offChannelReason(r)}
+                  </p>
+                ))}
             </div>
           )}
         </Card>

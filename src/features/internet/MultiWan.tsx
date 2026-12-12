@@ -1,32 +1,38 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
+import { lazy, Suspense } from 'preact/compat';
 import { useMwanStatus, useUci } from '../../api/queries';
 import { useApply } from '../../api/useApply';
 import type { MwanInterfaceStatus, UciConfig } from '../../api/types';
 import { useSwitch } from '../../model/hooks';
 import {
-  multiWanDraft,
-  multiWanOps,
   readMultiWan,
   removeMultiWanOps,
-  validateMultiWan,
-  wan2Ports,
   WAN1,
   WAN2,
-  type MultiWanDraft,
+  type MultiWan,
   type MultiWanMode,
 } from '../../model/multiwan';
-import { useDraft } from '../../lib/useDraft';
-import { Drawer, Modal } from '../../components/overlay';
-import { IconExternal, IconGlobe } from '../../components/icons';
-import { Banner, Button, Card, Detail, Dot, Field, FormSection, Pill } from '../../components/ui';
+import { assignedDevices, WAN_CHOICES } from '../../model/wanRules';
+import { sectionsOfType, str } from '../../api/uci';
+import { Modal } from '../../components/overlay';
+import { IconExternal } from '../../components/icons';
+import { Button, Card, Detail, Dot, Pill } from '../../components/ui';
 import { AddonCard } from '../../components/InstallAddon';
 
-const PLAN = { returnTo: '/settings/internet', disruptive: true };
+export const MultiWanDrawer = lazy(() => import('./MultiWanDrawer').then((m) => ({ default: m.MultiWanDrawer })));
 
-const MODE_TEXT: Record<MultiWanMode, { label: string; hint: string }> = {
+export const PLAN = { returnTo: '/settings/internet', disruptive: true };
+
+export const MODE_TEXT: Record<MultiWanMode, { label: string; hint: string }> = {
   failover: { label: 'Failover', hint: 'Everything uses WAN1. WAN2 takes over when WAN1 stops answering, and hands back when it recovers.' },
   balance: { label: 'Load balance', hint: 'New connections are spread over both. Sites that care about your address (banking) stay on one; if either fails, the other carries everything.' },
 };
+
+export function sourceLabel(m: MultiWan): string {
+  if (m.source === 'wifi') return `WiFi: ${m.ssid ?? '?'}`;
+  if (m.source === 'usb') return 'USB';
+  return m.port ?? '?';
+}
 
 function StatusPill({ s }: { s?: MwanInterfaceStatus }) {
   // mwan3 reports an enabled interface without link as "disabled" (tracking paused).
@@ -52,98 +58,31 @@ function StatusPill({ s }: { s?: MwanInterfaceStatus }) {
   );
 }
 
-function MultiWanDrawer({ mwan3, network, firewall, onClose }: { mwan3: UciConfig; network: UciConfig; firewall: UciConfig; onClose: () => void }) {
-  const apply = useApply();
-  const { sw } = useSwitch();
-  const m = useMemo(() => readMultiWan(network, mwan3), [network, mwan3]);
-  const ports = sw ? wan2Ports(sw, m.port) : [];
-  const source = useMemo(() => (sw ? multiWanDraft(m, ports.filter((p) => !p.carrier).map((p) => p.name)) : undefined), [m, sw]);
-  const { draft, dirty, update } = useDraft<MultiWanDraft | undefined>(source);
-  if (!draft || !sw) return null;
-  const errors = validateMultiWan(draft);
-  const valid = Object.keys(errors).length === 0;
-  const chosen = ports.find((p) => p.name === draft.port);
-  const submit = () =>
-    void apply.start(multiWanOps(draft, { network, firewall, mwan3, sw }), { ...PLAN, onConfirmed: onClose });
-  const text = (key: 'address' | 'prefix' | 'gateway' | 'dns', label: string, hint?: string) => (
-    <Field label={label} stacked error={errors[key]} hint={hint}>
-      {(id) => <input id={id} class="input font-mono" value={draft[key]} onInput={(e) => update({ [key]: e.currentTarget.value.trim() })} />}
-    </Field>
-  );
 
+/** Devices with a connection of their own (Clients › device › Internet connection). */
+function AssignedDevices({ mwan3, dhcp }: { mwan3: UciConfig; dhcp?: UciConfig }) {
+  const devices = assignedDevices(mwan3);
+  if (!devices.length) {
+    return <p class="pt-2 text-xs text-muted">Choose a device’s connection in Clients › the device › Settings.</p>;
+  }
+  const names = new Map<string, string>();
+  for (const h of sectionsOfType(dhcp ?? {}, 'host')) {
+    const name = str(h.name);
+    const macs = Array.isArray(h.mac) ? h.mac : typeof h.mac === 'string' ? h.mac.split(/\s+/) : [];
+    if (name) for (const mac of macs) names.set(mac.toLowerCase(), name);
+  }
   return (
-    <Drawer
-      title="Second internet connection (WAN2)"
-      subtitle="Failover or load balancing with mwan3"
-      icon={<IconGlobe size={20} />}
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose} disabled={apply.busy}>
-            Cancel
-          </Button>
-          <Button variant="primary" onClick={submit} disabled={apply.busy || !valid || (m.enabled && !dirty)}>
-            Apply Changes
-          </Button>
-        </>
-      }
-    >
-      <div class="px-5">
-        <FormSection title="Port">
-          <Field label="Port" stacked error={errors.port} hint="The port leaves the LAN and becomes an internet port. Plug the second modem or router into it.">
-            {(id) => (
-              <select id={id} class="input" value={draft.port} onChange={(e) => update({ port: e.currentTarget.value })}>
-                {ports.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name}
-                    {p.name === m.port ? ' (WAN2 now)' : p.carrier ? ' (something is plugged in)' : ''}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          {chosen?.carrier && chosen.name !== m.port && (
-            <Banner tone="warn" role="status">
-              Something is plugged into {chosen.name}. It loses its LAN connection; if that is this computer, use another port.
-            </Banner>
-          )}
-        </FormSection>
-        <FormSection title="Connection">
-          <Field label="Connection type" stacked>
-            {(id) => (
-              <select id={id} class="input" value={draft.proto} onChange={(e) => update({ proto: e.currentTarget.value as 'dhcp' | 'static' })}>
-                <option value="dhcp">DHCP (automatic)</option>
-                <option value="static">Static IP</option>
-              </select>
-            )}
-          </Field>
-          {draft.proto === 'static' && (
-            <>
-              {text('address', 'IP address')}
-              {text('prefix', 'Prefix length', 'For example 24 for 255.255.255.0.')}
-              {text('gateway', 'Gateway')}
-              {text('dns', 'DNS servers', 'Separate with commas.')}
-            </>
-          )}
-        </FormSection>
-        <FormSection title="How to use it">
-          <div role="radiogroup" aria-label="Mode" class="space-y-2 py-2">
-            {(Object.keys(MODE_TEXT) as MultiWanMode[]).map((k) => (
-              <label key={k} class="flex cursor-pointer items-start gap-3 rounded-md border border-line p-3 has-[:checked]:border-accent">
-                <input type="radio" name="mwan-mode" class="mt-1" checked={draft.mode === k} onChange={() => update({ mode: k })} />
-                <span>
-                  <span class="block">{MODE_TEXT[k].label}</span>
-                  <span class="block text-xs text-muted">{MODE_TEXT[k].hint}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-          <p class="pb-2 text-xs text-muted">
-            Each connection is checked by pinging public DNS servers. IPv6 stays on WAN1.
-          </p>
-        </FormSection>
-      </div>
-    </Drawer>
+    <div class="pt-3">
+      <p class="pb-1 text-xs font-medium">Devices with their own connection</p>
+      <ul class="divide-y divide-line text-sm">
+        {devices.map((d) => (
+          <li key={d.section} class="flex justify-between py-1.5">
+            <span class="truncate">{names.get(d.mac) ?? d.ip ?? d.mac}</span>
+            <span class="text-muted">{WAN_CHOICES[d.choice].label}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -154,6 +93,9 @@ function MultiWanDrawer({ mwan3, network, firewall, onClose }: { mwan3: UciConfi
 export function MultiWanCard({ network, firewall }: { network: UciConfig; firewall?: UciConfig }) {
   const apply = useApply();
   const mwan3 = useUci('mwan3');
+  const wireless = useUci('wireless');
+  const dhcp = useUci('dhcp');
+  const sqm = useUci('sqm');
   const status = useMwanStatus(!!mwan3.data);
   const { sw } = useSwitch();
   const [editing, setEditing] = useState(false);
@@ -165,7 +107,7 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
       <AddonCard addon="multiwan" title="Multi-WAN">Add a second internet connection for failover or load balancing.</AddonCard>
     );
   }
-  const m = readMultiWan(network, mwan3.data);
+  const m = readMultiWan(network, mwan3.data, wireless.data);
   if (!m.supported) {
     return (
       <Card title="Multi-WAN">
@@ -205,16 +147,33 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
           rows={[
             ['Mode', m.mode === 'custom' ? <Pill>Custom policy</Pill> : MODE_TEXT[m.mode].label],
             ['WAN1', <StatusPill s={live?.[WAN1]} />],
-            [`WAN2 (${m.port})`, <StatusPill s={live?.[WAN2]} />],
+            [
+              `WAN2 (${sourceLabel(m)})`,
+              // On standby WAN2 waits while WAN1 works: not a lost connection.
+              (m.standby && live?.[WAN1]?.status === 'online' && live?.[WAN2]?.status !== 'online') ? (
+                <span class="inline-flex items-center gap-1.5">
+                  <Dot tone="warn" />
+                  Standby
+                </span>
+              ) : (
+                <StatusPill s={live?.[WAN2]} />
+              ),
+            ],
           ]}
         />
-      ) : (
+      ) : null}
+      {m.enabled && <AssignedDevices mwan3={mwan3.data} dhcp={dhcp.data} />}
+      {m.enabled ? null : (
         <p class="text-muted">
-          Add a second internet connection on a spare port. netui keeps you online through it when the primary one fails, or
-          spreads traffic over both.
+          Add a second internet connection: a spare port, another WiFi network (repeater) or a phone over USB. netui keeps
+          you online through it when the primary one fails, or spreads traffic over both.
         </p>
       )}
-      {editing && <MultiWanDrawer mwan3={mwan3.data} network={network} firewall={firewall} onClose={() => setEditing(false)} />}
+      {editing && (
+        <Suspense fallback={null}>
+          <MultiWanDrawer mwan3={mwan3.data} network={network} firewall={firewall} wireless={wireless.data} onClose={() => setEditing(false)} />
+        </Suspense>
+      )}
       {removing && sw && (
         <Modal
           title="Remove WAN2?"
@@ -226,7 +185,7 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
                 variant="danger"
                 onClick={() => {
                   setRemoving(false);
-                  void apply.start(removeMultiWanOps({ network, firewall, mwan3: mwan3.data!, sw }), PLAN);
+                  void apply.start(removeMultiWanOps({ network, firewall, mwan3: mwan3.data!, sw, wireless: wireless.data, sqm: sqm.data }), PLAN);
                 }}
               >
                 Remove
@@ -234,7 +193,11 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
             </>
           }
         >
-          <p class="text-muted">Only WAN1 carries traffic afterwards, and {m.port} goes back to being a LAN port.</p>
+          <p class="text-muted">
+            Only WAN1 carries traffic afterwards
+            {m.source === 'port' ? `, and ${m.port} goes back to being a LAN port` : m.source === 'wifi' ? `, and the router leaves ${m.ssid}` : ''}.
+            {assignedDevices(mwan3.data!).length > 0 && ' Devices with their own connection go back to automatic.'}
+          </p>
         </Modal>
       )}
     </Card>

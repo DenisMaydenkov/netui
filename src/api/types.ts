@@ -864,7 +864,8 @@ export type AddonKey =
   | 'tunnel'
   | 'mesh'
   | 'https'
-  | 'dnsfull';
+  | 'dnsfull'
+  | 'usbtether';
 
 export interface PackagesJob {
   action: 'install' | 'remove';
