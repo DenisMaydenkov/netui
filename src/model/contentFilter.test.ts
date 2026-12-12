@@ -3,6 +3,7 @@ import { wrxFixtures } from '../../test/fixtures';
 import { FakeRouter, stageOn } from '../../test/fakeRouter';
 import type { Subnet } from './network';
 import { filterOps, normalizeFilters } from './contentFilter';
+import { filterForceDnsOps, forceDnsOps, readForceDns } from './forceDns';
 import { normalizeTrafficRules } from './trafficRules';
 import { policyMatrix } from './policy';
 
@@ -122,6 +123,43 @@ describe('content filtering', () => {
       op: 'add',
       values: { src: 'lan', src_ip: '192.168.10.0/24', dest_ip: ['!1.1.1.2', '!1.0.0.2'] },
     });
+  });
+
+  it('switches the router-DNS redirect off for a filter and on again without it', () => {
+    const r = router();
+    stageOn(r, forceDnsOps(r.current('firewall')!, true));
+    expect(r.current('firewall')!.netui_dns_iot).toBeDefined();
+    const on = [...filterOps(read(r)[1]!, 'family', ctx(r)), ...filterForceDnsOps(ctx(r).fw, 'iot', true)];
+    expect(on).toContainEqual({ op: 'set', config: 'firewall', section: 'netui_dns_iot', values: { enabled: '0' } });
+    expect(on.some((o) => o.op !== 'add' && o.section === 'netui_dns_lan')).toBe(false);
+    // Without force DNS: nothing.
+    expect(filterForceDnsOps(router().current('firewall')!, 'iot', true)).toEqual([]);
+    stageOn(r, on);
+    // Still on, and in line with what DNS Settings would write.
+    expect(readForceDns(r.current('firewall')!)).toEqual({ on: true, missing: [] });
+    expect(forceDnsOps(r.current('firewall')!, true)).toEqual([]);
+    // Another level: nothing to switch.
+    expect(filterForceDnsOps(ctx(r).fw, 'iot', true)).toEqual([]);
+    const off = [...filterOps(read(r)[1]!, 'none', ctx(r)), ...filterForceDnsOps(ctx(r).fw, 'iot', false)];
+    expect(off).toContainEqual({ op: 'unset', config: 'firewall', section: 'netui_dns_iot', options: ['enabled'] });
+    stageOn(r, off);
+    expect(r.current('firewall')!.netui_dns_iot!.enabled).toBeUndefined();
+    expect(forceDnsOps(r.current('firewall')!, true)).toEqual([]);
+  });
+
+  it('keeps the zone’s redirect off while another network in it is filtered', () => {
+    const r = router();
+    r.configs.firewall!.cfg02dc81!.network = ['lan', 'iot'];
+    r.configs.firewall!.cfg0fdc81!.network = [];
+    stageOn(r, forceDnsOps(r.current('firewall')!, true));
+    const [lan, iot] = read(r);
+    stageOn(r, [...filterOps(lan!, 'family', ctx(r)), ...filterForceDnsOps(ctx(r).fw, 'lan', true)]);
+    stageOn(r, [...filterOps(iot!, 'family', ctx(r)), ...filterForceDnsOps(ctx(r).fw, 'iot', true)]);
+    expect(r.current('firewall')!.netui_dns_lan!.enabled).toBe('0');
+    expect(filterForceDnsOps(ctx(r).fw, 'iot', false)).toEqual([]);
+    // The last one in the zone: on again.
+    stageOn(r, filterOps(read(r)[1]!, 'none', ctx(r)));
+    expect(filterForceDnsOps(ctx(r).fw, 'lan', false)).toEqual([{ op: 'unset', config: 'firewall', section: 'netui_dns_lan', options: ['enabled'] }]);
   });
 
   it('cannot filter a network without DHCP', () => {

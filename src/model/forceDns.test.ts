@@ -52,17 +52,24 @@ describe('force the router’s DNS', () => {
     expect(Object.keys(apply(on, forceDnsOps(on, false))).filter((n) => n.startsWith('netui_dns_'))).toEqual([]);
   });
 
-  it('covers a network added since, and leaves out one with Content Filtering', () => {
+  it('covers a network added since, and switches it off on a network with Content Filtering', () => {
     const c = apply(fw(), forceDnsOps(fw(), true));
     c.iot = zone('iot') as unknown as UciConfig[string];
     expect(readForceDns(c)).toEqual({ on: true, missing: ['iot'] });
     expect(forceDnsOps(c, true)).toEqual([expect.objectContaining({ op: 'add', name: 'netui_dns_iot' })]);
     c.f = { '.name': 'f', '.type': 'rule', '.anonymous': false, '.index': 9, name: `${FILTER_PREFIX}guest` } as unknown as UciConfig[string];
     expect(forceDnsZones(c)).toEqual(['lan', 'iot']);
+    // Kept, switched off: Content Filtering switches it on again when the filter goes.
     expect(forceDnsOps(c, true)).toEqual([
-      { op: 'delete', config: 'firewall', section: 'netui_dns_guest' },
+      { op: 'set', config: 'firewall', section: 'netui_dns_guest', values: { enabled: '0' } },
       expect.objectContaining({ op: 'add', name: 'netui_dns_iot' }),
     ]);
+    // Only switched-off redirects left: still on, nothing missing.
+    const only = apply(fw(), forceDnsOps(fw(), true));
+    for (const z of ['lan', 'guest']) only[`f${z}`] = { '.name': `f${z}`, '.type': 'rule', '.anonymous': false, '.index': 9, name: `${FILTER_PREFIX}${z}` } as unknown as UciConfig[string];
+    const off = apply(only, forceDnsOps(only, true));
+    expect(off.netui_dns_lan!.enabled).toBe('0');
+    expect(readForceDns(off)).toEqual({ on: true, missing: [] });
   });
 
   const dump = {

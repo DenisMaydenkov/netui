@@ -6,10 +6,12 @@
 // work for it too. The router's own lookups leave through the output chain
 // and are not affected. Not caught: DNS over TLS or HTTPS, and VPNs.
 //
-// Local zones: not an uplink, not Tailscale's (tailnet devices choose their
-// own DNS), and not one holding a network with Content Filtering (its devices
-// use Cloudflare's filtering servers on purpose, and the filter already
-// blocks the others).
+// Local zones: not an uplink, and not Tailscale's (tailnet devices choose their
+// own DNS). A zone holding a network with Content Filtering keeps its redirect
+// switched off (enabled 0): its devices use Cloudflare's filtering servers on
+// purpose, and the filter already blocks the others. Content Filtering
+// switches it off and on again in the same apply (filterForceDnsOps), so the
+// choice survives a filter turned on and off later.
 //
 // Not caught either: the router's own upstream DNS servers when they sit on a
 // local network (an ad blocker on a small computer on the LAN, say). Their
@@ -39,7 +41,7 @@ const sectionName = (zone: string) => PREFIX + zone.replace(/[^A-Za-z0-9_]/g, '_
 const isOurs = (n: string) => n.startsWith(PREFIX) || n.startsWith(SKIP);
 
 export interface ForceDns {
-  /** Some local zone has the redirect. */
+  /** Some local zone has the redirect (switched off ones included). */
   on: boolean;
   /** Local zones without it while on (a network added since): applying covers them. */
   missing: string[];
@@ -66,6 +68,25 @@ export function forceDnsZones(fw: UciConfig): string[] {
   return localZones(fw)
     .filter((z) => !filtered.has(z.name))
     .map((z) => z.name);
+}
+
+/**
+ * Content Filtering's side, staged with the filter: a filter switches its
+ * zone's redirects off, and its removal switches them on again once no other
+ * network in the zone has one. Nothing when force DNS is off.
+ */
+export function filterForceDnsOps(fw: UciConfig, network: string, filtered: boolean): UciOp[] {
+  const zone = zoneOfNetwork(fw, network);
+  if (!zone) return [];
+  const rules = sectionsOfType(fw, 'rule').map((r) => str(r.name));
+  const off = filtered || zone.networks.some((n) => n !== network && rules.includes(FILTER_PREFIX + n));
+  return sectionsOfType(fw, 'redirect')
+    .filter((s) => s['.name'].startsWith(PREFIX) && str(s.src) === zone.name && (str(s.enabled) === '0') !== off)
+    .map((s): UciOp =>
+      off
+        ? { op: 'set', config: 'firewall', section: s['.name'], values: { enabled: '0' } }
+        : { op: 'unset', config: 'firewall', section: s['.name'], options: ['enabled'] },
+    );
 }
 
 export function readForceDns(fw: UciConfig): ForceDns {
@@ -116,7 +137,7 @@ const defined = (v: Record<string, UciValue | undefined>) => Object.fromEntries(
 export function forceDnsOps(fw: UciConfig, on: boolean, skip: { v4: string[]; v6: string[] } = { v4: [], v6: [] }): UciOp[] {
   const want = new Map<string, { type: string; values: Record<string, UciValue | undefined> }>();
   const filtered = filteredZones(fw);
-  const zones = on ? localZones(fw).filter((z) => !filtered.has(z.name)) : [];
+  const zones = on ? localZones(fw) : [];
   const set4 = skip.v4.length ? SKIP + '4' : undefined;
   const set6 = skip.v6.length ? SKIP + '6' : undefined;
   for (const z of zones) {
@@ -130,6 +151,7 @@ export function forceDnsOps(fw: UciConfig, on: boolean, skip: { v4: string[]; v6
       target: 'DNAT',
       // undefined: an option dropped since is removed from the section (src_ip: written by an earlier version).
       src_ip: undefined,
+      enabled: filtered.has(zone) ? '0' : undefined,
     };
     if (!set4 && !set6) {
       want.set(sectionName(zone), { type: 'redirect', values: { ...base, family: 'any', ipset: undefined } });

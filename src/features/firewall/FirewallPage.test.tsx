@@ -191,4 +191,29 @@ describe('Firewall & Security', () => {
     );
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Content filter for LAN' })).toHaveProperty('value', 'family'));
   });
+
+  it('switches off the router-DNS redirect of a filtered network, and on again', async () => {
+    router.configs.firewall!.netui_dns_lan = {
+      '.name': 'netui_dns_lan',
+      '.type': 'redirect',
+      '.anonymous': false,
+      '.index': 99,
+      name: 'netui: router DNS (lan)',
+      src: 'lan',
+      src_dport: '53',
+      dest_port: '53',
+      proto: ['tcp', 'udp'],
+      target: 'DNAT',
+      family: 'any',
+    };
+    await openTab('Ad Blocking & Filtering');
+    pick(document.body, 'Content filter for LAN', 'family');
+    await applyReviewed();
+    expect(router.configs.firewall!.netui_dns_lan).toMatchObject({ enabled: '0' });
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Content filter for LAN' })).toHaveProperty('value', 'family'));
+    pick(document.body, 'Content filter for LAN', 'none');
+    await applyReviewed();
+    expect(router.configs.firewall!.netui_dns_lan!.enabled).toBeUndefined();
+  });
 });
