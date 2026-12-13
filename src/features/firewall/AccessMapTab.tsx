@@ -37,7 +37,7 @@ import { PLAN } from './shared';
 // reach on the right, the rules behind each arrow, and for a network, checks
 // against what it is for. Below, every network against every other.
 
-export type AccessTabLink = 'rules' | 'forwards' | 'policies' | 'sharing';
+export type AccessTabLink = 'rules' | 'forwards' | 'policies';
 
 const PURPOSE_KEY = 'netui.networkPurposes';
 
@@ -131,7 +131,7 @@ function WhyList({ items, onTab }: { items: Why[]; onTab: (t: AccessTabLink) => 
           <span class="min-w-0 flex-1">{w.text}</span>
           {w.tab && w.section && (
             <Button class="h-7 shrink-0 px-2.5 text-xs" onClick={() => onTab(w.tab!)}>
-              {w.tab === 'forwards' ? 'Port Forwarding' : w.tab === 'sharing' ? 'Sharing' : w.tab === 'policies' ? 'Policies' : 'Traffic Rules'}
+              {w.tab === 'forwards' ? 'Port Forwarding' : w.tab === 'policies' ? 'Policies' : 'Traffic Rules'}
             </Button>
           )}
         </li>

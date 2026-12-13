@@ -380,7 +380,7 @@ your WiFi keeps it as long as it does not forget the network.
 
 **Settings → Firewall & Security.**
 
-**Access Map** (the first tab) shows who can reach what. Pick a network or a
+**Access Map** (the tab after Policies) shows who can reach what. Pick a network or a
 device: what can reach it is on the left, what it can reach is on the right.
 Arrows point the way a connection starts; replies always come back. A thick
 line means everything, a thin one some services (named, like *DNS, DHCP* or

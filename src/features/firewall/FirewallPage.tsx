@@ -45,7 +45,6 @@ import { TrafficRulesTab } from './TrafficRulesTab';
 import { LUCI_FIREWALL, LUCI_RULES, PLAN, PROTOCOLS, protoLabel, type Host } from './shared';
 import { DmzCard } from './Dmz';
 
-const SharingTab = lazy(() => import('./SharingTab').then((m) => ({ default: m.SharingTab })));
 const AccessMapTab = lazy(() => import('./AccessMapTab').then((m) => ({ default: m.AccessMapTab })));
 
 /** Zone that holds the destination address, so forwards to a guest network go to its zone. */
@@ -229,12 +228,11 @@ function PortForwardForm({
   );
 }
 
-type Tab = 'access' | 'policies' | 'sharing' | 'rules' | 'forwards' | 'filtering' | 'blocked';
+type Tab = 'policies' | 'access' | 'rules' | 'forwards' | 'filtering' | 'blocked';
 
 const TABS: { value: Tab; label: string }[] = [
-  { value: 'access', label: 'Access Map' },
   { value: 'policies', label: 'Policies' },
-  { value: 'sharing', label: 'Sharing' },
+  { value: 'access', label: 'Access Map' },
   { value: 'rules', label: 'Traffic Rules' },
   { value: 'forwards', label: 'Port Forwarding' },
   { value: 'filtering', label: 'Ad Blocking & Filtering' },
@@ -326,7 +324,7 @@ export function FirewallPage() {
   const apply = useApply();
   // /settings/security/access/device:<mac> opens the Access Map on that device.
   const params = useParams<{ tab?: string; focus?: string }>();
-  const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.value === params.tab) ? (params.tab as Tab) : 'access'));
+  const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.value === params.tab) ? (params.tab as Tab) : 'policies'));
   const focus = params.focus ? decodeURIComponent(params.focus) : undefined;
   const fw = firewall.data;
   const blocked = clients.filter((c) => c.block?.enabled);
@@ -353,10 +351,6 @@ export function FirewallPage() {
         </Suspense>
       ) : tab === 'policies' ? (
         <PolicyTab fw={fw} uiZone={uiZone} />
-      ) : tab === 'sharing' ? (
-        <Suspense fallback={<Loading />}>
-          <SharingTab fw={fw} dhcp={dhcp.data} subnets={subnets} clients={clients} />
-        </Suspense>
       ) : tab === 'rules' ? (
         <TrafficRulesTab fw={fw} subnets={subnets} clients={clients} />
       ) : tab === 'forwards' ? (

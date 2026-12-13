@@ -15,9 +15,15 @@ beforeEach(() => {
 });
 
 describe('Access Map', () => {
-  it('opens first and sums up the LAN in plain words', async () => {
+  it('sums up the LAN in plain words, on the tab after Policies', async () => {
     renderApp('#/settings/security');
-    expect(await screen.findByRole('tab', { name: 'Access Map', selected: true })).toBeTruthy();
+    const policies = await screen.findByRole('tab', { name: 'Policies', selected: true });
+    const tabs = within(policies.closest('[role="tablist"]') as HTMLElement)
+      .getAllByRole('tab')
+      .map((t) => t.textContent);
+    expect(tabs.slice(0, 2)).toEqual(['Policies', 'Access Map']);
+    expect(tabs).not.toContain('Sharing');
+    fireEvent.click(screen.getByRole('tab', { name: 'Access Map' }));
     // The recording forwards two ports into the LAN.
     expect(await screen.findByText('Open to the internet on 2 ports')).toBeTruthy();
     expect(screen.getByText('Who Can Start Connections')).toBeTruthy();

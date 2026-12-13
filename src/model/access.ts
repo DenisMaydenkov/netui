@@ -26,7 +26,6 @@ import { displayName, type Client } from './clients';
 import { DMZ_NAME } from './firewall';
 import { networkLabel, type Subnet } from './network';
 import { cellOps, policyMatrix, ROUTER, zoneList, type PolicyCell, type PolicyMatrix, type Zone } from './policy';
-import { VERBS, type ShareVerb } from './sharing';
 
 // ---------------------------------------------------------------------------
 // Places and paths
@@ -72,7 +71,7 @@ export interface Why {
   text: string;
   section?: string;
   /** Where it is edited: a Firewall & Security tab. */
-  tab?: 'rules' | 'forwards' | 'policies' | 'sharing';
+  tab?: 'rules' | 'forwards' | 'policies';
 }
 
 export interface ForwardInfo {
@@ -504,15 +503,8 @@ function ruleHit(r: UciSection, src: End, srcZone: Zone | undefined, dest: End, 
 }
 
 const ruleName = (r: UciSection) => str(r.name) ?? r['.name'];
-const shareOf = (r: UciSection) => /^netui_share_(cast|print|files|all)_\d+$/.exec(r['.name'])?.[1] as ShareVerb | undefined;
-
 function ruleWhy(r: UciSection, what: string): Why {
-  const share = shareOf(r);
-  return {
-    text: share ? `Shared for ${VERBS[share].noun}: ${what}` : `Rule "${ruleName(r)}": ${what}`,
-    section: r['.name'],
-    tab: share ? 'sharing' : 'rules',
-  };
+  return { text: `Rule "${ruleName(r)}": ${what}`, section: r['.name'], tab: 'rules' };
 }
 
 /** A partial rule in plain words, for the list behind an arrow. */
@@ -656,11 +648,6 @@ function labelFor(w: Walk, src: End, dest: End): string {
       }
       const byPort = w.allows.every((a) => a.byPort && a.opening?.ports);
       if (byPort && w.openings.length) return openingsLabel(w.openings);
-      const shares = [...new Set(w.allows.map((a) => shareOf(a.rule)).filter(Boolean))] as ShareVerb[];
-      if (shares.length === w.allows.length && shares.length) {
-        const l = VERBS[shares[0]!].noun;
-        return shares.length === 1 ? l.charAt(0).toUpperCase() + l.slice(1) : `${shares.length} shares`;
-      }
       if (dest.place.kind === 'internet' && w.allows.every((a) => a.rule.dest_ip || a.rule.ipset)) return 'Some sites';
       void src;
       return `${w.allows.length} exception${w.allows.length === 1 ? '' : 's'}`;
@@ -1118,7 +1105,7 @@ function allowFix(p: Path, fw: UciConfig, label: string): Check['fix'] | undefin
 /** Why a path could not be fixed in one click. */
 function noFixText(p: Path, from: string, to: string): string {
   if (p.decided === 'rule') {
-    const r = p.why.find((w) => w.tab === 'rules' || w.tab === 'sharing');
+    const r = p.why.find((w) => w.tab === 'rules');
     return r ? `${r.text} Change it under Traffic Rules.` : 'A traffic rule decides this.';
   }
   if (p.cell?.via === 'zone-forward') return `${from} and ${to} share a firewall zone. Give ${from} a zone of its own to keep them apart.`;
