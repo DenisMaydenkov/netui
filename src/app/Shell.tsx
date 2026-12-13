@@ -166,10 +166,9 @@ export function Shell({
 
       <div class="flex min-w-0 flex-1 flex-col">
         <header class="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-bg px-4 md:px-8">
-          <span class="font-semibold">Network</span>
           {board.data && (
-            <span class="truncate text-muted">
-              {board.data.hostname}
+            <span class="truncate">
+              <span class="font-semibold">{board.data.hostname}</span>
               <span class="ml-2 hidden text-xs text-faint md:inline">
                 {board.data.model} · OpenWrt {board.data.release.version} ·{' '}
                 <Link href="/settings/system" class="hover:text-fg" title="About netui and updates">
