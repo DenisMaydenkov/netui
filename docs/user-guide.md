@@ -133,6 +133,12 @@ The bar on the left (along the bottom on a phone) has the main sections:
 | **System Log** | What happened on the router, in plain events. |
 | **Settings** | Everything you can change, in tabs: WiFi, Networks, Ports, Internet, Firewall & Security, VPN, Routing & DNS, System, Diagnostics. |
 
+The Dashboard's internet graph shows the last 10 minutes. netui only asks the
+router for new figures while its page is open and in front, so it does not
+keep a forgotten tab busy; for the time it was closed or in the background,
+the graph draws a dashed line: the average over that time, from the router's
+own counters.
+
 **A brand-new router?** The Dashboard then says *Your router is not set up
 yet* and offers **Set Up**: a few short steps to turn the WiFi on with a name
 and password, check the internet connection, pick your time zone, and give
@@ -685,7 +691,9 @@ gone:
 **Firmware updates.** **Settings → System → Firmware → Check for Updates.**
 If there is one, click **Update**: the router has an image built with your
 add-ons, installs it and restarts. Allow about five minutes; your settings and
-netui are kept. Access points update the same way from their panel in
+netui are kept. *A new build of OpenWrt 25.12.6* means the same release with
+newer versions of some packages: it is installed as a whole new image too,
+never by upgrading packages one by one on the router. Access points update the same way from their panel in
 **Devices**. (Standard OpenWrt 25.12 includes this; otherwise it is an add-on.)
 
 **Installing a firmware file yourself.** If the router has no internet, or

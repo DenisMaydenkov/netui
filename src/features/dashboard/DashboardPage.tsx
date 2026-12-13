@@ -13,7 +13,7 @@ import { buildTopology } from '../../model/topology';
 import type { SwitchPort } from '../../model/ports';
 import { formatBitrate, formatBytes, formatDuration, formatPercent } from '../../lib/format';
 import { sample } from '../../lib/trail';
-import { TimeSeriesChart } from '../../components/TimeSeriesChart';
+import { AVERAGED_NOTE, THROUGHPUT_SERIES, TimeSeriesChart } from '../../components/TimeSeriesChart';
 import { EventRow } from '../../components/EventRow';
 import { ClientIcon } from '../../components/ClientIcon';
 import {
@@ -39,10 +39,8 @@ import { SetupBanner } from './SetupBanner';
 const HealthBanner = lazy(() => import('./HealthBanner').then((m) => ({ default: m.HealthBanner })));
 
 // Download in the brand blue, upload in its cyan end: the same two everywhere.
-const SERIES = [
-  { label: 'Download', color: '--accent' },
-  { label: 'Upload', color: '--live' },
-];
+// The dashed averages (across a gap while the page was away) stay out of the legend.
+const SERIES = THROUGHPUT_SERIES.filter((s) => !s.dashed);
 
 function rate(v: number | null | undefined) {
   return v == null ? '—' : formatBitrate(v);
@@ -470,7 +468,8 @@ function TrafficCard() {
         </span>
       }
     >
-      <TimeSeriesChart data={tp.data} series={SERIES} height={200} formatValue={(v) => formatBitrate(v, 0)} />
+      <TimeSeriesChart data={tp.data} series={THROUGHPUT_SERIES} height={200} formatValue={(v) => formatBitrate(v, 0)} />
+      {tp.averaged && <p class="mt-1 text-xs text-muted">{AVERAGED_NOTE}</p>}
       {tp.data[0].length < 2 && <p class="-mt-28 mb-24 text-center text-xs text-muted">Collecting throughput… (updates every 3 s)</p>}
       {speed && (
         <Link href="/settings/internet" class="mt-2 block text-xs text-muted hover:text-accent">

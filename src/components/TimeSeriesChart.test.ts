@@ -7,8 +7,14 @@ describe('xRange', () => {
     expect(xRange(500, 500)).toEqual([440, 500]);
   });
 
-  it('fits the samples once they span time', () => {
-    expect(xRange(500, 503)).toEqual([500, 503]);
+  it('fits the samples once they span time, up to now', () => {
+    expect(xRange(500, 503, 503)).toEqual([500, 503]);
+    expect(xRange(500, 503, 510)).toEqual([500, 510]);
+  });
+
+  it('looks back at most ten minutes, so samples from before a pause do not squeeze the chart', () => {
+    // Back after 20 minutes in the background: samples from 0 to 600, then from 1800 on.
+    expect(xRange(0, 1806, 1806)).toEqual([1206, 1806]);
   });
 });
 

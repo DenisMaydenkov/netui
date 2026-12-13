@@ -7,7 +7,26 @@ export interface SeriesSpec {
   label: string;
   /** A CSS color or a theme variable name such as "--accent". */
   color: string;
+  /** A dashed line without fill: a value that is not a live reading (an average across a gap). */
+  dashed?: boolean;
 }
+
+/**
+ * Download and upload, live and (dashed) averaged across a polling gap: the
+ * order of ThroughputSeries.toAligned().
+ */
+export const THROUGHPUT_SERIES: SeriesSpec[] = [
+  { label: 'Download', color: '--accent' },
+  { label: 'Upload', color: '--live' },
+  { label: 'Download (average)', color: '--accent', dashed: true },
+  { label: 'Upload (average)', color: '--live', dashed: true },
+];
+
+/** Under a throughput chart with an averaged gap in view. */
+export const AVERAGED_NOTE = 'Dashed: the average while this page was closed or in the background.';
+
+/** How far back the charts look: the sample history (lib/throughput HISTORY_MS). */
+export const WINDOW_S = 600;
 
 /** Canvas cannot read CSS variables; resolve them against the current theme. */
 function resolve(color: string): string {
@@ -16,14 +35,19 @@ function resolve(color: string): string {
 }
 
 /**
- * x range in seconds. uPlot widens a zero-width span by orders of magnitude, so
- * with fewer than two samples a single timestamp spans years; show the last
- * minute instead until there is a real span.
+ * x range in seconds: up to now, and at most the last WINDOW_S. Spanning the
+ * data instead squeezed it after a pause (polling stops while the tab is in
+ * the background): the samples from before sat at the left edge, the new ones
+ * in a sliver at the right, and the chart looked empty. uPlot widens a
+ * zero-width span by orders of magnitude, so with fewer than two samples a
+ * single timestamp spans years; show the last minute instead until there is
+ * a real span.
  */
 export function xRange(min: number | null, max: number | null, now = Date.now() / 1000): uPlot.Range.MinMax {
   if (min == null || max == null) return [now - 60, now];
   if (max - min < 1) return [max - 60, max];
-  return [min, max];
+  const end = Math.max(max, now);
+  return [Math.max(min, end - WINDOW_S), end];
 }
 
 /**
@@ -73,7 +97,7 @@ export function TimeSeriesChart({
   const fmt = useRef(formatValue);
   fmt.current = formatValue;
   const scheme = useColorScheme();
-  const seriesKey = series.map((s) => `${s.label}:${s.color}`).join('|');
+  const seriesKey = series.map((s) => `${s.label}:${s.color}:${s.dashed ? 1 : 0}`).join('|');
 
   useEffect(() => {
     const host = el.current!;
@@ -116,8 +140,8 @@ export function TimeSeriesChart({
           return {
             label: s.label,
             stroke: c,
-            fill: fade(c),
-            width: 1.75,
+            // The average across a gap: a thin dashed line, no fill.
+            ...(s.dashed ? { dash: [5, 4], width: 1.25 } : { fill: fade(c), width: 1.75 }),
             paths: smooth,
             points: { show: false },
           };

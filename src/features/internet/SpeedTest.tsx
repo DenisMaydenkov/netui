@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { useInterfaces, useThroughput } from '../../api/queries';
 import { findUplink } from '../../model/network';
-import { TimeSeriesChart } from '../../components/TimeSeriesChart';
+import { AVERAGED_NOTE, THROUGHPUT_SERIES, TimeSeriesChart } from '../../components/TimeSeriesChart';
 import { useSpeedTest } from '../../api/speedtest';
 import type { SpeedTestResult, UciConfig } from '../../api/types';
 import { formatBitrate } from '../../lib/format';
@@ -44,11 +44,6 @@ const PHASE: Record<string, string> = {
   both: 'Measuring download and upload…',
 };
 
-const SERIES = [
-  { label: 'Download', color: '--accent' },
-  { label: 'Upload', color: '--violet' },
-];
-
 /** Live WAN rates while a test runs (the dashboard's traffic graph). */
 function LiveSpeed({ phase }: { phase?: string | null }) {
   const ifaces = useInterfaces();
@@ -72,7 +67,7 @@ function LiveSpeed({ phase }: { phase?: string | null }) {
         <Stat
           label="Upload now"
           value={
-            <span class="inline-flex items-center gap-1 text-violet">
+            <span class="inline-flex items-center gap-1 text-live">
               <IconArrowUp size={16} />
               {live(tp.latest?.tx)}
             </span>
@@ -80,7 +75,8 @@ function LiveSpeed({ phase }: { phase?: string | null }) {
         />
       </div>
       <div class="mt-3">
-        <TimeSeriesChart data={tp.data} series={SERIES} height={170} formatValue={(v) => formatBitrate(v, 0)} />
+        <TimeSeriesChart data={tp.data} series={THROUGHPUT_SERIES} height={170} formatValue={(v) => formatBitrate(v, 0)} />
+        {tp.averaged && <p class="mt-1 text-xs text-muted">{AVERAGED_NOTE}</p>}
       </div>
       <p class="mt-1 text-xs text-muted">All traffic on the internet port, updated every 3 s.</p>
     </div>

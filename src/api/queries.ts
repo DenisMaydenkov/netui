@@ -257,7 +257,13 @@ export function useThroughput(device: string | undefined) {
     bump((n) => n + 1);
   }, [q.data, q.dataUpdatedAt]);
   const s = device ? series.get(device) : undefined;
-  return { data: s?.toAligned() ?? ([[], [], []] as ReturnType<ThroughputSeries['toAligned']>), latest: s?.points.last(), query: q };
+  return {
+    data: s?.toAligned() ?? ([[], [], [], [], []] as ReturnType<ThroughputSeries['toAligned']>),
+    latest: s?.points.last(),
+    /** A gap averaged from the counters is in view (the chart draws it dashed). */
+    averaged: !!s?.averagedSince(Date.now() / 1000),
+    query: q,
+  };
 }
 
 /** Per-station byte-counter rates from successive assoclist polls. */
