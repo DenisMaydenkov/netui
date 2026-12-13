@@ -96,6 +96,13 @@ describe('lanUplink', () => {
 });
 
 describe('wanNetworks', () => {
+  it('never takes the LAN zone for the internet, masquerading or not', () => {
+    const fw = fixtures.uci.firewall();
+    const lan = Object.values(fw).find((z) => z['.type'] === 'zone' && z.name === 'lan')!;
+    lan.masq = '1';
+    expect([...wanNetworks(fw)]).toEqual(['wan', 'wan6']);
+  });
+
   it('reads the wan zone networks', () => {
     expect([...wanNetworks(fixtures.uci.firewall())]).toEqual(['wan', 'wan6']);
   });

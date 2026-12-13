@@ -729,3 +729,20 @@ describe('what the firewall applies besides its config', () => {
     expect(accessCaveats({ ...ctx(), extras: null })[0]).toMatch(/could not be read here/);
   });
 });
+
+describe('masquerading is not the internet', () => {
+  it('keeps a masquerading local network local, and the LAN on the map', () => {
+    const fw = serverHome();
+    (fw.lan_zone as UciSection).masq = '1';
+    (fw.guest_zone as UciSection).masq = '1';
+    const network = cfg([
+      ['lan', 'interface', { proto: 'static', ipaddr: '192.168.1.1/24' }],
+      ['guest', 'interface', { proto: 'static', ipaddr: '10.0.30.1/24' }],
+      ['wan', 'interface', { proto: 'dhcp' }],
+    ]);
+    const c: AccessContext = { fw, subnets, clients, network, uplinkNetworks: ['wan'] };
+    expect(localNetworks(c)).toEqual(['lan', 'servers', 'guest']);
+    expect(pathBetween(INTERNET, net('guest'), c).level).toBe('none');
+    expect(pathBetween(net('guest'), INTERNET, c).level).toBe('all');
+  });
+});

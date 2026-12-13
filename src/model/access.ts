@@ -512,7 +512,18 @@ function model(ctx: AccessContext): Model {
     .filter((z) => bool(ctx.fw[z.section]?.enabled, true))
     // A zone that carries the default route and none of the local networks is
     // the internet, whatever its name and with or without masquerading.
-    .map((z) => (!z.internet && z.networks.some((n) => ctx.uplinkNetworks?.includes(n)) && !z.networks.some((n) => local.has(n)) ? { ...z, internet: true } : z));
+    .map((z) => {
+      const up = z.networks.some((n) => ctx.uplinkNetworks?.includes(n));
+      if (!z.internet && up && !z.networks.some((n) => local.has(n))) return { ...z, internet: true };
+      // Masquerading alone does not make a zone the internet: one whose networks
+      // all have a fixed address and no gateway, and carry no default route,
+      // is a local network someone turned masquerading on for.
+      if (z.internet && z.name !== 'wan' && ctx.network && !up && z.networks.length) {
+        const ifaces = z.networks.map((n) => ctx.network![n]);
+        if (ifaces.every((i) => i && str(i.proto) === 'static' && !str(i.gateway))) return { ...z, internet: false };
+      }
+      return z;
+    });
   const uplinks = zones.filter((z) => z.internet);
   const uplinkNames = new Set(uplinks.map((z) => z.name));
   // What services hand fw4 is parsed before the config, so it comes first in every chain.

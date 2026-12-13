@@ -92,12 +92,16 @@ export function uplinkOnline(uplink: Uplink | undefined, devices?: DeviceStatusM
 /**
  * A zone that leads to the internet: named wan, or masquerading. Tailscale's
  * zone masquerades too (LAN devices reach tailnet peers as the router) but is
- * a private network of the user's own devices, not the internet.
+ * a private network of the user's own devices, not the internet. So does a
+ * LAN zone someone turned masquerading on for (to reach devices on another
+ * subnet that have no route back, a modem's say): the zone holding the LAN
+ * is never the internet, or the LAN would vanish from every page.
  */
 export function isUplinkZone(z: UciSection): boolean {
   const name = str(z.name);
   if (name === 'wan') return true;
   if (z['.name'] === 'netui_tailscale_zone' || name === 'tailscale') return false;
+  if (name === 'lan' || list(z.network).some((n) => /^lan\d*$/.test(n))) return false;
   return bool(z.masq, false);
 }
 
