@@ -92,6 +92,8 @@ function plan(sc: Scenario) {
       for (const [a, b] of ranges([v[k] ?? []].flat().join(' '))) {
         ports.add(a);
         ports.add(b);
+        // Inside a range too: its ends alone say little about the middle.
+        if (b - a > 1 && b - a < 60000) ports.add(a + Math.floor((b - a) / 2));
       }
     }
   }

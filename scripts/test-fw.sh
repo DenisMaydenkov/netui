@@ -10,5 +10,5 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 # Pinned like scripts/test-plugins.sh.
 IMAGE='openwrt/rootfs:x86-64-25.12.6@sha256:14401c04218c2e0da0448f099710ada2460636a92395f353351cc616cf3f67af'
 cd "$REPO"
-npx vitest run --config test/fw/vitest.config.ts >/dev/null
+npx --no-install vitest run --config test/fw/vitest.config.ts >/dev/null
 docker run --rm --privileged -v "$REPO:/src:ro" -v "$REPO/out/fw:/out" "$IMAGE" sh /src/test/fw/run.sh "$@"

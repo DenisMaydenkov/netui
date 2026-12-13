@@ -134,6 +134,10 @@ def run(sc):
     return bad
 
 def main():
+    # This flushes the firewall, deletes network namespaces and bridges, and
+    # overwrites /etc/config/firewall: only ever inside the test container.
+    if os.environ.get("NETUI_FW_TEST") != "container" or not os.path.exists("/etc/openwrt_release"):
+        sys.exit("probe.py runs only inside scripts/test-fw.sh's container")
     plan = json.load(open(sys.argv[1]))
     only = sys.argv[2] if len(sys.argv) > 2 else ""
     failed = 0

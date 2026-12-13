@@ -284,9 +284,12 @@ describe('isolationChecks', () => {
     const c = ctx();
     // The LAN counts as trusted only once someone said so.
     expect(isolationChecks('servers', 'servers', c).map((k) => k.id)).toEqual(['others', 'router', 'inbound', 'no-trusted', 'peers']);
-    const checks = isolationChecks('servers', 'servers', c, { purposes: { lan: 'trusted' } });
+    // (The browser is on the LAN: closing the router to Servers cannot cut it off.)
+    const checks = isolationChecks('servers', 'servers', { ...c, uiZone: 'lan' }, { purposes: { lan: 'trusted' } });
+    expect(checks[0]!.title).toBe('Servers can start connections to part of LAN');
     expect(checks.map((k) => [k.id, k.status])).toEqual([
-      ['trusted', 'ok'],
+      // An exception is an opening: stated, not passed.
+      ['trusted', 'info'],
       ['others', 'ok'],
       ['router', 'warn'],
       ['inbound', 'warn'],
@@ -514,7 +517,7 @@ describe('outside the firewall config', () => {
     expect(v.incoming[0]!.path).toMatchObject({ level: 'some', label: 'Port 3074' });
     expect(v.summary.facts.map((f) => f.text)).toContain('UPnP on: devices here can open ports themselves');
     expect(focusView(dev(backup.mac), c).summary.title).toMatch(/^No ports forwarded from the internet/);
-    expect(isolationChecks('lan', 'trusted', c).find((k) => k.id === 'inbound')!.detail).toMatch(/opened by a device itself \(UPnP\)/);
+    expect(isolationChecks('lan', 'trusted', c).find((k) => k.id === 'inbound')!.detail).toMatch(/opened on a device's request \(UPnP\)/);
   });
 
   it('holds a paused device\'s traffic through the router, not on its own network', () => {
@@ -597,5 +600,86 @@ describe('more purposes', () => {
       ['router', 'info', "Remote devices can open this router's settings"],
       ['internet', 'info', 'Remote devices cannot use your internet connection'],
     ]);
+  });
+});
+
+// From the security review of the map and its one-click fixes.
+describe('fixes and claims that must not overreach', () => {
+  const shared = (): UciConfig =>
+    cfg([
+      ['@defaults', 'defaults', { input: 'REJECT', output: 'ACCEPT', forward: 'REJECT' }],
+      ['lan_zone', 'zone', { name: 'lan', network: ['lan', 'servers'], input: 'ACCEPT', output: 'ACCEPT', forward: 'REJECT' }],
+      ['wan_zone', 'zone', { name: 'wan', network: ['wan'], input: 'REJECT', output: 'ACCEPT', forward: 'DROP', masq: '1' }],
+      ['guest_zone', 'zone', { name: 'guest', network: ['guest'], input: 'REJECT', output: 'ACCEPT', forward: 'REJECT' }],
+      ['@forwarding', 'forwarding', { src: 'lan', dest: 'wan' }],
+    ]);
+
+  it('offers no one-click fix that would change more networks than it names', () => {
+    // "Allow LAN -> Guest" would be a forwarding from the zone LAN shares with Servers.
+    const k = isolationChecks('guest', 'local', ctx(shared()), { purposes: { lan: 'trusted' } }).find((x) => x.id === 'manage-lan')!;
+    expect(k.status).toBe('warn');
+    expect(k.fix).toBeUndefined();
+    // And closing the router to a zone only when netui knows the browser is elsewhere.
+    expect(isolationChecks('servers', 'servers', ctx()).find((x) => x.id === 'router')!.fix).toBeUndefined();
+    expect(isolationChecks('servers', 'servers', { ...ctx(), uiZone: 'lan' }).find((x) => x.id === 'router')!.fix!.label).toBe('Allow Only DNS and DHCP');
+  });
+
+  it('passes no check while the thing it names is open', () => {
+    const c = ctx(serverHome([['adm', 'rule', { name: 'guest admin', src: 'guest', proto: 'tcp', dest_port: '22 80 443', target: 'ACCEPT' }], ['tcp', 'rule', { name: 'guest tcp', src: 'guest', dest: 'lan', proto: 'tcp', target: 'ACCEPT' }]]));
+    const checks = isolationChecks('guest', 'guests', c);
+    expect(checks.find((x) => x.id === 'router')).toMatchObject({ status: 'warn', title: 'Guest can use more than DNS and DHCP on this router' });
+    expect(checks.find((x) => x.id === 'others')!.status).not.toBe('ok');
+    expect(checks.filter((x) => x.status === 'ok').map((x) => x.id)).toEqual(['inbound', 'internet']);
+  });
+
+  it('blocks a forwarded range only where a rule blocks it', () => {
+    const c = ctx(
+      serverHome([
+        ['ends', 'rule', { name: 'ends', src: 'wan', dest: 'servers', proto: 'tcp', dest_port: '8000 8100', target: 'REJECT' }],
+        ['rng', 'redirect', { name: 'Range', target: 'DNAT', src: 'wan', dest: 'servers', proto: 'tcp', src_dport: '8000-8100', dest_ip: '10.0.20.11' }],
+      ]),
+    );
+    const f = pathBetween(INTERNET, dev(nas.mac), c).forwards.find((x) => x.name === 'Range')!;
+    expect(f.blocked).toBe('8000 8100');
+    expect(pathBetween(INTERNET, dev(nas.mac), c).level).toBe('some');
+  });
+
+  it('keeps devices on two radios of one WiFi name together, and a device on a foreign WiFi unplaced', () => {
+    const wireless = cfg([
+      ['radio0', 'wifi-device', { band: '5g' }],
+      ['radio2', 'wifi-device', { band: '5g' }],
+      ['a', 'wifi-iface', { device: 'radio0', mode: 'ap', ssid: 'Guests', network: 'guest', isolate: '1' }],
+      ['b', 'wifi-iface', { device: 'radio2', mode: 'ap', ssid: 'Guests', network: 'guest', isolate: '1' }],
+    ]);
+    const on = (ifname: string, n: number, network = 'guest', ip = `10.0.30.${20 + n}`): Client => ({
+      ...client(`bb:00:00:00:01:0${n}`, `g${n}`, ip, network),
+      wireless: { ifname, ssid: 'Guests', band: '5 GHz', signal: -50, rxRate: 1, txRate: 1 },
+    });
+    const [x, y, z] = [on('phy0-ap0', 1), on('phy2-ap0', 2), on('phy0-ap0', 3)];
+    const stray = on('phy0-ap0', 4, 'lan', '192.168.1.77');
+    const c: AccessContext = { fw: serverHome(), subnets, clients: [x, y, z, stray, laptop], wireless };
+    expect(pathBetween(dev(x.mac), dev(y.mac), c).level).toBe('same');
+    expect(pathBetween(dev(x.mac), dev(z.mac), c).level).toBe('none');
+    // Its address says LAN, its WiFi says Guest: no claim either way.
+    expect(pathBetween(dev(stray.mac), INTERNET, c)).toMatchObject({ level: 'unknown' });
+    expect(pathBetween(net('guest'), dev(stray.mac), c).level).toBe('unknown');
+  });
+
+  it('takes a zone with the default route for the internet, and keeps a lone "…6" network on the map', () => {
+    const fw = cfg([
+      ['@defaults', 'defaults', { input: 'REJECT', output: 'ACCEPT', forward: 'REJECT' }],
+      ['lan_zone', 'zone', { name: 'lan', network: ['lan'], input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT' }],
+      ['wan_zone', 'zone', { name: 'wan', network: ['wan'], input: 'REJECT', output: 'ACCEPT', forward: 'DROP', masq: '1' }],
+      ['v6_zone', 'zone', { name: 'fiber6', network: ['wan6'], input: 'REJECT', output: 'ACCEPT', forward: 'REJECT' }],
+      ['@forwarding', 'forwarding', { src: 'lan', dest: 'wan' }],
+      ['@forwarding', 'forwarding', { src: 'fiber6', dest: 'lan' }],
+    ]);
+    const base: AccessContext = { fw, subnets: subnets.slice(0, 1), clients: [] };
+    // Unknown as an uplink: at least it is on the map, reaching the LAN.
+    expect(localNetworks(base)).toEqual(['lan', 'wan6']);
+    // With its default route known, it is the internet, and the LAN is open to it.
+    const routed: AccessContext = { ...base, uplinkNetworks: ['wan', 'wan6'] };
+    expect(localNetworks(routed)).toEqual(['lan']);
+    expect(pathBetween(INTERNET, net('lan'), routed).level).toBe('all');
   });
 });

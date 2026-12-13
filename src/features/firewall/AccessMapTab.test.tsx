@@ -7,7 +7,6 @@ import { pick } from '../../../test/dom';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
-const zone = (name: string) => Object.values(router.configs.firewall!).find((s) => s['.type'] === 'zone' && s.name === name)!;
 
 beforeEach(() => {
   resetRouter();
@@ -45,10 +44,28 @@ describe('Access Map', () => {
     pick(document.body, 'What is LAN for?', 'guests');
     const check = (await screen.findByText('LAN can open this router\'s settings page and SSH')).closest('li')!;
     expect(check.textContent).toContain('Should be');
-    fireEvent.click(within(check).getByRole('button', { name: 'Allow Only DNS and DHCP' }));
-    await applyReviewed();
-    expect(zone('lan').input).toBe('REJECT');
+    // jsdom's address is no router address: netui cannot tell which network this
+    // browser is on, so it offers no one-click way to close the router here.
+    expect(within(check).queryByRole('button', { name: 'Allow Only DNS and DHCP' })).toBeNull();
+    expect(within(check).getByRole('button', { name: 'Policies' })).toBeTruthy();
     expect(localStorage.getItem('netui.networkPurposes')).toBe('{"lan":"guests"}');
+
+    // A fix that cannot cut the browser off goes through the usual review.
+    pick(document.body, 'What is LAN for?', 'local');
+    const out = (await screen.findByText('LAN can reach the internet')).closest('li')!;
+    fireEvent.click(within(out).getByRole('button', { name: 'Block Internet' }));
+    await applyReviewed();
+    expect(Object.values(router.configs.firewall!).filter((s) => s['.type'] === 'forwarding' && s.src === 'lan')).toEqual([]);
+  });
+
+  it('shows nothing for a name from a link that is not one of this router\'s networks or devices', async () => {
+    for (const hash of ['network:LAN', 'router', 'network:__proto__', 'network:constructor', '%25']) {
+      const view = renderApp(`#/settings/security/access/${hash}`);
+      const picker = (await screen.findByLabelText('Show access for')) as HTMLSelectElement;
+      // The first real network instead.
+      expect(picker.value).toBe('network:lan');
+      view.unmount();
+    }
   });
 
   it('opens on a device from a link', async () => {

@@ -325,7 +325,13 @@ export function FirewallPage() {
   // /settings/security/access/device:<mac> opens the Access Map on that device.
   const params = useParams<{ tab?: string; focus?: string }>();
   const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.value === params.tab) ? (params.tab as Tab) : 'policies'));
-  const focus = params.focus ? decodeURIComponent(params.focus) : undefined;
+  // (The router already decoded the segment once; a stray "%" must not take the page down.)
+  let focus: string | undefined;
+  try {
+    focus = params.focus ? decodeURIComponent(params.focus) : undefined;
+  } catch {
+    focus = undefined;
+  }
   const fw = firewall.data;
   const blocked = clients.filter((c) => c.block?.enabled);
   const hosts = clients

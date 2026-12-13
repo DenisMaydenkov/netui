@@ -184,7 +184,7 @@ function Forwards({ path }: { path: Path }) {
                 {g.risky ? <Pill tone="warn">Risky</Pill> : <Pill>{g.count} port{g.count === 1 ? '' : 's'}</Pill>}
               </summary>
               <ul class="border-t border-dashed border-line px-3 text-[12.5px]">
-                {g.forwards.map((f) => (
+                {g.forwards.slice(0, 50).map((f) => (
                   <li key={`${f.section}:${f.name}:${f.proto}:${f.external}`} class="flex flex-wrap items-center gap-2 py-1.5">
                     <span class="font-medium">{f.name}</span>
                     <span class="font-mono text-xs text-muted">
@@ -199,6 +199,7 @@ function Forwards({ path }: { path: Path }) {
                     ))}
                   </li>
                 ))}
+                {g.forwards.length > 50 && <li class="py-1.5 text-muted">and {g.forwards.length - 50} more</li>}
               </ul>
             </details>
           </li>
@@ -271,7 +272,8 @@ function Checks({ network, ctx, purposes, setPurpose, onTab }: { network: string
   const apply = useApply();
   // Nothing is checked until someone says what the network is for: a guess (from
   // its name, say) with green ticks next to it would be comfort nobody asked for.
-  const purpose = purposes[network];
+  // (hasOwn: a network may be named like something every object has, "constructor" say.)
+  const purpose = Object.hasOwn(purposes, network) ? purposes[network] : undefined;
   const checks = useMemo(() => (purpose ? isolationChecks(network, purpose, ctx, { purposes }) : []), [network, purpose, ctx, purposes]);
   const scored = checks.filter((c) => c.status !== 'info');
   const passed = scored.filter((c) => c.status === 'ok').length;
@@ -535,7 +537,13 @@ export function AccessMapTab({
 }) {
   const { ctx, staged, exposure, accessPoint } = useAccessContext({ fw, subnets, clients, uiZone });
   const networks = useMemo(() => localNetworks(ctx), [ctx]);
-  const [focus, setFocus] = useState<Place>(() => (initialFocus && parsePlace(initialFocus)) || defaultFocus(ctx));
+  // What a link asked for is shown only if it is one of this router's
+  // networks or known devices (the client list may still be loading):
+  // anything else, a look-alike name say, would get a map of nothing.
+  const [wanted, setFocus] = useState<Place | undefined>(() => (initialFocus ? parsePlace(initialFocus) : undefined));
+  const valid = (p: Place | undefined): p is Place =>
+    !!p && ((p.kind === 'network' && networks.includes(p.network)) || (p.kind === 'device' && clients.some((c) => c.mac === p.mac)));
+  const focus = valid(wanted) ? wanted : defaultFocus(ctx);
   const [selected, setSelected] = useState<string | undefined>();
   const [foldBlocked, setFoldBlocked] = useState(true);
   const [purposes, setPurpose] = usePurposes();

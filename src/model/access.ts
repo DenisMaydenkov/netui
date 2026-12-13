@@ -148,6 +148,8 @@ export interface AccessContext {
   wireless?: UciConfig;
   /** The network config: which networks are tunnels (routed, not bridged). */
   network?: UciConfig;
+  /** Networks that carry a default route right now: their zone is an internet zone. */
+  uplinkNetworks?: string[];
   /** The DHCP config: which networks hand out a content filter's DNS servers. */
   dhcp?: UciConfig;
   /** What changes reachability outside the firewall config (see Outside). */
@@ -369,7 +371,10 @@ function ifaceOf(m: Model, c: Client): WifiIface | undefined {
   const w = c.wireless;
   if (!w?.ssid) return undefined;
   const same = m.wifi.filter((i) => i.ssid === w.ssid);
-  return same.find((i) => i.band && i.band === w.band) ?? (same.length === 1 ? same[0] : undefined);
+  const band = same.filter((i) => i.band && i.band === w.band);
+  const pick = band.length ? band : same;
+  // Several interfaces could be the one (two radios on a band): only when they agree.
+  return pick.length && pick.every((i) => i.isolate === pick[0]!.isolate && i.bridgeIsolate === pick[0]!.bridgeIsolate) ? pick[0] : undefined;
 }
 
 /** Why two devices on one network cannot reach each other, or undefined when they can. */
@@ -379,7 +384,8 @@ function keptApart(m: Model, a: Client, b: Client): string | undefined {
   if (!ia || !ib || !a.wireless || !b.wireless) return undefined;
   // Different routers: the access point's uplink is a wired port.
   if ((a.wireless.ap?.mac ?? '') !== (b.wireless.ap?.mac ?? '')) return undefined;
-  if (ia === ib && ia.isolate) return `WiFi isolation on ${ia.ssid}${ia.band ? ` (${ia.band})` : ''} keeps devices on it apart.`;
+  // Isolation holds within one interface: two radios carrying the same name meet on the bridge.
+  if (ia === ib && ia.isolate && a.wireless.ifname === b.wireless.ifname) return `WiFi isolation on ${ia.ssid}${ia.band ? ` (${ia.band})` : ''} keeps devices on it apart.`;
   if (ia.bridgeIsolate && ib.bridgeIsolate) return `Bridge isolation on ${ia === ib ? ia.ssid : `${ia.ssid} and ${ib.ssid}`} keeps them apart.`;
   return undefined;
 }
@@ -495,7 +501,12 @@ function model(ctx: AccessContext): Model {
   const cached = models.get(ctx);
   if (cached) return cached;
   // A zone switched off does not exist for fw4: its networks are in no zone.
-  const zones = zoneList(ctx.fw).filter((z) => bool(ctx.fw[z.section]?.enabled, true));
+  const local = new Set(ctx.subnets.map((n) => n.network));
+  const zones = zoneList(ctx.fw)
+    .filter((z) => bool(ctx.fw[z.section]?.enabled, true))
+    // A zone that carries the default route and none of the local networks is
+    // the internet, whatever its name and with or without masquerading.
+    .map((z) => (!z.internet && z.networks.some((n) => ctx.uplinkNetworks?.includes(n)) && !z.networks.some((n) => local.has(n)) ? { ...z, internet: true } : z));
   const uplinks = zones.filter((z) => z.internet);
   const uplinkNames = new Set(uplinks.map((z) => z.name));
   const verdicts = sectionsOfType(ctx.fw, 'rule').filter((r) => enabled(r) && verdictOf(str(r.target)) !== undefined);
@@ -599,7 +610,7 @@ export function localNetworks(ctx: AccessContext): string[] {
   const out: string[] = [];
   for (const z of m.zones) {
     if (z.internet) continue;
-    for (const n of z.networks) if (!out.includes(n) && (known.has(n) || !n.endsWith('6'))) out.push(n);
+    for (const n of z.networks) if (!out.includes(n) && (known.has(n) || !(n.endsWith('6') && z.networks.includes(n.slice(0, -1))))) out.push(n);
   }
   // Networks with an address but no zone are still networks (the firewall's defaults apply).
   for (const s of ctx.subnets) if (!out.includes(s.network) && !m.uplinks.some((z) => z.networks.includes(s.network))) out.push(s.network);
@@ -674,7 +685,8 @@ function addrMatch(values: string[], e: End): Match {
       // known addresses; without any on record netui cannot tell.
       if (e.place.kind === 'network') m = 'partial';
       else if (e.ip6?.some((a) => a.toLowerCase() === v.toLowerCase().split('/')[0])) m = 'full';
-      else m = !e.ip6?.length || v.includes('/') ? 'unsure' : 'none';
+      // The neighbor table rarely lists every address a device uses: a miss proves nothing.
+      else m = 'unsure';
     } else {
       const c = parseCidr(v) ?? (isIPv4(v) ? { address: v, prefix: 32 } : null);
       if (!c) m = 'unsure';
@@ -682,7 +694,11 @@ function addrMatch(values: string[], e: End): Match {
         if (!e.subnet) m = 'unsure';
         else if (c.prefix <= e.subnet.prefix && inSubnet(e.subnet.address, c.address, c.prefix)) m = 'full';
         else m = inSubnet(c.address, e.subnet.address, e.subnet.prefix) ? 'partial' : 'none';
-      } else m = e.ips.some((ip) => inSubnet(ip, c.address, c.prefix)) ? 'full' : 'none';
+      } else {
+        // The address it has and the one reserved for it may differ: a rule for one is about part of it.
+        const hit = e.ips.filter((ip) => inSubnet(ip, c.address, c.prefix)).length;
+        m = hit === 0 ? 'none' : hit === e.ips.length ? 'full' : 'partial';
+      }
     }
     m = out(m);
     // A list of negations must all hold; a list of addresses needs one.
@@ -1075,18 +1091,30 @@ function forwardMatches(destIp: string, dest: End): boolean {
  */
 function withBlocks(f: ForwardInfo, hits: RuleHit[]): ForwardInfo {
   const inner = f.internal || f.external;
-  const blocked: number[] = [];
+  // Every port where a rule's span starts or ends inside the range begins a
+  // stretch with one verdict: check each stretch, not just the range's ends.
+  const edges = new Set<number>();
+  for (const h of hits) for (const [x, y] of span(h.opening.ports)) [x, y + 1].forEach((n) => edges.add(n));
+  const blocked: [number, number][] = [];
   let all = true;
   for (const proto of f.proto.split(' ')) {
     for (const [a, b] of span(inner)) {
-      for (const port of a === b ? [a] : [a, b]) {
-        if (ruleVerdict(hits, proto, port) === 'block') blocked.push(port);
+      const starts = [a, ...[...edges].filter((n) => n > a && n <= b)].sort((x, y) => x - y);
+      starts.forEach((from, i) => {
+        const to = (starts[i + 1] ?? b + 1) - 1;
+        if (ruleVerdict(hits, proto, from) === 'block') blocked.push([from, to]);
         else all = false;
-      }
+      });
     }
   }
   if (!blocked.length) return f;
-  return { ...f, blocked: all ? 'all' : [...new Set(blocked)].join(' ') };
+  const merged = blocked.sort((x, y) => x[0] - y[0]).reduce<[number, number][]>((acc, r) => {
+    const last = acc.at(-1);
+    if (last && r[0] <= last[1] + 1) last[1] = Math.max(last[1], r[1]);
+    else acc.push([...r]);
+    return acc;
+  }, []);
+  return { ...f, blocked: all ? 'all' : spec(merged) };
 }
 
 function forwardWhy(f: ForwardInfo, from: string, dest: End): Why[] {
@@ -1146,10 +1174,15 @@ function internetIn(m: Model, src: End, dest: End): Path {
   const upnpOn = !!dest.network && !!out?.upnp?.networks.includes(dest.network);
   for (const u of out?.upnp?.mappings ?? []) {
     if (!forwardMatches(u.ip, dest)) continue;
-    forwards.push({ section: '', name: `UPnP: ${u.name || 'opened by the device'}`, proto: u.proto, external: u.external, internal: u.internal, destIp: u.ip, srcZone: m.uplinks[0]?.name ?? 'wan', upnp: true });
+    forwards.push({ section: '', name: `UPnP: ${u.name || 'opened on request'}`, proto: u.proto, external: u.external, internal: u.internal, destIp: u.ip, srcZone: m.uplinks[0]?.name ?? 'wan', upnp: true });
   }
   const dmz = m.dmz.find((s) => forwardMatches(str(s.dest_ip) ?? '', dest));
-  const why: Why[] = forwards.flatMap((f) => (f.upnp ? [{ text: `${dest.place.kind === 'device' ? 'This device' : f.destIp} opened ${f.proto.toUpperCase()} port ${f.external} for itself (UPnP)${f.name.length > 6 ? `: ${f.name.slice(6)}` : ''}.` }] : forwardWhy(f, 'the internet', dest)));
+  // (Not "opened for itself": without secure mode a device can ask for a port to another device.)
+  const why: Why[] = forwards.flatMap((f) =>
+    f.upnp
+      ? [{ text: `A device asked for ${f.proto.toUpperCase()} port ${f.external} to be opened to ${dest.place.kind === 'device' ? 'this device' : f.destIp} (UPnP)${f.name.length > 6 && f.name !== 'UPnP: opened on request' ? `, calling it "${f.name.slice(6)}"` : ''}.` }]
+      : forwardWhy(f, 'the internet', dest),
+  );
   const unsure: Why[] = [...(routed?.unsure ?? [])];
   if (dmz) why.push({ text: 'The DMZ sends every IPv4 port no other forward or router service uses to this device.', section: dmz['.name'], tab: 'forwards' });
   // IPv6 forwards netui cannot pin on a device.
@@ -1239,6 +1272,16 @@ export function pathBetween(from: Place, to: Place, ctx: AccessContext): Path {
   }
   if (to.kind === 'device' && !dest.ip) {
     return blank('unknown', 'Can’t tell', 'none', [{ text: `${dest.label} has no address right now.` }]);
+  }
+  // Placed by its address, but on a WiFi that belongs to another network: netui cannot say where it is.
+  for (const e of [src, dest]) {
+    const ssid = e.client?.wireless?.ssid;
+    const nets = ssid ? m.wifi.filter((i) => i.ssid === ssid).flatMap((i) => i.networks) : [];
+    if (e.network && nets.length && !nets.includes(e.network)) {
+      return blank('unknown', 'Can’t tell', 'none', [
+        { text: `${e.label} has an address on ${networkLabel(e.network)} but is on the WiFi ${ssid}, which belongs to ${joinNames(nets.map(networkLabel))}: netui cannot tell which network's rules apply to it.` },
+      ]);
+    }
   }
   // A device with an address on the other network as well is on that network too.
   const leg = (c: Client | undefined, network: string | undefined) => !!network && !!c?.otherAddresses?.some((o) => o.network === network);
@@ -1692,7 +1735,7 @@ export function isTunnel(network: string, ctx: AccessContext): boolean {
 /** Networks someone marked as trusted. */
 function trustedNetworks(ctx: AccessContext, purposes: Record<string, Purpose | undefined>): string[] {
   // Only what someone chose: nothing about a network's purpose is assumed from its name.
-  return localNetworks(ctx).filter((n) => purposes[n] === 'trusted');
+  return localNetworks(ctx).filter((n) => Object.hasOwn(purposes, n) && purposes[n] === 'trusted');
 }
 
 export interface Check {
@@ -1709,17 +1752,42 @@ export interface Check {
 
 const NOT_REACHABLE: Level[] = ['none'];
 
-function blockFix(p: Path, fw: UciConfig, label: string): Check['fix'] | undefined {
-  // Within one zone, the zone's forward policy keeps both directions apart.
-  if (p.decided !== 'policy' || !p.cell || p.cell.locked || p.cell.via === 'zone-forward') return undefined;
-  const ops = cellOps(p.cell, 'block', fw);
+/**
+ * A fix changes a zone's policy or a forwarding between two zones. It is
+ * offered only when that is exactly what its label says: each zone involved
+ * holds one network (else the change would reach the zone's other networks
+ * too), and never within one zone (its forward policy cuts both ways).
+ */
+function fixable(p: Path, ctx: AccessContext): p is Path & { cell: PolicyCell } {
+  if (p.decided !== 'policy' || !p.cell || p.cell.locked || p.cell.via === 'zone-forward' || p.cell.via === 'default') return false;
+  const m = model(ctx);
+  const solo = (zone: string) => zone === ROUTER || (m.zones.find((z) => z.name === zone)?.networks.length ?? 0) <= 1 || !!m.zones.find((z) => z.name === zone)?.internet;
+  if (!solo(p.cell.src) || !solo(p.cell.dest)) return false;
+  // Closing the router to a zone can cut this browser off: only when netui
+  // knows which zone it is on (Policies asks first in the other cases).
+  if (p.cell.dest === ROUTER && ctx.uiZone === undefined) return false;
+  return true;
+}
+
+function blockFix(p: Path, ctx: AccessContext, label: string): Check['fix'] | undefined {
+  if (!fixable(p, ctx)) return undefined;
+  const ops = cellOps(p.cell, 'block', ctx.fw);
   return ops.length ? { label, ops, disruptive: true } : undefined;
 }
 
-function allowFix(p: Path, fw: UciConfig, label: string): Check['fix'] | undefined {
-  if (p.decided !== 'policy' || !p.cell || p.cell.locked) return undefined;
-  const ops = cellOps(p.cell, 'allow', fw);
+function allowFix(p: Path, ctx: AccessContext, label: string): Check['fix'] | undefined {
+  if (!fixable(p, ctx)) return undefined;
+  const ops = cellOps(p.cell, 'allow', ctx.fw);
   return ops.length ? { label, ops } : undefined;
+}
+
+/** The same op twice (two networks' fixes touching one forwarding) would fail on the second. */
+function dedupe(ops: UciOp[]): UciOp[] {
+  const seen = new Set<string>();
+  return ops.filter((o) => {
+    const k = JSON.stringify(o);
+    return !seen.has(k) && seen.add(k);
+  });
 }
 
 /** Why a path could not be fixed in one click. */
@@ -1730,6 +1798,7 @@ function noFixText(p: Path, from: string, to: string): string {
   }
   if (p.cell?.via === 'zone-forward') return `${from} and ${to} share a firewall zone. Give ${from} a zone of its own to keep them apart.`;
   if (p.cell?.locked) return p.cell.locked;
+  if (p.cell) return 'Change it under Policies: the firewall zones involved hold more than this network, or the change could cut this browser off, and Policies shows exactly what it affects.';
   return '';
 }
 
@@ -1760,7 +1829,7 @@ export function isolationChecks(
     const unknown = paths.filter((x) => x.p.level === 'unknown');
     if (open.length) {
       const x = open[0]!;
-      const fixes = open.map((o) => blockFix(o.p, fw, '')).filter((f): f is NonNullable<Check['fix']> => !!f);
+      const fixes = open.map((o) => blockFix(o.p, ctx, '')).filter((f): f is NonNullable<Check['fix']> => !!f);
       checks.push({
         id,
         status: 'warn',
@@ -1772,7 +1841,7 @@ export function isolationChecks(
         expected: { should: 'Blocked', is: 'Everything' },
         fix:
           fixes.length === open.length
-            ? { label: `Block ${name} → ${open.length === 1 ? networkLabel(x.n) : `${open.length} Networks`}`, ops: fixes.flatMap((f) => f.ops), disruptive: true }
+            ? { label: `Block ${name} → ${open.length === 1 ? networkLabel(x.n) : `${open.length} Networks`}`, ops: dedupe(fixes.flatMap((f) => f.ops)), disruptive: true }
             : undefined,
         tab: x.p.decided === 'rule' ? 'rules' : 'policies',
       });
@@ -1780,8 +1849,9 @@ export function isolationChecks(
       const ex = partly.map((x) => `${networkLabel(x.n)}: ${x.p.label}`);
       checks.push({
         id,
-        status: unknown.length ? 'info' : 'ok',
-        title,
+        // An exception is an opening: stated, not passed.
+        status: unknown.length || ex.length ? 'info' : 'ok',
+        title: ex.length ? title.replace(/ can't (start connections to|reach) /, (_, v: string) => ` can ${v === 'reach' ? 'reach' : 'start connections to'} part of `) : title,
         detail: [
           ex.length ? `Blocked except what you allowed: ${ex.join('; ')}.` : `Blocked by ${name}'s firewall policy.`,
           unknown.length ? `Not checked for ${joinNames(unknown.map((u) => networkLabel(u.n)))}: it depends on rules netui can't read.` : '',
@@ -1801,17 +1871,30 @@ export function isolationChecks(
         title: `${name} can open this router's settings page and SSH`,
         detail: `${name} may use everything on the router. A device that was taken over could try to sign in to the router, and from there reach everything.`,
         expected: { should: 'DNS, DHCP', is: 'Everything' },
-        fix: blockFix(router, fw, 'Allow Only DNS and DHCP'),
+        fix: blockFix(router, ctx, 'Allow Only DNS and DHCP'),
         tab: 'policies',
       });
       if (!checks.at(-1)!.fix) checks.at(-1)!.detail += ` ${noFixText(router, name, 'the router')}`;
     } else {
-      checks.push({
-        id: 'router',
-        status: 'ok',
-        title: `${name} can't open this router's settings`,
-        detail: router.level === 'none' ? 'The firewall opens nothing on the router to it, not even DNS.' : `The firewall lets it use ${router.label} on the router, nothing else.`,
-      });
+      // Addresses and names (DHCP, DNS) and the clock are what a network needs from its router; anything else is a door.
+      const basic = router.level === 'none' || (router.openings.length > 0 && router.openings.every((o) => o.ports && ranges(o.ports).every(([a, b]) => [53, 67, 68, 123, 546, 547].includes(a) && [53, 67, 68, 123, 546, 547].includes(b))));
+      checks.push(
+        basic
+          ? {
+              id: 'router',
+              status: 'ok',
+              title: `${name} can't open this router's settings`,
+              detail: router.level === 'none' ? 'The firewall opens nothing on the router to it, not even DNS.' : `The firewall lets it use ${router.label} on the router, nothing else.`,
+            }
+          : {
+              id: 'router',
+              status: router.level === 'unknown' ? 'info' : 'warn',
+              title: router.level === 'unknown' ? `What ${name} may use on this router: not checked` : `${name} can use more than DNS and DHCP on this router`,
+              detail: router.level === 'unknown' ? router.unsure.map((u) => u.text).join(' ') : `The firewall lets it use ${router.label} on the router. If that includes the settings page or SSH, a device that was taken over could try to sign in.`,
+              expected: router.level === 'unknown' ? undefined : { should: 'DNS, DHCP', is: router.label },
+              tab: 'rules',
+            },
+      );
     }
   };
 
@@ -1867,7 +1950,7 @@ export function isolationChecks(
       id: 'inbound',
       status: allowForwards && !inet.risky.length ? 'ok' : 'warn',
       title: allowForwards ? 'From the internet, only what you opened gets in' : `The internet can reach ${name}`,
-      detail: `${inet.label} to ${devices || 'some'} device${devices === 1 ? '' : 's'}${upnp ? `, ${upnp} of them opened by a device itself (UPnP)` : ''}.${risky}${allowForwards ? '' : ` A ${PURPOSES.find((p) => p.value === purpose)!.label.toLowerCase()} network should not be reachable from outside.`}`,
+      detail: `${inet.label} to ${devices || 'some'} device${devices === 1 ? '' : 's'}${upnp ? `, ${upnp} of them opened on a device's request (UPnP)` : ''}.${risky}${allowForwards ? '' : ` A ${PURPOSES.find((p) => p.value === purpose)!.label.toLowerCase()} network should not be reachable from outside.`}`,
       expected: allowForwards ? undefined : { should: 'Nothing', is: inet.label },
       tab: 'forwards',
     });
@@ -1876,7 +1959,7 @@ export function isolationChecks(
   const internetOut = () =>
     checks.push(
       out.level === 'none'
-        ? { id: 'internet', status: 'warn', title: `${name} can't reach the internet`, detail: out.why.map((w) => w.text).join(' '), fix: allowFix(out, fw, 'Allow Internet'), tab: 'policies' }
+        ? { id: 'internet', status: 'warn', title: `${name} can't reach the internet`, detail: out.why.map((w) => w.text).join(' '), fix: allowFix(out, ctx, 'Allow Internet'), tab: 'policies' }
         : { id: 'internet', status: 'ok', title: `${name} reaches the internet`, detail: out.why[0]?.text ?? '' },
     );
 
@@ -1890,7 +1973,7 @@ export function isolationChecks(
               status: 'warn',
               title: `${name} can't reach the internet`,
               detail: out.why.map((w) => w.text).join(' '),
-              fix: allowFix(out, fw, 'Allow Internet'),
+              fix: allowFix(out, ctx, 'Allow Internet'),
               tab: 'policies',
             },
       );
@@ -1910,7 +1993,7 @@ export function isolationChecks(
                 status: 'warn',
                 title: `${networkLabel(t)} can't manage the servers`,
                 detail: `Nothing on ${networkLabel(t)} can reach ${name}, so you can't open the servers' pages or SSH from there.`,
-                fix: allowFix(p, fw, `Allow ${networkLabel(t)} → ${name}`),
+                fix: allowFix(p, ctx, `Allow ${networkLabel(t)} → ${name}`),
                 tab: 'policies',
               }
             : { id: `manage-${t}`, status: 'ok', title: `${networkLabel(t)} can manage the servers`, detail: `${networkLabel(t)} → ${name}: ${p.label}.` },
@@ -1936,7 +2019,7 @@ export function isolationChecks(
             status: 'info',
             title: `${networkLabel(t)} can't reach ${name}`,
             detail: `Phones and computers on ${networkLabel(t)} can't control the devices directly; apps that go through the internet still work.`,
-            fix: allowFix(p, fw, `Allow ${networkLabel(t)} → ${name}`),
+            fix: allowFix(p, ctx, `Allow ${networkLabel(t)} → ${name}`),
           });
         }
       }
@@ -1949,7 +2032,7 @@ export function isolationChecks(
       const unsureIn = from.filter((x) => x.p.level === 'unknown');
       const notChecked = unsureIn.length ? ` Not checked for ${joinNames(unsureIn.map((x) => networkLabel(x.n)))}: it depends on rules netui can't read.` : '';
       if (others.length) {
-        const fixes = inbound.map((x) => blockFix(x.p, fw, '')).filter((f): f is NonNullable<Check['fix']> => !!f);
+        const fixes = inbound.map((x) => blockFix(x.p, ctx, '')).filter((f): f is NonNullable<Check['fix']> => !!f);
         checks.push(
           inbound.length
             ? {
@@ -1958,7 +2041,7 @@ export function isolationChecks(
                 title: `${joinNames(inbound.map((x) => networkLabel(x.n)))} can reach ${name}`,
                 detail: `${inbound.map((x) => `${networkLabel(x.n)}: ${x.p.label}`).join('; ')}. A work network is usually meant to be out of reach of everything else at home.${fixes.length === inbound.length ? '' : ` ${noFixText(inbound[0]!.p, networkLabel(inbound[0]!.n), name)}`}${notChecked}`,
                 expected: { should: 'Blocked', is: inbound[0]!.p.label },
-                fix: fixes.length === inbound.length ? { label: `Block ${inbound.length === 1 ? networkLabel(inbound[0]!.n) : `${inbound.length} Networks`} → ${name}`, ops: fixes.flatMap((f) => f.ops), disruptive: true } : undefined,
+                fix: fixes.length === inbound.length ? { label: `Block ${inbound.length === 1 ? networkLabel(inbound[0]!.n) : `${inbound.length} Networks`} → ${name}`, ops: dedupe(fixes.flatMap((f) => f.ops)), disruptive: true } : undefined,
                 tab: inbound[0]!.p.decided === 'rule' ? 'rules' : 'policies',
               }
             : {
@@ -2014,7 +2097,7 @@ export function isolationChecks(
         const p = pathBetween(me, net(t), ctx);
         checks.push(
           p.level === 'none'
-            ? { id: `reach-${t}`, status: 'warn', title: `Remote devices can't reach ${networkLabel(t)}`, detail: p.why.map((w) => w.text).join(' '), fix: allowFix(p, fw, `Allow ${name} → ${networkLabel(t)}`), tab: 'policies' }
+            ? { id: `reach-${t}`, status: 'warn', title: `Remote devices can't reach ${networkLabel(t)}`, detail: p.why.map((w) => w.text).join(' '), fix: allowFix(p, ctx, `Allow ${name} → ${networkLabel(t)}`), tab: 'policies' }
             : { id: `reach-${t}`, status: p.level === 'unknown' ? 'info' : 'ok', title: `Remote devices reach ${networkLabel(t)}`, detail: `${name} → ${networkLabel(t)}: ${p.label}.` },
         );
       }
@@ -2065,7 +2148,7 @@ export function isolationChecks(
               title: `${name} can reach the internet`,
               detail: `Devices that reach the internet can send out what they see and hear. ${out.why[0]?.text ?? ''}`,
               expected: { should: 'Blocked', is: out.label },
-              fix: blockFix(out, fw, 'Block Internet'),
+              fix: blockFix(out, ctx, 'Block Internet'),
               tab: 'policies',
             },
       );
@@ -2076,7 +2159,7 @@ export function isolationChecks(
         const p = pathBetween(net(t), me, ctx);
         checks.push(
           p.level === 'none'
-            ? { id: `manage-${t}`, status: 'warn', title: `${networkLabel(t)} can't reach ${name}`, detail: `Without internet, these devices are only useful from a network that reaches them.`, fix: allowFix(p, fw, `Allow ${networkLabel(t)} → ${name}`), tab: 'policies' }
+            ? { id: `manage-${t}`, status: 'warn', title: `${networkLabel(t)} can't reach ${name}`, detail: `Without internet, these devices are only useful from a network that reaches them.`, fix: allowFix(p, ctx, `Allow ${networkLabel(t)} → ${name}`), tab: 'policies' }
             : { id: `manage-${t}`, status: 'ok', title: `${networkLabel(t)} can reach ${name}`, detail: `${networkLabel(t)} → ${name}: ${p.label}.` },
         );
       }
@@ -2146,7 +2229,9 @@ export function forwardGroups(forwards: ForwardInfo[]): ForwardGroup[] {
   for (const f of forwards) {
     const first = f.external.split(/[\s,]+/)[0] ?? '';
     const s = (serviceOf(f.external) ?? serviceOf(first.split(/[-:]/)[0] ?? '') ?? 'Other').replace(/ \(\d+\)$/, '');
-    groups.set(s, [...(groups.get(s) ?? []), f]);
+    const g = groups.get(s);
+    if (g) g.push(f);
+    else groups.set(s, [f]);
   }
   return [...groups.entries()]
     .map(([service, fs]) => {

@@ -48,6 +48,9 @@ export function useAccessContext(base: { fw: UciConfig; subnets: Subnet[]; clien
   const ifaces = useInterfaces(false).data;
   const exposure = useWanExposure();
 
+  // Networks with a default route: their zone is the internet, whatever it is called.
+  const uplinkKey = (ifaces?.interface ?? []).filter((i) => i.up && i.route?.some((r) => r.mask === 0)).map((i) => i.interface).join();
+  const uplinkNetworks = useMemo(() => (uplinkKey ? uplinkKey.split(',') : []), [uplinkKey]);
   const zone = system ? str(sectionsOfType(system, 'system')[0]?.zonename) : undefined;
   // A minute's resolution is plenty for a pause or a bedtime.
   const minute = Math.floor(Date.now() / 60_000);
@@ -58,7 +61,8 @@ export function useAccessContext(base: { fw: UciConfig; subnets: Subnet[]; clien
       const nets = list(s?.internal_iface);
       out.upnp = {
         networks: nets.length ? nets : ['lan'],
-        mappings: (mappings ?? []).map((r) => ({ proto: r.proto.toLowerCase(), external: String(r.extport), internal: String(r.intport), ip: r.intaddr, name: r.descr })),
+        // (Any device on the network can ask for mappings: a flood of them must not slow the page down.)
+        mappings: (mappings ?? []).slice(0, 500).map((r) => ({ proto: r.proto.toLowerCase(), external: String(r.extport), internal: String(r.intport), ip: r.intaddr, name: r.descr })),
       };
     }
     if (tunnel && (tunnel.state === 'connected' || tunnel.state === 'connecting')) out.tunnel = true;
@@ -74,8 +78,8 @@ export function useAccessContext(base: { fw: UciConfig; subnets: Subnet[]; clien
   }, [fw, zone, minute, upnpd, mappings, tunnel?.state, opennds, network]);
 
   const ctx = useMemo<AccessContext>(
-    () => ({ fw, subnets, clients, uiZone, wireless, network, dhcp, outside }),
-    [fw, subnets, clients, uiZone, wireless, network, dhcp, outside],
+    () => ({ fw, subnets, clients, uiZone, wireless, network, dhcp, outside, uplinkNetworks }),
+    [fw, subnets, clients, uiZone, wireless, network, dhcp, outside, uplinkNetworks],
   );
   return {
     ctx,

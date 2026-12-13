@@ -264,7 +264,8 @@ const NETWORK_NAMES: Record<string, string> = { iot: 'IoT', vpnclient: 'VPN Serv
  * capitalized into "Wg0".
  */
 export function networkLabel(id: string): string {
-  const known = NETWORK_NAMES[id.toLowerCase()];
+  // (hasOwn: an id like "__proto__" must not read the object's own machinery.)
+  const known = Object.hasOwn(NETWORK_NAMES, id.toLowerCase()) ? NETWORK_NAMES[id.toLowerCase()] : undefined;
   if (known) return known;
   if (/^(lan|wan|wwan|vpn|dmz)\d*$/i.test(id)) return id.toUpperCase();
   if (/^iot\d+$/i.test(id)) return `IoT${id.slice(3)}`;

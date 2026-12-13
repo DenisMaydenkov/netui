@@ -315,7 +315,7 @@ function useWires(box: { current: HTMLDivElement | null }, wires: Wire[]) {
           const r = out.getBoundingClientRect();
           return { x: r.left - base.left + r.width / 2, y: r.top - base.top, r: 0 };
         }
-        const n = el.querySelector(`[data-node="${id}"]`);
+        const n = el.querySelector(`[data-node="${CSS.escape(id)}"]`);
         if (!n) return undefined;
         const r = n.getBoundingClientRect();
         return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2, r: r.height / 2 };

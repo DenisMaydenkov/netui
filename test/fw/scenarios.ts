@@ -148,6 +148,9 @@ export const SCENARIOS: Scenario[] = [
       redirect('friends', { src: 'wan', dest: 'dmz', proto: 'tcp', src_dport: '2222', src_ip: '198.51.100.7', dest_ip: ip(1, 1), dest_port: '22' }),
       redirect('all_udp', { src: 'wan', dest: 'dmz', proto: 'udp', dest_ip: ip(1, 1) }),
       redirect('lan_to_web', { src: 'lan', dest: 'dmz', proto: 'tcp', src_dport: '8443', dest_ip: ip(1, 0), dest_port: '443' }),
+      // A forwarded range with rules that block only its two ends.
+      rule('wan_no_dmz_ends', { src: 'wan', dest: 'dmz', proto: 'tcp', dest_port: '7000 7010', target: 'REJECT' }),
+      redirect('range', { src: 'wan', dest: 'dmz', proto: 'tcp', src_dport: '7000-7010', dest_ip: ip(1, 0) }),
       ...essentials('dmz'),
     ],
   },
