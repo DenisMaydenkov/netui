@@ -158,4 +158,23 @@ describe('theme', () => {
     expect(document.documentElement.dataset.theme).toBeUndefined();
     expect(localStorage.getItem('netui.theme')).toBeNull();
   });
+
+  it('closes the account menu after a choice, on a click elsewhere and on Escape', async () => {
+    resetRouter();
+    renderApp('#/');
+    const menu = (await screen.findByLabelText('Account')).closest('details')!;
+    menu.open = true;
+    fireEvent.click(within(menu).getByRole('tab', { name: 'Dark' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(menu.open).toBe(false);
+    menu.open = true;
+    fireEvent.mouseDown(menu.querySelector('div')!);
+    expect(menu.open).toBe(true);
+    fireEvent.mouseDown(document.body);
+    expect(menu.open).toBe(false);
+    menu.open = true;
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(menu.open).toBe(false);
+    fireEvent.click(within(menu).getByRole('tab', { name: 'System' }));
+  });
 });

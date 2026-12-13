@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Link, useLocation } from 'wouter-preact';
 import { useDevices, useInterfaces, useSystemBoard } from '../api/queries';
@@ -108,6 +108,22 @@ export function Shell({
   const board = useSystemBoard();
   const readOnly = !!getSession()?.readOnly;
   const [theme, chooseTheme] = useState<Theme>(getTheme);
+  // The account menu is a <details>: on its own it stays open until its
+  // avatar is clicked again. Close it on a click elsewhere and on Escape.
+  const account = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: Event) => {
+      const d = account.current;
+      if (!d?.open) return;
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !d.contains(e.target as Node)) d.open = false;
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, []);
 
   return (
     <div class="flex h-screen overflow-hidden">
@@ -164,7 +180,14 @@ export function Shell({
           <UpdatePill />
           <InternetStatus />
           <Notifications />
-          <details class="relative">
+          <details
+            class="relative"
+            ref={account}
+            // Choosing anything in the menu closes it (the theme too: the page changing is the feedback).
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest('a, button') && !(e.target as HTMLElement).closest('summary')) e.currentTarget.open = false;
+            }}
+          >
             <summary
               class="flex size-7 cursor-pointer list-none items-center justify-center rounded-full bg-linear-to-br from-accent to-live text-xs font-semibold text-white uppercase [&::-webkit-details-marker]:hidden"
               title={`Signed in as ${username}${readOnly ? ' (read-only)' : ''}`}

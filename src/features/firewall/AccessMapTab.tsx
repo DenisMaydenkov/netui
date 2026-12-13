@@ -282,8 +282,17 @@ function Checks({ network, ctx, purposes, setPurpose, onTab }: { network: string
         )
       }
     >
-      <div class="mb-3 flex flex-wrap items-end gap-3">
-        <Field label={`What is ${name} for?`} stacked>
+      <div class="mb-1 flex flex-wrap items-start gap-3">
+        <div class="w-full max-w-sm">
+        <Field
+          label={`What is ${name} for?`}
+          stacked
+          hint={
+            purpose
+              ? `${PURPOSES.find((p) => p.value === purpose)!.hint}.${chosen ? '' : ' A guess from its name: choose one to keep it.'}`
+              : 'netui checks the firewall against what you choose.'
+          }
+        >
           {(id) => (
             <select id={id} class="input min-w-48" value={purpose ?? ''} onChange={(e) => setPurpose(network, e.currentTarget.value as Purpose)}>
               {!purpose && <option value="">Choose…</option>}
@@ -295,12 +304,9 @@ function Checks({ network, ctx, purposes, setPurpose, onTab }: { network: string
             </select>
           )}
         </Field>
-        <span class="pb-2 text-xs text-muted">
-          {purpose ? PURPOSES.find((p) => p.value === purpose)!.hint : 'netui checks the firewall against it.'}
-          {purpose && !chosen && ' · a guess from its name; pick to keep it'}
-        </span>
+        </div>
         {fixes.length > 1 && (
-          <Button variant="primary" class="ml-auto" disabled={apply.busy} onClick={() => void apply.start(fixes.flatMap((c) => c.fix!.ops), { ...PLAN, disruptive: true })}>
+          <Button variant="primary" class="mt-8 ml-auto" disabled={apply.busy} onClick={() => void apply.start(fixes.flatMap((c) => c.fix!.ops), { ...PLAN, disruptive: true })}>
             Fix {fixes.length} Issues
           </Button>
         )}
@@ -557,9 +563,8 @@ export function AccessMapTab({
 
   return (
     <div class="space-y-4">
-      <div class="flex flex-wrap items-end gap-3">
+      <div class="max-w-xs">
         <FocusPicker value={focus} onChange={(p) => pick(p)} networks={networks} clients={clients} />
-        <p class="pb-2 text-xs text-muted">Arrows point the way a connection starts. Replies always come back.</p>
       </div>
       {staged && (
         <Banner tone="warn" role="status">
@@ -602,6 +607,7 @@ export function AccessMapTab({
             }}
           />
           <AccessLegend />
+          <p class="mt-2 text-center text-xs text-muted">Arrows point the way a connection starts. Replies always come back.</p>
         </Card>
       </div>
       <div class="grid items-start gap-4 xl:grid-cols-2">
