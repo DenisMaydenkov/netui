@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Link, useLocation } from 'wouter-preact';
-import { useDevices, useInterfaces, useSystemBoard } from '../api/queries';
+import { useInterfaces, useSystemBoard } from '../api/queries';
 import { getSession } from '../api/ubus';
 import { NETUI_VERSION, useNetuiUpdate } from '../api/update';
 import { getTheme, setTheme, type Theme } from '../lib/theme';
-import { findUplink, uplinkOnline } from '../model/network';
+import { useWayOut } from '../model/wayOut';
 import {
   IconAccessPoint,
   IconClients,
@@ -58,15 +58,18 @@ function RailLink({ href, label, active, children }: { href: string; label: stri
 }
 
 function InternetStatus() {
+  // The same answer as the Dashboard's headline (model/wayOut): a VPN
+  // service that dropped with its kill switch on is "Offline" here too.
   const q = useInterfaces();
-  const devices = useDevices(10_000);
-  const up = q.data ? findUplink(q.data) : undefined;
+  const way = useWayOut();
   if (!q.data) return null;
-  const online = uplinkOnline(up, devices.data);
   return (
-    <span class="hidden h-7 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs font-medium sm:inline-flex">
-      <Dot tone={online ? 'ok' : 'bad'} pulse={online} />
-      {online ? 'Internet' : 'Offline'}
+    <span
+      title={way.say}
+      class="hidden h-7 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs font-medium sm:inline-flex"
+    >
+      <Dot tone={way.tone} pulse={way.online} />
+      {way.pill}
     </span>
   );
 }

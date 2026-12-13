@@ -25,7 +25,8 @@ describe('Firewall & Security', () => {
     const row = (await screen.findByText('Web server')).closest('tr')!;
     expect(row.textContent).toContain('8080');
     expect(row.textContent).toContain('10.231.1.128:80');
-    expect(row.textContent).toContain('laptop');
+    // The device's name comes with the client list, which may arrive after the forwards.
+    await waitFor(() => expect(row.textContent).toContain('laptop'));
   });
 
   it('creates a port forward into the LAN zone', async () => {

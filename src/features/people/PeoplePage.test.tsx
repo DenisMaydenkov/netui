@@ -25,7 +25,7 @@ describe('People', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add Person/ }));
     const drawer = await screen.findByRole('complementary', { name: 'Add Person' });
     fireEvent.input(within(drawer).getByLabelText('Name'), { target: { value: 'Sam' } });
-    fireEvent.click(within(drawer).getByText('laptop').closest('label')!.querySelector('input')!);
+    fireEvent.click((await within(drawer).findByText('laptop')).closest('label')!.querySelector('input')!);
     fireEvent.click(within(drawer).getByRole('switch', { name: /Internet off at night/ }));
     fireEvent.click(within(drawer).getByRole('button', { name: 'Add Person' }));
     const dialog = await review();

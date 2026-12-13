@@ -1,13 +1,14 @@
 import { useMemo } from 'preact/hooks';
 import { lazy, Suspense } from 'preact/compat';
 import { Link } from 'wouter-preact';
-import { firstError, useInterfaces, useManagedDevices, useSystemBoard, useSystemInfo, useThroughput, useUci } from '../../api/queries';
-import { PROTO_LABEL, findUplink, lanUplink, networkLabel, normalizeSystem, uplinkOnline, wanNetworks } from '../../model/network';
+import { firstError, useInterfaces, useManagedDevices, useSystemBoard, useSystemInfo, useThroughput } from '../../api/queries';
+import { PROTO_LABEL, findUplink, networkLabel, normalizeSystem } from '../../model/network';
 import { clientAddresses, displayName, isOffline, type Client, clientsShowing } from '../../model/clients';
 import { averageExperience } from '../../model/experience';
 import { topClientsByUsage } from '../../model/traffic';
 import { collapseRepeats, relativeTime, type NetEvent } from '../../model/events';
 import { useSpeedTest } from '../../api/speedtest';
+import { useWayOut } from '../../model/wayOut';
 import { useClientDetails, useClients, useEvents, useSwitch } from '../../model/hooks';
 import { buildTopology } from '../../model/topology';
 import type { SwitchPort } from '../../model/ports';
@@ -28,6 +29,7 @@ import {
   IconPower,
   IconPulse,
   IconRouter,
+  IconVpn,
   IconWifi,
 } from '../../components/icons';
 import { PortPanel, PortTile } from '../../components/PortTile';
@@ -77,39 +79,38 @@ const presentClients = (clients: Client[]) => clients.filter((c) => !isOffline(c
 function Hero() {
   const ifaces = useInterfaces();
   const board = useSystemBoard();
-  const uplink = ifaces.data ? findUplink(ifaces.data) : undefined;
-  // An access point reaches the internet through a LAN network (another router's).
-  const firewall = useUci('firewall');
-  const viaLan = !!ifaces.data && !!lanUplink(ifaces.data, wanNetworks(firewall.data));
+  // The internet connection, and what changes the answer on top of it: the
+  // VPN service, multi-WAN, an access point's LAN uplink (model/wayOut).
+  const way = useWayOut();
+  const { uplink, viaLan } = way;
   // From the router's view the WAN port receives downloads.
   const tp = useThroughput(uplink?.device);
-  const online = uplinkOnline(uplink, tp.query.data);
+  const online = way.online;
   const { clients, isPending } = useClients();
   const here = presentClients(clients);
   const aps = useManagedDevices().data ?? [];
   const known = !!ifaces.data;
   const label = uplink ? networkLabel(uplink.name) : 'WAN';
+  const tone = !known ? 'ok' : way.tone;
 
-  const say = !known
-    ? 'Checking the connection…'
-    : `${online ? (viaLan ? `Online through ${label}` : 'Your internet is up') : 'Your internet is down'}${
-        isPending ? '' : online ? `, ${plural(here.length, 'device')} connected` : ''
-      }`;
+  const say = `${way.say}${known && online && !isPending ? `${way.say.includes(':') ? '. ' : ', '}${plural(here.length, 'device')} connected` : ''}`;
 
   return (
     <section
       aria-label="Internet connection"
       class={cx(
         'grid items-center gap-6 rounded-lg border border-line px-6 py-5 shadow-card lg:col-span-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]',
-        known && !online
+        tone === 'bad'
           ? 'bg-[linear-gradient(120deg,var(--bad-soft),var(--surface)_70%)]'
-          : 'bg-[linear-gradient(120deg,var(--accent-soft),var(--live-soft)_55%,var(--surface))]',
+          : tone === 'warn'
+            ? 'bg-[linear-gradient(120deg,var(--warn-soft),var(--surface)_70%)]'
+            : 'bg-[linear-gradient(120deg,var(--accent-soft),var(--live-soft)_55%,var(--surface))]',
       )}
     >
       <div class="min-w-0">
         {known && (
-          <div class={cx('flex items-center gap-2 text-[13px] font-semibold', online ? 'text-ok' : 'text-bad')}>
-            <Dot tone={online ? 'ok' : 'bad'} pulse={online} />
+          <div class={cx('flex items-center gap-2 text-[13px] font-semibold', tone === 'ok' ? 'text-ok' : tone === 'warn' ? 'text-warn' : 'text-bad')}>
+            <Dot tone={tone} pulse={online} />
             {online ? (uplink?.uptime != null ? `Online for ${formatDuration(uplink.uptime)}` : 'Online') : 'Offline'}
           </div>
         )}
@@ -124,6 +125,11 @@ function Hero() {
             {!viaLan && uplink.proto && ` · ${PROTO_LABEL[uplink.proto] ?? uplink.proto}`}
           </p>
         )}
+        {way.notes.map((n) => (
+          <p key={n} class="mt-0.5 text-muted">
+            {n}
+          </p>
+        ))}
         <div class="mt-4 flex gap-8">
           {SERIES.map((s, i) => (
             <div key={s.label}>
@@ -136,7 +142,7 @@ function Hero() {
           ))}
         </div>
       </div>
-      <NetworkPath online={known && online} gateway={board.data?.hostname ?? 'Gateway'} clients={here} aps={aps} />
+      <NetworkPath online={known && online} wanUp={known && !!uplink?.up && !!uplink.gateway} vpn={way.vpnNode} gateway={board.data?.hostname ?? 'Gateway'} clients={here} aps={aps} />
     </section>
   );
 }
@@ -158,6 +164,8 @@ const W = 600;
 const H = 168;
 const INTERNET_X = 36;
 const GATEWAY_X = 220;
+/** The VPN service, between the two, when every device goes through it. */
+const VPN_X = 128;
 const BRANCH_X = 420;
 const MID_Y = 70;
 
@@ -168,11 +176,17 @@ const MID_Y = 70;
  */
 function NetworkPath({
   online,
+  wanUp,
+  vpn,
   gateway,
   clients,
   aps,
 }: {
   online: boolean;
+  /** The internet connection itself (with a VPN service in between, it can be up while devices are cut off). */
+  wanUp: boolean;
+  /** The VPN service, when every device's traffic goes through it: a stop between the internet and the gateway. */
+  vpn?: { up: boolean | undefined };
   gateway: string;
   clients: Client[];
   aps: { mac: string; name: string; online: boolean }[];
@@ -247,12 +261,19 @@ function NetworkPath({
     <div class="relative hidden h-[168px] sm:block" aria-hidden="true">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" class="absolute inset-0 size-full" fill="none" stroke-width="2">
         {[
-          {
-            d: curve(INTERNET_X, MID_Y, GATEWAY_X, MID_Y),
-            up: online,
-            busy: online,
-            color: 'var(--accent)',
-          },
+          ...(vpn
+            ? [
+                { d: curve(INTERNET_X, MID_Y, VPN_X, MID_Y), up: wanUp, busy: wanUp && vpn.up !== false, color: 'var(--accent)' },
+                { d: curve(VPN_X, MID_Y, GATEWAY_X, MID_Y), up: vpn.up !== false, busy: online, color: 'var(--accent)' },
+              ]
+            : [
+                {
+                  d: curve(INTERNET_X, MID_Y, GATEWAY_X, MID_Y),
+                  up: online,
+                  busy: online,
+                  color: 'var(--accent)',
+                },
+              ]),
           ...branches.map((b, i) => ({
             d: curve(GATEWAY_X, MID_Y, BRANCH_X, ys[i]!),
             up: b.up,
@@ -271,7 +292,17 @@ function NetworkPath({
           </g>
         ))}
       </svg>
-      <PathNode style={at(INTERNET_X, MID_Y)} href="/settings/internet" icon={<IconGlobe size={18} />} label="Internet" up={online} />
+      <PathNode style={at(INTERNET_X, MID_Y)} href="/settings/internet" icon={<IconGlobe size={18} />} label="Internet" up={vpn ? wanUp : online} />
+      {vpn && (
+        <PathNode
+          style={at(VPN_X, MID_Y)}
+          href="/settings/vpn"
+          icon={<IconVpn size={18} />}
+          label="VPN Service"
+          sub={vpn.up === undefined ? undefined : vpn.up ? 'Connected' : 'Down'}
+          up={vpn.up !== false}
+        />
+      )}
       <PathNode style={at(GATEWAY_X, MID_Y)} href="/topology" icon={<IconRouter size={18} />} label={gateway} sub="Gateway" up main />
       {branches.map((b, i) => (
         <PathNode key={b.key} style={at(BRANCH_X, ys[i]!)} href={b.href} state={b.state} icon={b.icon} label={b.label} sub={b.sub} up={b.up} side />
