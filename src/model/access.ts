@@ -116,6 +116,8 @@ export interface AccessContext {
   clients: Client[];
   /** The zone this browser reaches the router through: fixes never cut it off. */
   uiZone?: string;
+  /** The wireless config, for WiFi client isolation between devices on one network. */
+  wireless?: UciConfig;
 }
 
 // ---------------------------------------------------------------------------
@@ -254,6 +256,79 @@ interface Model {
   routerForwards: ForwardInfo[];
   /** Include files and zone options netui does not interpret. */
   unread: Why[];
+  wifi: WifiIface[];
+}
+
+// ---------------------------------------------------------------------------
+// WiFi client isolation
+//
+// Two wifi-iface options keep devices on one network apart (netifd 25.12,
+// system_bridge_set_wireless / system_bridge_addif):
+//   isolate         hostapd's ap_isolate plus no hairpin on the bridge port:
+//                   devices on the same WiFi interface (one SSID on one band
+//                   of one router) cannot reach each other. Wired devices,
+//                   the other band and other routers' WiFi still can.
+//   bridge_isolate  the bridge port is isolated: no traffic between two
+//                   isolated ports (or back out the same one).
+// Access points get the gateway's wifi-iface options with sync, so the
+// gateway's settings stand for theirs.
+
+interface WifiIface {
+  ssid: string;
+  /** "2.4 GHz", "5 GHz", "6 GHz" (as clients carry it), when known. */
+  band?: string;
+  networks: string[];
+  isolate: boolean;
+  bridgeIsolate: boolean;
+}
+
+const BAND_NAME: Record<string, string> = { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz', '60g': '60 GHz' };
+
+function wifiIfaces(wireless: UciConfig | undefined): WifiIface[] {
+  if (!wireless) return [];
+  const radios = new Map(sectionsOfType(wireless, 'wifi-device').map((d) => [d['.name'], d]));
+  return sectionsOfType(wireless, 'wifi-iface')
+    .filter((s) => (str(s.mode) ?? 'ap') === 'ap' && str(s.disabled) !== '1' && str(s.ssid))
+    .map((s) => {
+      const dev = str(s.device) ?? '';
+      const r = radios.get(dev);
+      const hw = str(r?.hwmode);
+      const code = str(r?.band) ?? /^netui_aps_(\w+)$/.exec(dev)?.[1] ?? (hw === '11a' ? '5g' : hw === '11g' || hw === '11b' ? '2g' : undefined);
+      return {
+        ssid: str(s.ssid)!,
+        band: code ? BAND_NAME[code] : undefined,
+        networks: list(s.network),
+        isolate: bool(s.isolate, false),
+        bridgeIsolate: bool(s.bridge_isolate, false),
+      };
+    });
+}
+
+function ifaceOf(m: Model, c: Client): WifiIface | undefined {
+  const w = c.wireless;
+  if (!w?.ssid) return undefined;
+  const same = m.wifi.filter((i) => i.ssid === w.ssid);
+  return same.find((i) => i.band && i.band === w.band) ?? (same.length === 1 ? same[0] : undefined);
+}
+
+/** Why two devices on one network cannot reach each other, or undefined when they can. */
+function keptApart(m: Model, a: Client, b: Client): string | undefined {
+  const ia = ifaceOf(m, a);
+  const ib = ifaceOf(m, b);
+  if (!ia || !ib || !a.wireless || !b.wireless) return undefined;
+  // Different routers: the access point's uplink is a wired port.
+  if ((a.wireless.ap?.mac ?? '') !== (b.wireless.ap?.mac ?? '')) return undefined;
+  if (ia === ib && ia.isolate) return `WiFi isolation on ${ia.ssid}${ia.band ? ` (${ia.band})` : ''} keeps devices on it apart.`;
+  if (ia.bridgeIsolate && ib.bridgeIsolate) return `Bridge isolation on ${ia === ib ? ia.ssid : `${ia.ssid} and ${ib.ssid}`} keeps them apart.`;
+  return undefined;
+}
+
+/** The isolated WiFi on a network, as a sentence, or undefined. */
+function isolationNote(m: Model, network: string): string | undefined {
+  const on = m.wifi.filter((i) => i.networks.includes(network) && (i.isolate || i.bridgeIsolate));
+  if (!on.length) return undefined;
+  const names = [...new Set(on.map((i) => i.ssid))];
+  return `WiFi isolation is on for ${names.join(', ')}: devices on the same WiFi band of one router can't reach each other. Wired devices, the other band and devices on other access points still can.`;
 }
 
 const VERDICTS = new Set(['ACCEPT', 'REJECT', 'DROP']);
@@ -338,7 +413,7 @@ function model(ctx: AccessContext): Model {
       }
     }
   }
-  const m: Model = { ctx, zones, uplinks, matrix: policyMatrix(ctx.fw, ctx.uiZone), rules, forwards, dmz, routerForwards, unread };
+  const m: Model = { ctx, zones, uplinks, matrix: policyMatrix(ctx.fw, ctx.uiZone), rules, forwards, dmz, routerForwards, unread, wifi: wifiIfaces(ctx.wireless) };
   models.set(ctx, m);
   return m;
 }
@@ -785,6 +860,8 @@ export function pathBetween(from: Place, to: Place, ctx: AccessContext): Path {
     return blank('none', 'Blocked', 'rule', [{ text: `${src.label} is blocked from the network (Blocked Devices).`, section: src.client.block.section, tab: 'rules' }]);
   }
   if (src.network && src.network === dest.network) {
+    const apart = src.client && dest.client ? keptApart(m, src.client, dest.client) : undefined;
+    if (apart) return blank('none', 'Kept apart', 'same', [{ text: `Both are on ${networkLabel(src.network)}. ${apart}` }]);
     return blank('same', 'Same network', 'same', [
       { text: `Both are on ${networkLabel(src.network)}. Devices on one network reach each other directly; the firewall is not involved.` },
     ]);
@@ -835,6 +912,8 @@ export interface Row {
   /** "9 devices", "Same network", ... */
   sub?: string;
   path: Path;
+  /** The focus's own network: devices next to it, not a network of its own. */
+  peers?: boolean;
 }
 
 export interface FocusView {
@@ -882,6 +961,24 @@ export function focusView(place: Place, ctx: AccessContext): FocusView {
       if (!self.network || !peers.length) return undefined;
       const name = networkLabel(self.network);
       const first = displayName(peers[0]!);
+      const why: Why[] = [{ text: `Devices on ${name} talk to each other directly, without the firewall.` }];
+      let path: Path;
+      if (place.kind === 'device' && self.client) {
+        const apart = peers.map((p) => ({ p, why: keptApart(m, self.client!, p) })).filter((x) => x.why);
+        if (!apart.length) path = blank('same', 'Not filtered', 'same', why);
+        else {
+          const reach = peers.length - apart.length;
+          const who = apart.length === 1 ? displayName(apart[0]!.p) : reach ? `${apart.length} of them` : `the other ${apart.length}`;
+          why.push({ text: `${apart[0]!.why} ${self.label} and ${who} can't reach each other${reach ? `; the other ${reach} can` : ''}.` });
+          path = reach
+            ? blank('some', `${reach} of ${peers.length} devices`, 'same', why)
+            : blank('none', 'Kept apart', 'same', why);
+        }
+      } else {
+        const note = isolationNote(m, self.network);
+        path = note ? blank('some', 'Partly', 'same', [...why, { text: note }]) : blank('same', 'Not filtered', 'same', why);
+      }
+      path.why.push({ text: 'To keep a device apart from the others, give it a network of its own.' });
       return {
         place: net(self.network),
         title: place.kind === 'device' ? `Other ${name} devices` : 'Each other',
@@ -891,10 +988,8 @@ export function focusView(place: Place, ctx: AccessContext): FocusView {
               ? first
               : `${first} and ${peers.length - 1} other${peers.length === 2 ? '' : 's'}`
             : `${countText(peers.length)} on ${name}`,
-        path: blank('same', 'Not filtered', 'same', [
-          { text: `Devices on ${name} reach each other directly; the firewall is not involved.` },
-          { text: `To keep a device apart from the others, give it a network of its own.` },
-        ]),
+        path,
+        peers: true,
       };
     };
     incoming.push({ place: INTERNET, title: 'Internet', sub: 'Anyone', path: pathBetween(INTERNET, place, ctx) });
@@ -927,7 +1022,7 @@ function summarize(place: Place, self: End, incoming: Row[], outgoing: Row[]): S
   if (inet && (inet.level === 'some' || inet.level === 'all')) facts.push({ tone: 'warn', text: inet.level === 'all' ? 'Open to the internet · every port' : `Open to the internet · ${inet.label}` });
   for (const r of inet?.risky ?? []) facts.push({ tone: 'warn', text: `${r} open to anyone` });
 
-  const locals = outgoing.filter((r) => r.place.kind === 'network' && r.path.level !== 'same');
+  const locals = outgoing.filter((r) => r.place.kind === 'network' && !r.peers);
   const reach = locals.filter((r) => r.path.level === 'all' || r.path.level === 'some');
   const unknown = [...incoming, ...outgoing].filter((r) => r.path.level === 'unknown' || r.path.unsure.length);
   let second: string;
@@ -944,7 +1039,7 @@ function summarize(place: Place, self: End, incoming: Row[], outgoing: Row[]): S
   }
 
   const who = place.kind === 'device' ? 'It' : 'Its devices';
-  const reachers = incoming.filter((r) => r.place.kind === 'network' && r.path.level !== 'none' && r.path.level !== 'same' && r.path.level !== 'unknown');
+  const reachers = incoming.filter((r) => r.place.kind === 'network' && !r.peers && r.path.level !== 'none' && r.path.level !== 'unknown');
   const detail = [
     reachers.length ? `${joinNames(reachers.map((r) => r.title))} can reach ${place.kind === 'device' ? 'it' : 'them'}.` : 'None of your other networks can reach it.',
     locals.length && !reach.length
@@ -1049,7 +1144,8 @@ export function accessGrid(ctx: AccessContext, opts: { foldAbove?: number; unfol
           const inner = path(net(row.members[0]!), net(row.members[1]!));
           return { ...inner, label: inner.level === 'none' ? 'Kept apart' : inner.label };
         }
-        return blank('same', 'Same network', 'same');
+        const note = row.place.kind === 'network' ? isolationNote(model(ctx), row.place.network) : undefined;
+        return note ? blank('same', 'WiFi kept apart', 'same', [{ text: note }]) : blank('same', 'Same network', 'same');
       }
       return path(row.place, col.place);
     },
@@ -1332,8 +1428,13 @@ export function isolationChecks(
     checks.push({
       id: 'peers',
       status: 'info',
-      title: `Devices on ${name} can reach each other`,
-      detail: 'Devices on one network talk directly, past the firewall. Give a device its own network if it must be kept apart from the others.',
+      title: isolationNote(model(ctx), network) ? `Devices on ${name} can partly reach each other` : `Devices on ${name} can reach each other`,
+      detail: [
+        'Devices on one network talk directly, past the firewall. Give a device its own network if it must be kept apart from the others.',
+        isolationNote(model(ctx), network),
+      ]
+        .filter(Boolean)
+        .join(' '),
     });
   }
   return checks;

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { UciConfig } from '../../api/types';
 import { useApply } from '../../api/useApply';
+import { useUci } from '../../api/queries';
 import { AccessDiagram, AccessLegend, EdgeLabel } from '../../components/AccessDiagram';
 import { accessNodes, edgeKind, rowsOf } from '../../components/accessNodes';
 import { IconCheckCircle, IconGlobe, IconNetwork, IconSearch, IconShield, IconWarning } from '../../components/icons';
@@ -489,7 +490,10 @@ export function AccessMapTab({
   initialFocus?: string;
   onTab: (t: AccessTabLink) => void;
 }) {
-  const ctx = useMemo<AccessContext>(() => ({ fw, subnets, clients, uiZone }), [fw, subnets, clients, uiZone]);
+  // WiFi client isolation keeps devices on one network apart; without the
+  // wireless config (still loading, or no WiFi) the map simply leaves it out.
+  const wireless = useUci('wireless').data;
+  const ctx = useMemo<AccessContext>(() => ({ fw, subnets, clients, uiZone, wireless }), [fw, subnets, clients, uiZone, wireless]);
   const networks = useMemo(() => localNetworks(ctx), [ctx]);
   const [focus, setFocus] = useState<Place>(() => (initialFocus && parsePlace(initialFocus)) || defaultFocus(ctx));
   const [selected, setSelected] = useState<string | undefined>();
@@ -561,7 +565,7 @@ export function AccessMapTab({
               const rows = rowsOf(s === 'in' ? v.incoming : v.outgoing, k);
               const only = rows.length === 1 ? rows[0] : undefined;
               // A second click on a network or device moves the focus to it.
-              if (sel === `${s}:${k}` && only && (only.place.kind === 'network' || only.place.kind === 'device') && only.path.level !== 'same') pick(only.place);
+              if (sel === `${s}:${k}` && only && (only.place.kind === 'network' || only.place.kind === 'device') && !only.peers) pick(only.place);
               else setSelected(`${s}:${k}`);
             }}
           />

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import type { UciConfig } from '../../api/types';
+import { useUci } from '../../api/queries';
 import { AccessList, EdgeLabel } from '../../components/AccessDiagram';
 import { accessNodes, edgeKind, rowsOf } from '../../components/accessNodes';
 import { Pill } from '../../components/ui';
@@ -10,7 +11,8 @@ import type { Subnet } from '../../model/network';
 
 /** The client panel's Access tab: who can reach this device and what it can reach, as two lists. */
 export function AccessTab({ c, fw, subnets, clients }: { c: Client; fw: UciConfig; subnets: Subnet[]; clients: Client[] }) {
-  const ctx = useMemo<AccessContext>(() => ({ fw, subnets, clients }), [fw, subnets, clients]);
+  const wireless = useUci('wireless').data;
+  const ctx = useMemo<AccessContext>(() => ({ fw, subnets, clients, wireless }), [fw, subnets, clients, wireless]);
   const v = useMemo(() => focusView(dev(c.mac), ctx), [c.mac, ctx]);
   const [sel, setSel] = useState<string | undefined>();
   const left = accessNodes(v.incoming, 'in', clients);

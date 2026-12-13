@@ -338,3 +338,69 @@ describe('isolationChecks', () => {
     expect(k.detail).toMatch(/share a firewall zone/);
   });
 });
+
+describe('WiFi client isolation', () => {
+  const wireless = cfg([
+    ['radio0', 'wifi-device', { band: '5g' }],
+    ['radio1', 'wifi-device', { band: '2g' }],
+    ['g5', 'wifi-iface', { device: 'radio0', mode: 'ap', ssid: 'Guests', network: 'guest', isolate: '1' }],
+    ['g2', 'wifi-iface', { device: 'radio1', mode: 'ap', ssid: 'Guests', network: 'guest', isolate: '1' }],
+    ['h5', 'wifi-iface', { device: 'radio0', mode: 'ap', ssid: 'Home', network: 'lan' }],
+  ]);
+  const wifi = (ssid: string, band: string, ap?: string): Client['wireless'] => ({
+    ifname: 'phy0-ap0',
+    ssid,
+    band,
+    signal: -50,
+    rxRate: 100,
+    txRate: 100,
+    ...(ap ? { ap: { mac: ap, name: 'Office AP' } } : {}),
+  });
+  const guest = (n: number, extra: Partial<Client>): Client => ({ ...client(`bb:00:00:00:00:0${n}`, `guest-${n}`, `10.0.30.${10 + n}`, 'guest'), ...extra });
+  const a = guest(1, { wireless: wifi('Guests', '5 GHz') });
+  const b = guest(2, { wireless: wifi('Guests', '5 GHz') });
+  const c = guest(3, { wireless: wifi('Guests', '2.4 GHz') });
+  const d = guest(4, {});
+  const e = guest(5, { wireless: wifi('Guests', '5 GHz', 'cc:00:00:00:00:01') });
+  const wctx = (w: UciConfig = wireless): AccessContext => ({ fw: serverHome(), subnets, clients: [a, b, c, d, e, laptop], wireless: w });
+
+  it('keeps devices on the same isolated WiFi interface apart, nobody else', () => {
+    expect(pathBetween(dev(a.mac), dev(b.mac), wctx())).toMatchObject({ level: 'none', label: 'Kept apart' });
+    expect(pathBetween(dev(a.mac), dev(b.mac), wctx()).why[0]!.text).toBe('Both are on Guest. WiFi isolation on Guests (5 GHz) keeps devices on it apart.');
+    // The other band, a wired device and another access point's WiFi still reach it.
+    for (const x of [c, d, e]) expect(pathBetween(dev(a.mac), dev(x.mac), wctx()).level).toBe('same');
+  });
+
+  it('counts the neighbors a device can still reach', () => {
+    const v = focusView(dev(a.mac), wctx());
+    const row = v.outgoing.find((r) => r.peers)!;
+    expect(row).toMatchObject({ title: 'Other Guest devices', path: { level: 'some', label: '3 of 4 devices' } });
+    expect(row.path.why[1]!.text).toBe("WiFi isolation on Guests (5 GHz) keeps devices on it apart. guest-1 and guest-2 can't reach each other; the other 3 can.");
+    // Without isolation they all reach it.
+    const off = cfg([['g5', 'wifi-iface', { device: 'radio0', mode: 'ap', ssid: 'Guests', network: 'guest' }]]);
+    expect(focusView(dev(a.mac), wctx(off)).outgoing.find((r) => r.peers)!.path.label).toBe('Not filtered');
+  });
+
+  it('says so for the network and in the grid and the checks', () => {
+    const v = focusView(net('guest'), wctx());
+    expect(v.outgoing.find((r) => r.peers)!.path).toMatchObject({ level: 'some', label: 'Partly' });
+    const g = accessGrid(wctx());
+    const row = g.rows.find((r) => r.label === 'Guest')!;
+    expect(g.cell(row, g.cols.find((c) => c.label === 'Guest')!).label).toBe('WiFi kept apart');
+    expect(g.cell(g.rows[0]!, g.cols.find((c) => c.label === 'LAN')!).label).toBe('Same network');
+    const peers = isolationChecks('guest', 'guests', wctx()).find((k) => k.id === 'peers')!;
+    expect(peers.title).toBe('Devices on Guest can partly reach each other');
+    expect(peers.detail).toMatch(/WiFi isolation is on for Guests/);
+  });
+
+  it('keeps two bridge-isolated WiFi networks apart on one router', () => {
+    const w = cfg([
+      ['radio0', 'wifi-device', { band: '5g' }],
+      ['radio1', 'wifi-device', { band: '2g' }],
+      ['g5', 'wifi-iface', { device: 'radio0', mode: 'ap', ssid: 'Guests', network: 'guest', bridge_isolate: '1' }],
+      ['g2', 'wifi-iface', { device: 'radio1', mode: 'ap', ssid: 'Guests', network: 'guest', bridge_isolate: '1' }],
+    ]);
+    expect(pathBetween(dev(a.mac), dev(c.mac), wctx(w)).level).toBe('none');
+    expect(pathBetween(dev(a.mac), dev(d.mac), wctx(w)).level).toBe('same');
+  });
+});

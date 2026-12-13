@@ -387,7 +387,10 @@ line means everything, a thin one some services (named, like *DNS, DHCP* or
 *Port 22*), orange means open to the internet, and grey dashes mean blocked.
 Click an arrow for the rules behind it, with a button to the tab where each
 one is changed. Devices on the same network reach each other directly, past
-the firewall: the map shows them as *Other … devices*, *Not filtered*.
+the firewall: the map shows them as *Other … devices*, *Not filtered*. With
+WiFi client isolation on, devices on the same WiFi band of one router are kept
+apart (wired devices, the other band and other access points still get
+through), and the map counts how many can still reach the device.
 
 For a network, **Checks** compares the firewall with what the network is for:
 *Trusted*, *Isolated servers* (a "DMZ": your other networks can manage the
