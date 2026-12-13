@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawable, xRange } from './TimeSeriesChart';
+import { drawable, xRange, timeTick } from './TimeSeriesChart';
 
 describe('xRange', () => {
   it('shows the last minute before there are two samples', () => {
@@ -23,5 +23,15 @@ describe('drawable', () => {
     expect(drawable([[100], [5], [6]])).toEqual([[], [], []]);
     const two: [number[], number[], number[]] = [[100, 103], [5, 6], [1, 2]];
     expect(drawable(two)).toBe(two);
+  });
+});
+
+describe('timeTick', () => {
+  const at = (h: number, m: number, s: number) => new Date(2026, 11, 13, h, m, s).getTime() / 1000;
+  it('labels minutes with the time and seconds between them, never the date', () => {
+    expect(timeTick(at(8, 30, 45), 15)).toBe(':45');
+    expect(timeTick(at(8, 31, 0), 15)).toBe('8:31am');
+    expect(timeTick(at(0, 5, 0), 300)).toBe('12:05am');
+    expect(timeTick(at(13, 0, 30), 300)).toBe('1:00pm');
   });
 });

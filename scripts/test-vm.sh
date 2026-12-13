@@ -32,6 +32,13 @@ kvm=()
 [ -e /dev/kvm ] && kvm=(--device /dev/kvm)
 
 status=0
+# A worktree that links node_modules to another checkout: mount it where the
+# link points inside the container too.
+modules=()
+if [ -L node_modules ]; then
+	modules=(-v "$(readlink -f node_modules):$(realpath -m "/src/$(readlink node_modules)"):ro")
+fi
+
 for v in "${versions[@]}"; do
 	sum=${IMAGES[$v]:-}
 	[ -n "$sum" ] || { echo "unknown release $v" >&2; exit 2; }
@@ -42,7 +49,7 @@ for v in "${versions[@]}"; do
 	fi
 	echo "=== OpenWrt $v"
 	docker run --rm --privileged "${kvm[@]}" \
-		-v "$PWD:/src:ro" -v "$CACHE/$img:/image.img.gz:ro" \
+		-v "$PWD:/src:ro" "${modules[@]}" -v "$CACHE/$img:/image.img.gz:ro" \
 		-e NETUI_VM_RELEASE="$v" -e NETUI_VM_ONLY="${NETUI_VM_ONLY:-}" -e NETUI_VM_HOLD="${NETUI_VM_HOLD:-}" --name "netui-vm-$v" \
 		"$TAG" bash /src/test/vm/run.sh || status=1
 done

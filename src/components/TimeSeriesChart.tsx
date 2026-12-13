@@ -71,6 +71,16 @@ function useColorScheme(): string {
  * Live area chart on uPlot. `data` is AlignedData: [x seconds[], ...y[]];
  * null y values render as gaps. Data updates do not rebuild the plot.
  */
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** "8:32am" on the minute, ":45" between when ticks are seconds apart. */
+export function timeTick(t: number, incr: number): string {
+  const d = new Date(t * 1000);
+  if (incr < 60 && d.getSeconds() !== 0) return `:${pad2(d.getSeconds())}`;
+  const h = d.getHours();
+  return `${h % 12 || 12}:${pad2(d.getMinutes())}${h < 12 ? 'am' : 'pm'}`;
+}
+
 export function TimeSeriesChart({
   data,
   series,
@@ -113,6 +123,8 @@ export function TimeSeriesChart({
           font: '11px sans-serif',
           gap: 6,
           incrs: [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600],
+          // Times only: uPlot's own labels put the date on the first tick, which runs into the next one.
+          values: (_u, ticks, _axis, _space, incr) => ticks.map((t) => timeTick(t, incr)),
         },
         {
           stroke: muted,
