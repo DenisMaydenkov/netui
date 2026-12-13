@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { useInterfaces, useThroughput } from '../../api/queries';
 import { findUplink } from '../../model/network';
-import { AVERAGED_NOTE, THROUGHPUT_SERIES, TimeSeriesChart } from '../../components/TimeSeriesChart';
+import { THROUGHPUT_SERIES, TimeSeriesChart } from '../../components/TimeSeriesChart';
 import { useSpeedTest } from '../../api/speedtest';
 import type { SpeedTestResult, UciConfig } from '../../api/types';
 import { formatBitrate } from '../../lib/format';
@@ -76,7 +76,6 @@ function LiveSpeed({ phase }: { phase?: string | null }) {
       </div>
       <div class="mt-3">
         <TimeSeriesChart data={tp.data} series={THROUGHPUT_SERIES} height={170} formatValue={(v) => formatBitrate(v, 0)} />
-        {tp.averaged && <p class="mt-1 text-xs text-muted">{AVERAGED_NOTE}</p>}
       </div>
       <p class="mt-1 text-xs text-muted">All traffic on the internet port, updated every 3 s.</p>
     </div>

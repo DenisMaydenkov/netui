@@ -166,7 +166,7 @@ describe('multi-WAN', () => {
     expect(await within(c).findByText('WiFi connection')).toBeTruthy();
     // Collapsed, with band and signal in its summary.
     expect(within(c).getByText('WiFi connection').closest('details')!.open).toBe(false);
-    expect(within(c).getByText('5 GHz · -60 dBm · Good')).toBeTruthy();
+    expect(await within(c).findByText('5 GHz · -60 dBm · Good')).toBeTruthy();
     expect(within(c).getByText('5 GHz · channel 36 · WiFi 6 · 80 MHz')).toBeTruthy();
     expect(within(c).getByText('-60 dBm · Good')).toBeTruthy();
     expect(within(c).getByText('↓ 864.8 Mbps · ↑ 720.6 Mbps')).toBeTruthy();

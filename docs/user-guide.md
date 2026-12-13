@@ -135,9 +135,9 @@ The bar on the left (along the bottom on a phone) has the main sections:
 
 The Dashboard's internet graph shows the last 10 minutes. netui only asks the
 router for new figures while its page is open and in front, so it does not
-keep a forgotten tab busy; for the time it was closed or in the background,
-the graph draws a dashed line: the average over that time, from the router's
-own counters.
+keep a forgotten tab busy. The router keeps counting meanwhile, so for the
+time the page was in the background the graph draws the exact average over
+that time, as a flat stretch, and carries on from there.
 
 **A brand-new router?** The Dashboard then says *Your router is not set up
 yet* and offers **Set Up**: a few short steps to turn the WiFi on with a name

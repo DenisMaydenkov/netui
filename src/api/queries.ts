@@ -82,7 +82,12 @@ export const useInterfaces = (refetchInterval: number | false = LIVE_MS) =>
 export const useDevices = (refetchInterval: number | false = POLL_INTERVAL_MS) =>
   useQuery({
     queryKey: keys.devices,
-    queryFn: () => read<DeviceStatusMap>('network.device', 'status'),
+    queryFn: async () => {
+      const data = await read<DeviceStatusMap>('network.device', 'status');
+      // Every read is a throughput reading, whichever page asked (see useThroughput).
+      sampleDevices(data, Date.now());
+      return data;
+    },
     refetchInterval,
   });
 
@@ -228,40 +233,39 @@ export function firstError(...qs: Pick<UseQueryResult, 'error'>[]): Error | null
 }
 
 // ---------------------------------------------------------------------------
-// Throughput history. Client-side only (no persisted history in v1): kept at
-// module level so it survives navigating between pages, lost on reload.
+// Throughput history. Client-side only: kept at module level so it survives
+// navigating between pages, lost on reload. Every network.device status read
+// (useDevices, on most pages every 10 s) adds a reading; the Dashboard and the
+// speed test poll every 3 s.
 
 const series = new Map<string, ThroughputSeries>();
-let lastSampledAt = 0;
+const subscribers = new Set<() => void>();
 
 function sampleDevices(data: DeviceStatusMap, at: number): void {
-  if (at === lastSampledAt) return;
-  lastSampledAt = at;
   for (const [name, d] of Object.entries(data)) {
     let s = series.get(name);
     if (!s) series.set(name, (s = new ThroughputSeries()));
     s.add({ t: at, rxBytes: d.statistics.rx_bytes, txBytes: d.statistics.tx_bytes });
   }
+  for (const f of subscribers) f();
 }
 
 /**
  * Poll network.device status every 3 s while visible and return the rate
- * series for `device` in uPlot's aligned form. Re-renders on every sample.
+ * series for `device` in uPlot's aligned form. Re-renders on every reading.
  */
 export function useThroughput(device: string | undefined) {
   const q = useDevices(POLL_INTERVAL_MS);
   const [, bump] = useState(0);
   useEffect(() => {
-    if (!q.data) return;
-    sampleDevices(q.data, q.dataUpdatedAt);
-    bump((n) => n + 1);
-  }, [q.data, q.dataUpdatedAt]);
+    const f = () => bump((n) => n + 1);
+    subscribers.add(f);
+    return () => void subscribers.delete(f);
+  }, []);
   const s = device ? series.get(device) : undefined;
   return {
-    data: s?.toAligned() ?? ([[], [], [], [], []] as ReturnType<ThroughputSeries['toAligned']>),
-    latest: s?.points.last(),
-    /** A gap averaged from the counters is in view (the chart draws it dashed). */
-    averaged: !!s?.averagedSince(Date.now() / 1000),
+    data: s?.toAligned() ?? ([[], [], []] as ReturnType<ThroughputSeries['toAligned']>),
+    latest: s?.latest(),
     query: q,
   };
 }
@@ -291,7 +295,7 @@ export function sampleStations(devices: (WifiDeviceState & { at: number })[]): v
 
 /** Latest download/upload rate for a client, bytes/s, from the client's view. */
 export function stationRate(mac: string): { down: number | null; up: number | null } | undefined {
-  const p = stationSeries.get(mac)?.points.last();
+  const p = stationSeries.get(mac)?.latest();
   return p && { down: p.rx, up: p.tx };
 }
 
