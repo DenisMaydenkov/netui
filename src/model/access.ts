@@ -34,7 +34,9 @@ export type Place =
   | { kind: 'internet' }
   | { kind: 'router' }
   | { kind: 'network'; network: string }
-  | { kind: 'device'; mac: string };
+  | { kind: 'device'; mac: string }
+  /** A firewall zone that matches by device or subnet and holds none of the networks netui knows. */
+  | { kind: 'zone'; zone: string };
 
 export const INTERNET: Place = { kind: 'internet' };
 export const THE_ROUTER: Place = { kind: 'router' };
@@ -42,15 +44,15 @@ export const net = (network: string): Place => ({ kind: 'network', network });
 export const dev = (mac: string): Place => ({ kind: 'device', mac });
 
 export function placeKey(p: Place): string {
-  return p.kind === 'network' ? `network:${p.network}` : p.kind === 'device' ? `device:${p.mac}` : p.kind;
+  return p.kind === 'network' ? `network:${p.network}` : p.kind === 'device' ? `device:${p.mac}` : p.kind === 'zone' ? `zone:${p.zone}` : p.kind;
 }
 
 export function parsePlace(key: string): Place | undefined {
   if (key === 'internet') return INTERNET;
   if (key === 'router') return THE_ROUTER;
-  const m = /^(network|device):(.+)$/.exec(key);
+  const m = /^(network|device|zone):(.+)$/.exec(key);
   if (!m) return undefined;
-  return m[1] === 'network' ? net(m[2]!) : dev(m[2]!.toLowerCase());
+  return m[1] === 'network' ? net(m[2]!) : m[1] === 'zone' ? { kind: 'zone', zone: m[2]! } : dev(m[2]!.toLowerCase());
 }
 
 /**
@@ -64,6 +66,10 @@ export type Level = 'all' | 'some' | 'none' | 'same' | 'unknown';
 export interface Opening {
   proto: string;
   ports: string;
+  /** Also narrowed by something else (some devices, some hours, an address list). */
+  conditional?: boolean;
+  /** For one address family only. */
+  family?: 'ipv4' | 'ipv6';
 }
 
 /** One reason behind a path, as a sentence, with the section it comes from. */
@@ -85,8 +91,18 @@ export interface ForwardInfo {
   destIp: string;
   /** Only from these addresses, when set. */
   srcIp?: string;
+  /** The zone it takes traffic from: an internet zone, or a local one. */
+  srcZone: string;
+  /** Limited to some senders in another way (MAC, source port, address list). */
+  limited?: boolean;
   /** Ports an earlier forward takes first: they never reach this one. */
   shadowed?: { ports: string; by: string }[];
+  /** Ports a traffic rule blocks before the forward is accepted: 'all', or the ports. */
+  blocked?: string;
+  /** NAT loopback: the same forward, used from inside through the router's internet address. */
+  loopback?: boolean;
+  /** Opened by the device itself (UPnP, NAT-PMP): a mapping active now, not in the config. */
+  upnp?: boolean;
 }
 
 export interface Path {
@@ -97,8 +113,19 @@ export interface Path {
   decided: 'same' | 'rule' | 'policy' | 'forward' | 'none';
   /** The policy cell, when the zone policy decided. */
   cell?: PolicyCell;
+  /** Without the partial rules: allowed or blocked. */
+  base?: 'allow' | 'block';
+  /** What gets through a blocked base. */
   openings: Opening[];
+  /** What an allowed base loses. */
+  closed: Opening[];
   forwards: ForwardInfo[];
+  /** From the internet: what rules alone let through, port forwards aside. */
+  routed?: Path;
+  /** From the internet: opened by rules only, so over IPv6 (or routed IPv4), not through NAT. */
+  ruleOnly?: boolean;
+  /** Blocked right now by something outside the firewall rules (a pause), with the reason. */
+  held?: string;
   why: Why[];
   /** Rules netui cannot evaluate that touch this path. */
   unsure: Why[];
@@ -118,6 +145,24 @@ export interface AccessContext {
   uiZone?: string;
   /** The wireless config, for WiFi client isolation between devices on one network. */
   wireless?: UciConfig;
+  /** The network config: which networks are tunnels (routed, not bridged). */
+  network?: UciConfig;
+  /** What changes reachability outside the firewall config (see Outside). */
+  outside?: Outside;
+}
+
+/** Things the firewall config does not hold, read from elsewhere by the caller. */
+export interface Outside {
+  /** Automatic port forwarding: on for these networks, and the mappings active now. */
+  upnp?: { networks: string[]; mappings: { proto: string; external: string; internal: string; ip: string; name: string }[] };
+  /** A tunnel service on the router that publishes devices from an outside account. */
+  tunnel?: boolean;
+  /** Networks behind a sign-in portal. */
+  portal?: string[];
+  /** MACs paused right now (People), with what to say. */
+  paused?: Record<string, string>;
+  /** MACs with a bedtime schedule, with what to say. */
+  bedtime?: Record<string, string>;
 }
 
 // ---------------------------------------------------------------------------
@@ -141,6 +186,8 @@ const SERVICE_PORTS: Record<string, string> = {
   '143': 'Mail',
   '443': 'Web',
   '445': 'File sharing',
+  '500': 'IPsec',
+  '4500': 'IPsec',
   '465': 'Mail',
   '515': 'Printing',
   '546': 'DHCPv6',
@@ -160,8 +207,8 @@ const SERVICE_PORTS: Record<string, string> = {
   '5432': 'Database',
   '5900': 'Screen sharing',
   '6379': 'Database',
-  '8080': 'Web',
-  '8443': 'Web',
+  '8080': 'Web (8080)',
+  '8443': 'Web (8443)',
   '8883': 'MQTT',
   '9100': 'Printing',
   '27017': 'Database',
@@ -239,6 +286,8 @@ interface End {
   subnet?: Subnet;
   mac?: string;
   ip?: string;
+  /** A device's IPv4 addresses: the one it has and the one reserved for it. */
+  ips: string[];
   ip6?: string[];
   client?: Client;
 }
@@ -249,11 +298,20 @@ interface Model {
   zones: Zone[];
   uplinks: Zone[];
   matrix: PolicyMatrix;
-  rules: UciSection[];
+  defaults?: UciSection;
+  /** Verdict rules for any source zone: fw4 reads them first, in the base chains. */
+  anyRules: UciSection[];
+  /** Verdict rules for one source zone, in config order. */
+  zoneRules: UciSection[];
+  forwardings: UciSection[];
+  /** Port forwards from the internet to a device, in config order. */
   forwards: ForwardInfo[];
   dmz: UciSection[];
-  /** Forwards to the router itself (no dest_ip). */
+  /** Forwards from the internet to the router itself (no dest_ip). */
   routerForwards: ForwardInfo[];
+  /** Port forwards from a local zone to a device, and to the router. */
+  localForwards: ForwardInfo[];
+  localRedirects: ForwardInfo[];
   /** Include files and zone options netui does not interpret. */
   unread: Why[];
   wifi: WifiIface[];
@@ -328,44 +386,104 @@ function isolationNote(m: Model, network: string): string | undefined {
   const on = m.wifi.filter((i) => i.networks.includes(network) && (i.isolate || i.bridgeIsolate));
   if (!on.length) return undefined;
   const names = [...new Set(on.map((i) => i.ssid))];
-  return `WiFi isolation is on for ${names.join(', ')}: devices on the same WiFi band of one router can't reach each other. Wired devices, the other band and devices on other access points still can.`;
+  const bridge = on.some((i) => i.bridgeIsolate);
+  return `WiFi isolation is on for ${names.join(', ')}: devices on the same WiFi band of one router can't reach each other.${bridge ? ' With bridge isolation, that router\'s other isolated WiFi is kept apart too.' : ''} Wired devices${bridge ? '' : ', the other band'} and devices on other access points still can.`;
 }
 
-const VERDICTS = new Set(['ACCEPT', 'REJECT', 'DROP']);
 const enabled = (s: UciSection) => bool(s.enabled, true);
 
-function forwardOf(s: UciSection): ForwardInfo {
-  const external = str(s.src_dport) ?? '';
+/** fw4 takes any prefix of a target or policy name: "ACC", "rej". Undefined for MARK, NOTRACK and the like, and for no target at all (fw4 then emits no verdict). */
+function verdictOf(v: string | undefined): 'accept' | 'block' | undefined {
+  const t = (v ?? '').toUpperCase();
+  if (!t) return undefined;
+  if ('ACCEPT'.startsWith(t)) return 'accept';
+  if ('REJECT'.startsWith(t) || 'DROP'.startsWith(t)) return 'block';
+  return undefined;
+}
+
+/** The TCP/UDP part of a proto option, the way fw4's parse_protocol reads it. */
+function protocols(v: unknown): { tcpUdp: string[]; other: string[]; negated: boolean } {
+  const tcpUdp = new Set<string>();
+  const other: string[] = [];
+  let negated = false;
+  const words = list(v).flatMap((w) => w.toLowerCase().split(/[\s,]+/)).filter(Boolean);
+  for (let w of words.length ? words : ['tcp', 'udp']) {
+    if (w.startsWith('!')) {
+      negated = true;
+      w = w.slice(1);
+    }
+    if (w === 'all' || w === 'any' || w === '*' || w === 'tcpudp') ['tcp', 'udp'].forEach((p) => tcpUdp.add(p));
+    else if (w === 'tcp' || w === '6') tcpUdp.add('tcp');
+    else if (w === 'udp' || w === '17') tcpUdp.add('udp');
+    else other.push(w);
+  }
+  return { tcpUdp: ['tcp', 'udp'].filter((p) => tcpUdp.has(p)), other, negated };
+}
+
+const macOf = (v: string) => v.toLowerCase().replace(/^!/, '').replace(/-/g, ':');
+
+function forwardOf(s: UciSection, fallbackZone: string): ForwardInfo {
+  const external = list(s.src_dport).join(' ');
+  const { tcpUdp } = protocols(s.proto);
   return {
     section: s['.name'],
     name: str(s.name) ?? 'Port forward',
-    proto: list(s.proto).join(' ') || 'tcp udp',
+    proto: tcpUdp.join(' '),
     external,
     internal: str(s.dest_port) ?? external,
     destIp: str(s.dest_ip) ?? '',
     srcIp: list(s.src_ip).join(' ') || undefined,
+    srcZone: str(s.src) ?? fallbackZone,
+    // Other conditions fw4 honors: not from just anyone, or not always.
+    limited: ['src_mac', 'src_port', 'src_dip', 'ipset', 'limit', 'mark', 'start_time', 'stop_time', 'start_date', 'stop_date', 'weekdays'].some((k) => s[k] !== undefined) || (!!str(s.family) && str(s.family) !== 'any'),
   };
 }
 
 function protosOverlap(a: string, b: string): boolean {
-  const pa = new Set(a.replace('all', 'tcp udp').split(' '));
-  return b
-    .replace('all', 'tcp udp')
-    .split(' ')
-    .some((p) => pa.has(p));
+  const pa = new Set(a.split(' '));
+  return b.split(' ').some((p) => pa.has(p));
 }
+
+const span = (spec: string): [number, number][] => (spec ? ranges(spec) : [[1, 65535]]);
+const spec = (rs: [number, number][]) => rs.map(([a, b]) => (a === b ? String(a) : `${a}-${b}`)).join(' ');
 
 /** Ports of `b` that `a` covers too, as a spec. */
 function overlap(a: string, b: string): string {
-  const out: string[] = [];
-  for (const [x1, x2] of ranges(b)) {
-    for (const [y1, y2] of ranges(a)) {
+  const out: [number, number][] = [];
+  for (const [x1, x2] of span(b)) {
+    for (const [y1, y2] of span(a)) {
       const lo = Math.max(x1, y1);
       const hi = Math.min(x2, y2);
-      if (lo <= hi) out.push(lo === hi ? String(lo) : `${lo}-${hi}`);
+      if (lo <= hi) out.push([lo, hi]);
     }
   }
-  return out.join(' ');
+  return spec(out);
+}
+
+/** `o` without the ports the `taken` openings already cover, per protocol. */
+function subtract(o: Opening, taken: Opening[]): Opening[] {
+  const out: Opening[] = [];
+  for (const proto of o.proto.split(' ')) {
+    let left = span(o.ports);
+    for (const t of taken) {
+      if (!t.proto.split(' ').includes(proto)) continue;
+      for (const [a, b] of span(t.ports)) {
+        left = left.flatMap(([x, y]) => {
+          if (b < x || a > y) return [[x, y] as [number, number]];
+          const keep: [number, number][] = [];
+          if (x < a) keep.push([x, a - 1]);
+          if (y > b) keep.push([b + 1, y]);
+          return keep;
+        });
+      }
+    }
+    if (!left.length) continue;
+    const ports = left.length === 1 && left[0]![0] === 1 && left[0]![1] === 65535 ? '' : spec(left);
+    const same = out.find((x) => x.ports === ports);
+    if (same) same.proto = `${same.proto} ${proto}`;
+    else out.push({ ...o, proto, ports });
+  }
+  return out;
 }
 
 const models = new WeakMap<AccessContext, Model>();
@@ -373,47 +491,96 @@ const models = new WeakMap<AccessContext, Model>();
 function model(ctx: AccessContext): Model {
   const cached = models.get(ctx);
   if (cached) return cached;
-  const zones = zoneList(ctx.fw);
+  // A zone switched off does not exist for fw4: its networks are in no zone.
+  const zones = zoneList(ctx.fw).filter((z) => bool(ctx.fw[z.section]?.enabled, true));
   const uplinks = zones.filter((z) => z.internet);
   const uplinkNames = new Set(uplinks.map((z) => z.name));
-  const rules = sectionsOfType(ctx.fw, 'rule').filter((r) => enabled(r) && VERDICTS.has((str(r.target) ?? 'DROP').toUpperCase()));
-
-  const redirects = sectionsOfType(ctx.fw, 'redirect').filter(
-    (s) => enabled(s) && (str(s.target) ?? 'DNAT').toUpperCase() === 'DNAT' && uplinkNames.has(str(s.src) ?? 'wan'),
+  const verdicts = sectionsOfType(ctx.fw, 'rule').filter((r) => enabled(r) && verdictOf(str(r.target)) !== undefined);
+  // fw4 puts rules for any source zone into the base input/forward chains,
+  // ahead of the jumps into each zone's own chains: they are read first,
+  // wherever they stand in the config.
+  const anyRules = verdicts.filter((r) => str(r.src) === '*');
+  const zoneRules = verdicts.filter((r) => str(r.src) !== '*');
+  const zoneNames = new Set(zones.map((z) => z.name));
+  // A forwarding that names a zone fw4 does not know is void.
+  const forwardings = sectionsOfType(ctx.fw, 'forwarding').filter(
+    (f) => enabled(f) && [str(f.src), str(f.dest)].every((z) => z === '*' || (z !== undefined && zoneNames.has(z))),
   );
+
+  const fallback = uplinks[0]?.name ?? 'wan';
+  // fw4 skips a redirect without a source zone.
+  const redirects = sectionsOfType(ctx.fw, 'redirect').filter((s) => enabled(s) && (str(s.target) ?? 'DNAT').toUpperCase() === 'DNAT' && str(s.src));
+  const routerIps = new Set(ctx.subnets.map((n) => n.gateway));
   const dmz = redirects.filter((s) => str(s.name) === DMZ_NAME);
   const forwards: ForwardInfo[] = [];
   const routerForwards: ForwardInfo[] = [];
+  const localForwards: ForwardInfo[] = [];
+  const localRedirects: ForwardInfo[] = [];
+  const unread: Why[] = [];
   const earlier: ForwardInfo[] = [];
   for (const s of redirects) {
     if (str(s.name) === DMZ_NAME) continue;
-    const f = forwardOf(s);
-    // fw4 adds DNAT rules in config order; the first one for a port takes it.
+    const f = forwardOf(s, fallback);
+    if (!zones.some((z) => z.name === f.srcZone) || !f.proto) continue;
+    // Each zone has its own DNAT chain, filled in config order: the first
+    // forward for a port takes it.
     for (const e of earlier) {
-      if (!protosOverlap(e.proto, f.proto) || (e.srcIp && e.srcIp !== f.srcIp)) continue;
+      // Only a forward without conditions of its own takes the port from everyone.
+      if (e.srcZone !== f.srcZone || !protosOverlap(e.proto, f.proto) || e.srcIp || e.limited) continue;
       const o = overlap(e.external, f.external);
       if (o) f.shadowed = [...(f.shadowed ?? []), { ports: o, by: e.name }];
     }
     earlier.push(f);
-    (f.destIp ? forwards : routerForwards).push(f);
+    const fromInternet = uplinkNames.has(f.srcZone);
+    // Sent to one of the router's own addresses: the router itself answers.
+    const toRouter = !f.destIp || routerIps.has(f.destIp);
+    if (fromInternet) (toRouter ? routerForwards : forwards).push(f);
+    else (toRouter ? localRedirects : localForwards).push(f);
+    // NAT loopback: fw4 repeats the forward for devices in the target's own
+    // zone (or the zones listed) that use the router's internet address.
+    if (fromInternet && !toRouter && bool(s.reflection, true) && !f.destIp.includes(':')) {
+      const destZone = str(s.dest) ?? zones.find((z) => z.networks.some((n) => ctx.subnets.some((sn) => sn.network === n && inSubnet(f.destIp, sn.address, sn.prefix))))?.name;
+      for (const z of s.reflection_zone !== undefined ? list(s.reflection_zone) : destZone ? [destZone] : []) {
+        localForwards.push({ ...f, srcZone: z, loopback: true, shadowed: undefined });
+      }
+    }
   }
 
-  const unread: Why[] = [];
   for (const inc of sectionsOfType(ctx.fw, 'include')) {
     if (!enabled(inc)) continue;
+    // fw4 ignores script includes that are not marked for it.
+    if ((str(inc.type) ?? 'script') === 'script' && !bool(inc.fw4_compatible, false)) continue;
     const path = str(inc.path) ?? '';
-    // netui's own include builds speed limits and pauses, nothing that opens a path.
+    // netui's own include builds speed limits and pauses, read separately.
     if (inc['.name'] === 'netui_limits' || path.startsWith('/usr/share/netui/')) continue;
     unread.push({ text: `The firewall loads ${path || 'an include file'}, which netui does not read.`, section: inc['.name'] });
   }
   for (const z of sectionsOfType(ctx.fw, 'zone')) {
-    for (const k of ['extra', 'extra_src', 'extra_dest']) {
-      if (z[k] !== undefined) {
-        unread.push({ text: `The zone ${str(z.name)} has hand-written nftables matches (${k}).`, section: z['.name'] });
-      }
+    if (!bool(z.enabled, true)) continue;
+    if (list(z.network).length && (z.device !== undefined || z.subnet !== undefined)) {
+      unread.push({ text: `The zone ${str(z.name)} also matches ${[...list(z.device), ...list(z.subnet)].join(', ')}: traffic from there follows that zone's rules, wherever this map puts it.`, section: z['.name'] });
+    }
+    if (str(z.family) && str(z.family) !== 'any') {
+      unread.push({ text: `The zone ${str(z.name)} covers ${str(z.family) === 'ipv4' ? 'IPv4' : 'IPv6'} only; the other protocol follows the firewall's defaults.`, section: z['.name'] });
     }
   }
-  const m: Model = { ctx, zones, uplinks, matrix: policyMatrix(ctx.fw, ctx.uiZone), rules, forwards, dmz, routerForwards, unread, wifi: wifiIfaces(ctx.wireless) };
+  const m: Model = {
+    ctx,
+    zones,
+    uplinks,
+    matrix: policyMatrix(ctx.fw, ctx.uiZone),
+    defaults: sectionsOfType(ctx.fw, 'defaults')[0],
+    anyRules,
+    zoneRules,
+    forwardings,
+    forwards,
+    dmz: dmz.filter((s) => uplinkNames.has(str(s.src) ?? fallback)),
+    routerForwards,
+    localForwards,
+    localRedirects,
+    unread,
+    wifi: wifiIfaces(ctx.wireless),
+  };
   models.set(ctx, m);
   return m;
 }
@@ -436,17 +603,17 @@ export function localNetworks(ctx: AccessContext): string[] {
   return out;
 }
 
-function clientIp(c: Client): string | undefined {
-  return c.reservation?.ip ?? c.ip;
-}
-
 function resolve(m: Model, p: Place): End {
   const { ctx } = m;
   switch (p.kind) {
     case 'internet':
-      return { place: p, label: 'Internet', zones: m.uplinks };
+      return { place: p, label: 'Internet', zones: m.uplinks, ips: [] };
     case 'router':
-      return { place: p, label: 'This router', zones: [] };
+      return { place: p, label: 'This router', zones: [], ips: [] };
+    case 'zone': {
+      const z = m.zones.find((x) => x.name === p.zone);
+      return { place: p, label: `Zone ${p.zone}`, zones: z ? [z] : [], ips: [] };
+    }
     case 'network': {
       const z = zoneOf(m, p.network);
       return {
@@ -455,11 +622,15 @@ function resolve(m: Model, p: Place): End {
         zones: z ? [z] : [],
         network: p.network,
         subnet: ctx.subnets.find((s) => s.network === p.network),
+        ips: [],
       };
     }
     case 'device': {
       const c = ctx.clients.find((x) => x.mac === p.mac);
-      const ip = c ? clientIp(c) : undefined;
+      // The address it has now and the one reserved for it: a rule or forward
+      // for either is about this device.
+      const ips = [...new Set([c?.ip, c?.reservation?.ip].filter((x): x is string => !!x))];
+      const ip = ips[0];
       const network = c?.network ?? (ip ? ctx.subnets.find((s) => inSubnet(ip, s.address, s.prefix))?.network : undefined);
       const z = network ? zoneOf(m, network) : undefined;
       return {
@@ -469,6 +640,7 @@ function resolve(m: Model, p: Place): End {
         network,
         mac: p.mac,
         ip,
+        ips,
         ip6: c?.ip6,
         client: c,
       };
@@ -484,38 +656,52 @@ type Match = 'full' | 'partial' | 'none' | 'unsure';
 /** How an address condition covers an endpoint. */
 function addrMatch(values: string[], e: End): Match {
   if (!values.length) return 'full';
-  if (e.place.kind === 'internet') return 'partial';
+  // Some of the internet, and some address of the router: part of the traffic.
+  if (e.place.kind === 'internet' || e.place.kind === 'router' || e.place.kind === 'zone') return 'partial';
   let some = false;
   let unsure = false;
-  for (const v of values) {
-    if (v.startsWith('!')) return 'partial';
+  for (const raw of values) {
+    const not = raw.startsWith('!');
+    const v = not ? raw.slice(1) : raw;
+    // Negated: everything but. Full when the endpoint lies outside, none inside.
+    const out = (m: Match): Match => (!not ? m : m === 'full' ? 'none' : m === 'none' ? 'full' : m);
+    let m: Match;
     if (v.includes(':')) {
-      // IPv6: only a device's own known addresses can be matched.
-      if (e.ip6?.some((a) => a.toLowerCase() === v.toLowerCase().split('/')[0])) return 'full';
-      unsure = true;
+      // IPv6. A network: one of its devices, so part of it. A device: its own
+      // known addresses; without any on record netui cannot tell.
+      if (e.place.kind === 'network') m = 'partial';
+      else if (e.ip6?.some((a) => a.toLowerCase() === v.toLowerCase().split('/')[0])) m = 'full';
+      else m = !e.ip6?.length || v.includes('/') ? 'unsure' : 'none';
+    } else {
+      const c = parseCidr(v) ?? (isIPv4(v) ? { address: v, prefix: 32 } : null);
+      if (!c) m = 'unsure';
+      else if (e.place.kind === 'network') {
+        if (!e.subnet) m = 'unsure';
+        else if (c.prefix <= e.subnet.prefix && inSubnet(e.subnet.address, c.address, c.prefix)) m = 'full';
+        else m = inSubnet(c.address, e.subnet.address, e.subnet.prefix) ? 'partial' : 'none';
+      } else m = e.ips.some((ip) => inSubnet(ip, c.address, c.prefix)) ? 'full' : 'none';
+    }
+    m = out(m);
+    // A list of negations must all hold; a list of addresses needs one.
+    if (not) {
+      if (m === 'none') return 'none';
+      if (m === 'partial') some = true;
+      else if (m === 'unsure') unsure = true;
       continue;
     }
-    const c = parseCidr(v) ?? (isIPv4(v) ? { address: v, prefix: 32 } : null);
-    if (!c) {
-      unsure = true;
-      continue;
-    }
-    if (e.place.kind === 'network') {
-      if (!e.subnet) {
-        unsure = true;
-        continue;
-      }
-      if (c.prefix <= e.subnet.prefix && inSubnet(e.subnet.address, c.address, c.prefix)) return 'full';
-      if (inSubnet(c.address, e.subnet.address, e.subnet.prefix)) some = true;
-    } else if (e.ip && inSubnet(e.ip, c.address, c.prefix)) return 'full';
+    if (m === 'full') return 'full';
+    if (m === 'partial') some = true;
+    else if (m === 'unsure') unsure = true;
   }
+  if (values.every((v) => v.startsWith('!'))) return some ? 'partial' : unsure ? 'unsure' : 'full';
   return some ? 'partial' : unsure ? 'unsure' : 'none';
 }
 
 /** Options that limit a rule to some hours or some packets; known, so the rule is partial. */
-const NARROWING = ['src_port', 'start_time', 'stop_time', 'start_date', 'stop_date', 'weekdays', 'monthdays', 'limit', 'dscp', 'icmp_type'];
+// (fw4 does not support monthdays or extra: it warns and applies the rule without them.)
+const NARROWING = ['src_port', 'start_time', 'stop_time', 'start_date', 'stop_date', 'weekdays', 'limit', 'dscp'];
 /** Options whose effect netui cannot know from the config. */
-const RUNTIME = ['mark', 'extra', 'helper'];
+const RUNTIME = ['mark', 'helper', 'device', 'direction'];
 
 const isNetuiSet = (v: string) => /^!?netui_/.test(v);
 
@@ -523,7 +709,8 @@ interface RuleHit {
   rule: UciSection;
   match: Match;
   accept: boolean;
-  opening?: Opening;
+  /** The protocols and ports it is about; `conditional` when something else narrows it too. */
+  opening: Opening;
   /** Partial only because of ports or protocol: the label can name the service. */
   byPort: boolean;
 }
@@ -537,8 +724,7 @@ function ruleHit(r: UciSection, src: End, srcZone: Zone | undefined, dest: End, 
     if (d) return undefined;
   } else if (!d || (d !== '*' && d !== destZone?.name)) return undefined;
 
-  const proto = (list(r.proto).join(' ') || 'tcp udp').toLowerCase().replace('all', 'tcp udp');
-  const tcpUdp = proto.split(' ').filter((p) => p === 'tcp' || p === 'udp');
+  const { tcpUdp, negated: notProto } = protocols(r.proto);
   if (!tcpUdp.length) return undefined; // ICMP and friends: not what "reach" means here
 
   let m = 'full' as Match;
@@ -546,34 +732,50 @@ function ruleHit(r: UciSection, src: End, srcZone: Zone | undefined, dest: End, 
     const rank = { none: 3, unsure: 2, partial: 1, full: 0 } as const;
     if (rank[x] > rank[m]) m = x;
   };
-  const macs = list(r.src_mac).map((x) => x.toLowerCase());
+  const macs = list(r.src_mac);
   if (macs.length) {
-    if (src.place.kind === 'internet') return undefined;
-    narrow(src.mac ? (macs.includes(src.mac) ? 'full' : 'none') : 'partial');
+    // From the internet a MAC is the upstream gateway's: some of it at most.
+    if (src.place.kind !== 'device' || !src.mac) narrow('partial');
+    else {
+      const not = macs.filter((x) => x.startsWith('!')).map(macOf);
+      const yes = macs.filter((x) => !x.startsWith('!')).map(macOf);
+      if (not.includes(src.mac) || (yes.length && !yes.includes(src.mac))) return undefined;
+    }
   }
   const srcIp = addrMatch(list(r.src_ip), src);
   const destIp = addrMatch(list(r.dest_ip), dest);
   narrow(srcIp);
   narrow(destIp);
   if (m === 'none') return undefined;
-  const addressed = m !== 'full';
 
-  const ports = list(r.dest_port).join(' ');
-  if (ports || tcpUdp.length < 2) narrow('partial');
-  const otherwise = m === 'full';
-  if (str(r.family) && str(r.family) !== 'any') narrow('partial');
-  if (NARROWING.some((k) => r[k] !== undefined)) narrow('partial');
+  // An address of one family makes the rule about that family only (fw4
+  // emits "ip saddr"/"ip6 saddr"): the other family is not touched by it.
+  const addrs = [...list(r.src_ip), ...list(r.dest_ip)].map((a) => a.replace(/^!/, ''));
+  const fam = str(r.family);
+  const family = fam === 'ipv4' || fam === 'ipv6' ? fam : addrs.length && addrs.every((a) => a.includes(':')) ? 'ipv6' : addrs.length && addrs.every((a) => !a.includes(':')) ? 'ipv4' : undefined;
+  const timed = NARROWING.some((k) => r[k] !== undefined);
   const sets = list(r.ipset);
+  // Narrowed by anything but ports and the address family.
+  const conditional = m !== 'full' || timed || sets.length > 0 || notProto;
+  if (family) narrow('partial');
+  if (timed || notProto) narrow('partial');
   if (sets.length) narrow(sets.every(isNetuiSet) ? 'partial' : 'unsure');
   if (RUNTIME.some((k) => r[k] !== undefined)) narrow('unsure');
-  const conditioned = !otherwise && m === 'partial' && !(ports || tcpUdp.length < 2);
+
+  const accept = verdictOf(str(r.target)) === 'accept';
+  // "!22": every port but. The same thing said the other way round.
+  const given = list(r.dest_port);
+  let ports = given.filter((x) => !x.startsWith('!')).join(' ');
+  const not = given.filter((x) => x.startsWith('!')).map((x) => x.slice(1));
+  if (not.length) ports = subtract({ proto: 'tcp', ports }, [{ proto: 'tcp', ports: not.join(' ') }])[0]?.ports ?? '0';
+  if (ports || tcpUdp.length < 2) narrow('partial');
 
   return {
     rule: r,
     match: m,
-    accept: (str(r.target) ?? 'DROP').toUpperCase() === 'ACCEPT',
-    opening: { proto: tcpUdp.join(' '), ports },
-    byPort: !addressed && !conditioned && !!(ports || tcpUdp.length < 2) && !NARROWING.some((k) => r[k] !== undefined) && !sets.length,
+    accept,
+    opening: { proto: tcpUdp.join(' '), ports, ...(conditional ? { conditional: true } : {}), ...(family ? { family } : {}) },
+    byPort: m === 'partial' && !conditional && !!ports && !(family && !accept),
   };
 }
 
@@ -583,16 +785,19 @@ function ruleWhy(r: UciSection, what: string): Why {
 }
 
 /** A partial rule in plain words, for the list behind an arrow. */
-function partialText(h: RuleHit, src: End): string {
+function partialText(h: RuleHit, src: End, dest: End): string {
   const r = h.rule;
   const bits: string[] = [];
-  if (h.opening?.ports) bits.push(openingsLabel([h.opening]));
+  if (h.opening.ports) bits.push(openingsLabel([h.opening]));
+  else if (h.opening.proto !== 'tcp udp') bits.push(`every ${h.opening.proto.toUpperCase()} port`);
   if (r.src_mac && src.place.kind !== 'device') bits.push(`from ${list(r.src_mac).length} device${list(r.src_mac).length === 1 ? '' : 's'}`);
-  if (r.src_ip && src.place.kind === 'network') bits.push('from some addresses');
-  if (r.dest_ip) bits.push('to some addresses');
-  if (r.start_time || r.weekdays || r.stop_time) bits.push('on a schedule');
+  if (r.src_ip && src.place.kind !== 'device') bits.push('from some addresses');
+  if (r.dest_ip && dest.place.kind !== 'device') bits.push(dest.place.kind === 'router' ? `to the router's address ${list(r.dest_ip).join(', ')}` : 'to some addresses');
+  if (r.start_time || r.weekdays || r.stop_time || r.start_date || r.stop_date || r.monthdays) bits.push('on a schedule');
+  if (r.limit) bits.push('up to a rate limit');
+  if (r.src_port) bits.push('from some source ports');
   if (r.ipset) bits.push('for an address list');
-  if (str(r.family) === 'ipv4' || str(r.family) === 'ipv6') bits.push(`${str(r.family) === 'ipv4' ? 'IPv4' : 'IPv6'} only`);
+  if (h.opening.family && (!h.accept || str(r.family))) bits.push(`${h.opening.family === 'ipv4' ? 'IPv4' : 'IPv6'} only`);
   const what = bits.join(', ') || 'part of the traffic';
   return `${h.accept ? 'allows' : 'blocks'} ${what}`;
 }
@@ -604,75 +809,163 @@ interface Walk {
   level: Level;
   decided: Path['decided'];
   cell?: PolicyCell;
+  base: 'allow' | 'block';
+  /** What gets through a blocked base, after earlier blocks. */
   openings: Opening[];
+  /** What an allowed base loses, after earlier allows. */
+  closed: Opening[];
   why: Why[];
   unsure: Why[];
   /** Partial allow rules, for the label. */
   allows: RuleHit[];
   blocks: RuleHit[];
+  /** Every rule that applies, in the order fw4 reads them, up to the deciding one. */
+  hits: RuleHit[];
+}
+
+/** The verdict rules alone give one port, in fw4's order: the first rule about it. */
+function ruleVerdict(hits: RuleHit[], proto: string, port: number): 'accept' | 'block' | undefined {
+  for (const h of hits) {
+    if (h.match === 'unsure' || h.opening.conditional || h.opening.family === 'ipv6') continue;
+    if (!h.opening.proto.split(' ').includes(proto)) continue;
+    if (span(h.opening.ports).some(([a, b]) => a <= port && port <= b)) return h.accept ? 'accept' : 'block';
+  }
+  return undefined;
+}
+
+interface Base {
+  allow: boolean;
+  cell?: PolicyCell;
+  text: string;
+  /** Allowed for one address family only (a forwarding with a family). */
+  family?: 'ipv4' | 'ipv6';
+}
+
+const famOf = (f: UciSection) => (str(f.family) === 'ipv4' || str(f.family) === 'ipv6' ? (str(f.family) as 'ipv4' | 'ipv6') : undefined);
+
+/** The family a set of matching forwardings is limited to, if all of them are. */
+function onlyFamily(fs: UciSection[]): 'ipv4' | 'ipv6' | undefined {
+  const fams = fs.map(famOf);
+  return fams.every((f) => f && f === fams[0]) ? fams[0] : undefined;
+}
+
+/** What decides when no rule does: a forwarding, the zone's policy, or the firewall's defaults. */
+function basePolicy(m: Model, src: End, srcZone: Zone | undefined, dest: End, destZone: Zone | undefined): Base {
+  const def = (k: 'input' | 'forward') => verdictOf(str(m.defaults?.[k])) === 'accept';
+  const s = src.place.kind === 'internet' ? 'The internet' : src.place.kind === 'zone' ? src.label : networkLabel(src.network ?? srcZone?.name ?? '');
+  if (dest.place.kind === 'router') {
+    if (!srcZone) {
+      return { allow: def('input'), text: `${s} is in no firewall zone, so the firewall's default for the router decides: ${def('input') ? 'Accept' : 'Reject'}.` };
+    }
+    const cell = m.matrix.cell(srcZone.name, ROUTER);
+    return { allow: cell.verdict === 'allow', cell, text: policyText(cell, src, dest, srcZone, destZone) };
+  }
+  // Forwardings come after the zone's rules, before its own forward policy:
+  // one from the zone to this target, to any zone, or to itself.
+  const fwds = srcZone ? m.forwardings.filter((f) => str(f.src) === srcZone.name && (str(f.dest) === '*' || str(f.dest) === destZone?.name)) : [];
+  const exact = srcZone && destZone && srcZone !== destZone ? m.matrix.cell(srcZone.name, destZone.name) : undefined;
+  if (fwds.length) {
+    const family = onlyFamily(fwds);
+    const wild = fwds.every((f) => str(f.dest) === '*');
+    const text = wild
+      ? `${s} is allowed to start connections to any zone (a forwarding to "*").`
+      : exact
+        ? policyText({ ...exact, verdict: 'allow', via: 'forwarding' }, src, dest, srcZone!, destZone)
+        : `A forwarding lets ${s} start connections within its own zone.`;
+    if (family) return { allow: def('forward'), family, text: `${text} For ${family === 'ipv4' ? 'IPv4' : 'IPv6'} only.` };
+    return { allow: true, cell: wild ? undefined : exact, text };
+  }
+  if (!srcZone || !destZone) {
+    const which = !srcZone ? s : dest.label;
+    return { allow: def('forward'), text: `${which} is in no firewall zone, so the firewall's default forward policy decides: ${def('forward') ? 'Accept' : 'Reject'}.` };
+  }
+  const cell = m.matrix.cell(srcZone.name, destZone.name);
+  return { allow: cell.verdict === 'allow', cell, text: policyText(cell, src, dest, srcZone, destZone) };
 }
 
 function walk(m: Model, src: End, srcZone: Zone | undefined, dest: End, destZone: Zone | undefined): Walk {
-  const allows: RuleHit[] = [];
-  const blocks: RuleHit[] = [];
+  const hits: RuleHit[] = [];
   const unsure: Why[] = [];
   const why: Why[] = [];
   const fromInternet = src.place.kind === 'internet';
+  const toRouter = dest.place.kind === 'router';
 
-  for (const r of m.rules) {
-    const h = ruleHit(r, src, srcZone, dest, destZone);
-    if (!h) continue;
-    // From the internet to the router: the WAN's own DHCP client replies are
-    // not something anyone "reaches".
-    if (fromInternet && dest.place.kind === 'router' && /^(68|546|547)$/.test(h.opening?.ports ?? '')) continue;
-    if (h.match === 'unsure') {
-      unsure.push(ruleWhy(r, `${h.accept ? 'may allow' : 'may block'} this, depending on ${r.ipset ? `the address list ${list(r.ipset).join(', ')}` : 'options netui cannot read'}.`));
-      if (h.accept) allows.push(h);
-      continue;
+  const read = (rules: UciSection[]): RuleHit | undefined => {
+    for (const r of rules) {
+      const h = ruleHit(r, src, srcZone, dest, destZone);
+      if (!h) continue;
+      // From the internet to the router: the replies to the router's own DHCP
+      // requests are not something anyone "reaches".
+      if (fromInternet && toRouter && /^(68|546|547)$/.test(h.opening.ports) && h.opening.proto === 'udp') {
+        why.push(ruleWhy(r, `lets in the replies to the router's own address requests (UDP ${h.opening.ports}); not counted as open.`));
+        continue;
+      }
+      hits.push(h);
+      if (h.match === 'unsure') {
+        unsure.push(ruleWhy(r, `${h.accept ? 'may allow' : 'may block'} this, depending on ${r.ipset ? `the address list ${list(r.ipset).join(', ')}` : 'options netui cannot read'}.`));
+        continue;
+      }
+      if (h.match === 'partial') {
+        why.push(ruleWhy(r, `${partialText(h, src, dest)}.`));
+        continue;
+      }
+      // The first rule covering the whole path decides.
+      why.push(ruleWhy(r, h.accept ? 'allows everything here.' : 'blocks everything else.'));
+      return h;
     }
-    if (h.match === 'partial') {
-      (h.accept ? allows : blocks).push(h);
-      why.push(ruleWhy(r, `${partialText(h, src)}.`));
-      continue;
-    }
-    // The first rule covering the whole path decides.
-    why.push(ruleWhy(r, h.accept ? 'allows everything here.' : 'blocks everything else.'));
-    const known = allows.filter((a) => a.match !== 'unsure');
-    if (h.accept) {
-      return { level: blocks.length ? 'some' : 'all', decided: 'rule', openings: [], why, unsure, allows: known, blocks };
-    }
-    return {
-      level: known.length ? 'some' : allows.length ? 'unknown' : 'none',
-      decided: 'rule',
-      openings: known.flatMap((a) => (a.opening ? [a.opening] : [])),
-      why,
-      unsure,
-      allows: known,
-      blocks,
-    };
-  }
+    return undefined;
+  };
 
-  // No rule decided: the zone policy does.
-  if (!srcZone || (dest.place.kind !== 'router' && !destZone)) {
-    const which = !srcZone ? src.label : dest.label;
-    unsure.push({ text: `${which} is in no firewall zone, so the firewall's defaults decide.`, tab: 'policies' });
-    return { level: 'unknown', decided: 'none', openings: [], why, unsure, allows, blocks };
+  // fw4's order: rules for any zone (the base chain), then forwardings from
+  // any zone, then the source zone's own rules, its forwardings, its policy.
+  let decider = read(m.anyRules);
+  let base: Base | undefined;
+  if (!decider && !toRouter) {
+    const anyFwd = m.forwardings.filter((f) => str(f.src) === '*' && (str(f.dest) === '*' || str(f.dest) === destZone?.name));
+    if (anyFwd.length) {
+      const family = onlyFamily(anyFwd);
+      const text = `A forwarding from any zone to ${str(anyFwd[0]!.dest) === '*' ? 'any zone' : dest.label} allows it${family ? `, for ${family === 'ipv4' ? 'IPv4' : 'IPv6'} only` : ''}.`;
+      if (!family) base = { allow: true, text };
+      else why.push({ text, tab: 'policies' });
+    }
   }
-  const cell = m.matrix.cell(srcZone.name, dest.place.kind === 'router' ? ROUTER : destZone!.name);
-  const known = allows.filter((a) => a.match !== 'unsure');
-  why.push({ text: policyText(cell, src, dest, srcZone, destZone), tab: 'policies' });
-  if (cell.verdict === 'allow') {
-    return { level: blocks.length ? 'some' : 'all', decided: 'policy', cell, openings: [], why, unsure, allows: known, blocks };
+  if (!decider && !base) decider = read(m.zoneRules);
+  if (!decider && !base) base = basePolicy(m, src, srcZone, dest, destZone);
+  if (base) why.push({ text: base.text, tab: 'policies' });
+  const allow = decider ? decider.accept : base!.allow;
+
+  // What each partial rule still decides once the rules before it had their say.
+  const known = hits.filter((h) => h.match === 'partial');
+  const taken: Opening[] = [];
+  const openings: Opening[] = [];
+  const closed: Opening[] = [];
+  for (const h of known) {
+    const rest = subtract(h.opening, taken);
+    (h.accept ? openings : closed).push(...rest);
+    if (!h.opening.conditional && !h.opening.family) taken.push(h.opening);
   }
+  // A forwarding for one family: that family gets through a blocked base
+  // (or, with accepting defaults, nothing changes).
+  if (base?.family && !allow) openings.push({ proto: 'tcp udp', ports: '', family: base.family });
+  const allows = known.filter((h) => h.accept);
+  const blocks = known.filter((h) => !h.accept);
+  const maybeOpen = hits.some((h) => h.match === 'unsure' && h.accept);
+
+  let level: Level;
+  if (allow) level = closed.length ? 'some' : 'all';
+  else level = openings.length ? 'some' : maybeOpen ? 'unknown' : 'none';
   return {
-    level: known.length ? 'some' : allows.length ? 'unknown' : 'none',
-    decided: 'policy',
-    cell,
-    openings: known.flatMap((a) => (a.opening ? [a.opening] : [])),
+    level,
+    decided: decider ? 'rule' : 'policy',
+    cell: base?.cell,
+    base: allow ? 'allow' : 'block',
+    openings: allow ? [] : openings,
+    closed: allow ? closed : [],
     why,
     unsure,
-    allows: known,
+    allows,
     blocks,
+    hits,
   };
 }
 
@@ -682,7 +975,7 @@ function policyText(c: PolicyCell, src: End, dest: End, sz: Zone, dz: Zone | und
   switch (c.via) {
     case 'input':
       return allow
-        ? `${s} may use everything on the router, its settings page and SSH included (incoming policy Accept).`
+        ? `${s} may use everything the router offers, its settings page included (incoming policy Accept).`
         : `Everything else to the router is refused (incoming policy ${src.place.kind === 'internet' ? 'Drop/Reject' : 'Reject'}).`;
     case 'zone-forward':
       return allow
@@ -703,10 +996,10 @@ function policyText(c: PolicyCell, src: End, dest: End, sz: Zone, dz: Zone | und
 const RANK: Record<Level, number> = { all: 4, some: 3, unknown: 2, none: 1, same: 5 };
 
 function blank(level: Level, label: string, decided: Path['decided'], why: Why[] = []): Path {
-  return { level, label, decided, openings: [], forwards: [], why, unsure: [], risky: [] };
+  return { level, label, decided, openings: [], closed: [], forwards: [], why, unsure: [], risky: [] };
 }
 
-function labelFor(w: Walk, src: End, dest: End): string {
+function labelFor(w: Walk, dest: End): string {
   switch (w.level) {
     case 'all':
       return 'Everything';
@@ -717,26 +1010,29 @@ function labelFor(w: Walk, src: End, dest: End): string {
     case 'same':
       return 'Same network';
     case 'some': {
-      if (w.blocks.length && !w.allows.length) {
-        const ports = w.blocks.filter((b) => b.opening?.ports).flatMap((b) => [b.opening!]);
-        return ports.length === w.blocks.length ? `All but ${openingsLabel(ports)}` : 'Partly';
+      // Everything, for one address family: an IPv4-addressed block leaves IPv6 alone.
+      const whole = (list: Opening[]) => list.length > 0 && list.every((o) => !o.ports && !o.conditional && o.proto === 'tcp udp' && o.family && o.family === list[0]!.family);
+      if (w.base === 'allow') {
+        if (whole(w.closed)) return `Everything (${w.closed[0]!.family === 'ipv4' ? 'IPv6' : 'IPv4'})`;
+        return w.blocks.every((b) => b.byPort) && w.closed.every((o) => o.ports) ? `All but ${openingsLabel(w.closed)}` : 'Partly';
       }
-      const byPort = w.allows.every((a) => a.byPort && a.opening?.ports);
-      if (byPort && w.openings.length) return openingsLabel(w.openings);
+      if (whole(w.openings)) return `Everything (${w.openings[0]!.family === 'ipv4' ? 'IPv4' : 'IPv6'})`;
+      if (w.allows.length && w.allows.every((a) => a.byPort) && w.openings.every((o) => o.ports)) return openingsLabel(w.openings);
       if (dest.place.kind === 'internet' && w.allows.every((a) => a.rule.dest_ip || a.rule.ipset)) return 'Some sites';
-      void src;
-      return `${w.allows.length} exception${w.allows.length === 1 ? '' : 's'}`;
+      return `${Math.max(1, w.allows.length)} exception${w.allows.length > 1 ? 's' : ''}`;
     }
   }
 }
 
-function fromWalk(w: Walk, src: End, dest: End): Path {
+function fromWalk(w: Walk, dest: End): Path {
   return {
     level: w.level,
-    label: labelFor(w, src, dest),
+    label: labelFor(w, dest),
     decided: w.decided,
     cell: w.cell,
+    base: w.base,
     openings: w.openings,
+    closed: w.closed,
     forwards: [],
     why: w.why,
     unsure: w.unsure,
@@ -744,75 +1040,143 @@ function fromWalk(w: Walk, src: End, dest: End): Path {
   };
 }
 
-/** The most open of several paths (the internet through several uplinks). */
-function best(paths: { p: Path; zone: Zone }[]): { p: Path; zone: Zone } | undefined {
-  return paths.reduce<{ p: Path; zone: Zone } | undefined>((a, b) => (!a || RANK[b.p.level] > RANK[a.p.level] ? b : a), undefined);
-}
-
 function riskyOf(openings: Opening[], forwards: ForwardInfo[]): string[] {
   const out = new Set<string>();
   for (const f of forwards) {
-    if (f.srcIp) continue;
-    for (const spec of f.external.split(/[\s,]+/)) {
-      const s = serviceOf(spec);
-      if (s && RISKY.has(s)) out.add(s);
+    if (f.srcIp || f.limited || f.blocked) continue;
+    for (const s of f.external.split(/[\s,]+/)) {
+      const name = serviceOf(s);
+      if (name && RISKY.has(name)) out.add(name);
     }
   }
   for (const o of openings) {
-    for (const spec of o.ports.split(/[\s,]+/).filter(Boolean)) {
-      const s = serviceOf(spec);
-      if (s && RISKY.has(s)) out.add(s);
+    for (const s of o.ports.split(/[\s,]+/).filter(Boolean)) {
+      const name = serviceOf(s);
+      if (name && RISKY.has(name)) out.add(name);
     }
   }
   return [...out];
 }
 
-function forwardMatches(f: ForwardInfo, dest: End): boolean {
-  if (!isIPv4(f.destIp)) return false;
-  if (dest.place.kind === 'device') return !!dest.ip && dest.ip === f.destIp;
-  return !!dest.subnet && inSubnet(f.destIp, dest.subnet.address, dest.subnet.prefix);
+function forwardMatches(destIp: string, dest: End): boolean {
+  // An IPv6 forward: a device with that address on record.
+  if (destIp.includes(':')) return dest.place.kind === 'device' && !!dest.ip6?.some((a) => a.toLowerCase() === destIp.toLowerCase());
+  if (!isIPv4(destIp)) return false;
+  if (dest.place.kind === 'device') return dest.ips.includes(destIp);
+  return !!dest.subnet && inSubnet(destIp, dest.subnet.address, dest.subnet.prefix);
+}
+
+/**
+ * fw4 accepts a forwarded (DNAT) connection after the source zone's rules:
+ * a rule that blocks the device's port there stops the forward too.
+ */
+function withBlocks(f: ForwardInfo, hits: RuleHit[]): ForwardInfo {
+  const inner = f.internal || f.external;
+  const blocked: number[] = [];
+  let all = true;
+  for (const proto of f.proto.split(' ')) {
+    for (const [a, b] of span(inner)) {
+      for (const port of a === b ? [a] : [a, b]) {
+        if (ruleVerdict(hits, proto, port) === 'block') blocked.push(port);
+        else all = false;
+      }
+    }
+  }
+  if (!blocked.length) return f;
+  return { ...f, blocked: all ? 'all' : [...new Set(blocked)].join(' ') };
+}
+
+function forwardWhy(f: ForwardInfo, from: string, dest: End): Why[] {
+  const ext = f.external ? `${/[ -]/.test(f.external) ? 'ports' : 'port'} ${f.external}` : `every ${f.proto.toUpperCase().replace(' ', ' and ')} port`;
+  const to = !f.internal || f.internal === f.external ? '' : `, port ${f.internal}`;
+  const who = f.srcIp ? `, only from ${f.srcIp}` : f.limited ? ', from some senders' : from === 'the internet' ? ', from anyone' : '';
+  const out: Why[] = [
+    {
+      text: `Port forward "${f.name}" sends ${ext} from ${from} to ${dest.place.kind === 'device' ? 'this device' : f.destIp}${to}${who}.`,
+      section: f.section,
+      tab: 'forwards',
+    },
+  ];
+  for (const sh of f.shadowed ?? []) {
+    const many = /[ -]/.test(sh.ports) || !sh.ports;
+    out.push({ text: `${many ? 'Ports' : 'Port'} ${sh.ports || 'of it'} of "${f.name}" never ${many ? 'apply' : 'applies'}: "${sh.by}" takes ${many ? 'them' : 'it'} first.`, section: f.section, tab: 'forwards' });
+  }
+  if (f.blocked) {
+    out.push({
+      text: f.blocked === 'all' ? `"${f.name}" does not work: a traffic rule blocks that port on the way in.` : `Port ${f.blocked} of "${f.name}" does not work: a traffic rule blocks it on the way in.`,
+      section: f.section,
+      tab: 'rules',
+    });
+  }
+  return out;
+}
+
+/** A forward's ports that really arrive. */
+const working = (f: ForwardInfo) => f.blocked !== 'all' && !f.shadowed?.some((sh) => sh.ports === f.external);
+
+/** Several walks as one path: the most open level, everything any of them opens. */
+function union(ws: Walk[], dest: End): Path | undefined {
+  if (!ws.length) return undefined;
+  const top = ws.reduce((a, b) => (RANK[b.level] > RANK[a.level] ? b : a));
+  const p = fromWalk(top, dest);
+  if (ws.length === 1) return p;
+  const texts = new Set<string>();
+  const uniq = (list: Why[]) => list.filter((y) => !texts.has(y.text) && texts.add(y.text));
+  p.why = uniq(ws.flatMap((w) => w.why));
+  p.unsure = uniq(ws.flatMap((w) => w.unsure));
+  if (top.level === 'some' && top.base === 'block') {
+    const all = ws.filter((w) => w.level === 'some' && w.base === 'block');
+    p.openings = all.flatMap((w) => w.openings);
+    if (all.length > 1) p.label = all.every((w) => w.allows.every((a) => a.byPort)) ? openingsLabel(p.openings) : `${all.reduce((n, w) => n + w.allows.length, 0)} exceptions`;
+  }
+  return p;
 }
 
 function internetIn(m: Model, src: End, dest: End): Path {
   const destZone = dest.zones[0];
-  const forwards = m.forwards.filter((f) => forwardMatches(f, dest));
-  const dmz = m.dmz.find((s) => {
-    const ip = str(s.dest_ip) ?? '';
-    return forwardMatches({ destIp: ip } as ForwardInfo, dest);
-  });
+  const out = m.ctx.outside;
   const walks = m.uplinks.map((z) => ({ zone: z, w: walk(m, src, z, dest, destZone) }));
-  const top = walks.reduce<(typeof walks)[number] | undefined>((a, b) => (!a || RANK[b.w.level] > RANK[a.w.level] ? b : a), undefined);
-  const w = top?.w;
-  const why: Why[] = [];
-  const unsure: Why[] = [...(w?.unsure ?? [])];
-  for (const f of forwards) {
-    const to = f.internal === f.external ? `port ${f.external}` : `port ${f.internal}`;
-    why.push({
-      text: `Port forward "${f.name}" sends internet ${f.external.includes('-') ? 'ports' : 'port'} ${f.external} to ${dest.place.kind === 'device' ? 'this device' : `${f.destIp}`}'s ${to}${f.srcIp ? `, only from ${f.srcIp}` : ', from anyone'}.`,
-      section: f.section,
-      tab: 'forwards',
-    });
-    for (const sh of f.shadowed ?? []) {
-      const many = /[ -]/.test(sh.ports);
-      why.push({ text: `${many ? 'Ports' : 'Port'} ${sh.ports} of "${f.name}" never ${many ? 'apply' : 'applies'}: "${sh.by}" takes ${many ? 'them' : 'it'} first.`, section: f.section, tab: 'forwards' });
-    }
+  const routed = union(walks.map((x) => x.w), dest);
+  const hitsOf = (zone: string) => walks.find((x) => x.zone.name === zone)?.w.hits ?? [];
+  const forwards = m.forwards.filter((f) => forwardMatches(f.destIp, dest)).map((f) => withBlocks(f, hitsOf(f.srcZone)));
+  // Ports a device opened for itself (UPnP, NAT-PMP): port forwards in all but name.
+  const upnpOn = !!dest.network && !!out?.upnp?.networks.includes(dest.network);
+  for (const u of out?.upnp?.mappings ?? []) {
+    if (!forwardMatches(u.ip, dest)) continue;
+    forwards.push({ section: '', name: `UPnP: ${u.name || 'opened by the device'}`, proto: u.proto, external: u.external, internal: u.internal, destIp: u.ip, srcZone: m.uplinks[0]?.name ?? 'wan', upnp: true });
   }
-  if (dmz) why.push({ text: 'The DMZ sends every port no other forward uses to this device.', section: dmz['.name'], tab: 'forwards' });
+  const dmz = m.dmz.find((s) => forwardMatches(str(s.dest_ip) ?? '', dest));
+  const why: Why[] = forwards.flatMap((f) => (f.upnp ? [{ text: `${dest.place.kind === 'device' ? 'This device' : f.destIp} opened ${f.proto.toUpperCase()} port ${f.external} for itself (UPnP)${f.name.length > 6 ? `: ${f.name.slice(6)}` : ''}.` }] : forwardWhy(f, 'the internet', dest)));
+  const unsure: Why[] = [...(routed?.unsure ?? [])];
+  if (dmz) why.push({ text: 'The DMZ sends every IPv4 port no other forward or router service uses to this device.', section: dmz['.name'], tab: 'forwards' });
+  // IPv6 forwards netui cannot pin on a device.
+  for (const f of m.forwards.filter((x) => x.destIp.includes(':') && !forwardMatches(x.destIp, dest))) {
+    const zone = str(m.ctx.fw[f.section]?.dest);
+    if (zone && zone !== destZone?.name) continue;
+    if (dest.place.kind === 'device' && dest.ip6?.length) continue;
+    unsure.push({ text: `Port forward "${f.name}" opens port ${f.external} on the IPv6 address ${f.destIp}; netui cannot tell whether that is ${dest.place.kind === 'device' ? 'this device' : 'a device here'}.`, section: f.section, tab: 'forwards' });
+  }
   // Rules the walk found (IPv6 openings, an explicit accept from the internet).
-  for (const y of w?.why ?? []) if (y.tab !== 'policies' || w?.level === 'all') why.push(y);
+  const byRule = routed?.level === 'some' || routed?.level === 'all';
+  for (const y of routed?.why ?? []) if (y.tab !== 'policies' || routed?.level === 'all') why.push(y);
 
-  const openings: Opening[] = forwards.filter((f) => !f.shadowed?.some((sh) => sh.ports === f.external)).map((f) => ({ proto: f.proto, ports: f.external }));
-  if (w?.level === 'some') openings.push(...w.openings);
-  const anyone = forwards.some((f) => !f.srcIp) || (w?.level === 'some' && w.allows.some((a) => !a.rule.src_ip));
+  const live = forwards.filter(working);
+  const openings: Opening[] = live.map((f) => ({ proto: f.proto, ports: f.external }));
+  if (routed?.level === 'some') openings.push(...routed.openings);
+  const anyone = live.some((f) => !f.srcIp && !f.limited) || (routed?.level === 'some' && routed.openings.some((o) => !o.conditional));
 
   let level: Level;
-  if (dmz || w?.level === 'all') level = 'all';
-  else if (openings.length || w?.level === 'some') level = 'some';
-  else if (w?.level === 'unknown' || unsure.length) level = forwards.length ? 'some' : 'unknown';
+  if (dmz || routed?.level === 'all') level = 'all';
+  else if (openings.length || routed?.level === 'some') level = 'some';
+  else if (routed?.level === 'unknown' || unsure.length) level = 'unknown';
   else level = 'none';
-  if (level === 'none') why.push({ text: 'Nothing from the internet is let through: no port forwards or rules for it.', tab: 'forwards' });
-
-  if (level === 'some' && forwards.length) why.push({ text: 'Everything else from the internet is dropped.', tab: 'policies' });
+  if (level === 'none') why.push({ text: 'The firewall lets nothing from the internet through: no working port forwards or rules for it.', tab: 'forwards' });
+  if (level === 'some' && live.length) why.push({ text: 'Everything else from the internet is dropped by the firewall.', tab: 'policies' });
+  // A rule (not a port forward) lets the internet in: that works over IPv6,
+  // and over IPv4 only where addresses here are routed from outside.
+  if (byRule) why.push({ text: 'Rules open this without a port forward: reachable over IPv6, and over IPv4 only from networks that route to your addresses.' });
+  if (upnpOn) why.push({ text: 'Automatic port forwarding (UPnP) is on for this network: its devices can open more ports for themselves at any time.' });
+  if (out?.tunnel) why.push({ text: 'A tunnel service runs on this router. What it publishes is set in its own account and reaches devices from the router itself, past the firewall.' });
 
   const count = level === 'all' ? Infinity : portCount(openings);
   const label =
@@ -822,7 +1186,7 @@ function internetIn(m: Model, src: End, dest: End): Path {
         : 'Everything'
       : level === 'some'
         ? openings.length
-          ? count > 3
+          ? Number.isFinite(count) && count > 3
             ? `${count} ports`
             : openingsLabel(openings)
           : 'Some services'
@@ -833,15 +1197,28 @@ function internetIn(m: Model, src: End, dest: End): Path {
     level,
     label,
     restricted: level === 'some' && !anyone,
-    decided: forwards.length || dmz ? 'forward' : (w?.decided ?? 'none'),
-    cell: w?.cell,
+    decided: live.length || dmz ? 'forward' : (routed?.decided ?? 'none'),
+    cell: routed?.cell,
+    base: level === 'all' ? 'allow' : 'block',
     openings,
+    closed: [],
     forwards,
+    routed,
+    // Only rules, no port forward: over IPv6 (or routed IPv4), not through NAT.
+    ruleOnly: byRule && !live.length && !dmz,
     why,
     unsure,
-    risky: level === 'none' ? [] : riskyOf(w?.level === 'some' ? w.openings : [], forwards),
+    risky: level === 'none' ? [] : riskyOf(routed?.level === 'some' ? routed.openings : [], live),
     portCount: count,
   };
+}
+
+/** A tunnel or overlay network: its devices are routed through the router, not bridged. */
+function isRouted(m: Model, network: string): boolean {
+  const iface = m.ctx.network?.[network];
+  const proto = str(iface?.proto);
+  if (proto) return /^(wireguard|openvpn|tailscale|zerotier|openconnect|l2tp|pptp|sstp|gre|vti|xfrm|ipip|6in4|sit)/.test(proto) || (proto === 'none' && /^(tailscale|tun|wg|zt)/.test(str(iface?.device) ?? ''));
+  return /^(wg\d*|tailscale\d*|tun\d*|vpn\d*)$/.test(network);
 }
 
 /** The path from one place to another. */
@@ -849,29 +1226,38 @@ export function pathBetween(from: Place, to: Place, ctx: AccessContext): Path {
   const m = model(ctx);
   const src = resolve(m, from);
   const dest = resolve(m, to);
+  const out = ctx.outside;
 
+  if (from.kind === 'router') {
+    return blank('unknown', 'Not shown', 'none', [{ text: 'What the router itself may reach is not on this map: its own traffic follows the output rules.' }]);
+  }
   if (from.kind === 'device' && !src.network) {
     return blank('unknown', 'Can’t tell', 'none', [{ text: `${src.label} is not connected, so netui cannot tell which network it is on.` }]);
   }
   if (to.kind === 'device' && !dest.ip) {
     return blank('unknown', 'Can’t tell', 'none', [{ text: `${dest.label} has no address right now.` }]);
   }
-  if (from.kind === 'device' && src.client?.block?.enabled) {
-    return blank('none', 'Blocked', 'rule', [{ text: `${src.label} is blocked from the network (Blocked Devices).`, section: src.client.block.section, tab: 'rules' }]);
-  }
-  if (src.network && src.network === dest.network) {
-    const apart = src.client && dest.client ? keptApart(m, src.client, dest.client) : undefined;
-    if (apart) return blank('none', 'Kept apart', 'same', [{ text: `Both are on ${networkLabel(src.network)}. ${apart}` }]);
+  // A device with an address on the other network as well is on that network too.
+  const leg = (c: Client | undefined, network: string | undefined) => !!network && !!c?.otherAddresses?.some((o) => o.network === network);
+  if (src.network && dest.network && src.network !== dest.network && (leg(dest.client, src.network) || leg(src.client, dest.network))) {
+    const both = leg(dest.client, src.network) ? dest : src;
     return blank('same', 'Same network', 'same', [
-      { text: `Both are on ${networkLabel(src.network)}. Devices on one network reach each other directly; the firewall is not involved.` },
+      { text: `${both.label} also has an address on ${networkLabel(both === dest ? src.network : dest.network)}: there the two reach each other directly, without passing the router's firewall.` },
+    ]);
+  }
+  const sameNetwork = !!src.network && src.network === dest.network;
+  if (sameNetwork && !isRouted(m, src.network!)) {
+    const apart = src.client && dest.client ? keptApart(m, src.client, dest.client) : undefined;
+    if (apart) return blank('none', 'Kept apart', 'same', [{ text: `Both are on ${networkLabel(src.network!)}. ${apart}` }]);
+    return blank('same', 'Same network', 'same', [
+      { text: `Both are on ${networkLabel(src.network!)}. Devices on one network reach each other directly, without passing the router's firewall.` },
     ]);
   }
 
   let p: Path;
   if (from.kind === 'internet') {
     if (to.kind === 'router') {
-      const w = best(m.uplinks.map((z) => ({ zone: z, p: fromWalk(walk(m, src, z, dest, undefined), src, dest) })));
-      p = w?.p ?? blank('none', 'Blocked', 'none');
+      p = union(m.uplinks.map((z) => walk(m, src, z, dest, undefined)), dest) ?? blank('none', 'Blocked', 'none');
       const rf = m.routerForwards;
       if (rf.length) {
         p = {
@@ -879,26 +1265,84 @@ export function pathBetween(from: Place, to: Place, ctx: AccessContext): Path {
           level: p.level === 'all' ? 'all' : 'some',
           forwards: rf,
           openings: [...p.openings, ...rf.map((f) => ({ proto: f.proto, ports: f.external }))],
-          why: [...rf.map((f) => ({ text: `Port forward "${f.name}" sends port ${f.external} to the router itself.`, section: f.section, tab: 'forwards' as const })), ...p.why],
+          why: [...rf.map((f) => ({ text: `Port forward "${f.name}" sends port ${f.external} to the router itself${f.internal && f.internal !== f.external ? `, port ${f.internal}` : ''}.`, section: f.section, tab: 'forwards' as const })), ...p.why],
         };
         if (p.level === 'some') p.label = openingsLabel(p.openings);
       }
+      if (out?.tunnel) p.why.push({ text: 'A tunnel service runs on this router: what it publishes is set in its own account and is not on this map.' });
       p.risky = p.level === 'none' ? [] : riskyOf(p.openings, p.forwards);
       p.portCount = p.level === 'all' ? Infinity : portCount(p.openings);
     } else {
       p = internetIn(m, src, dest);
     }
   } else if (to.kind === 'internet') {
-    const w = best(m.uplinks.map((z) => ({ zone: z, p: fromWalk(walk(m, src, src.zones[0], dest, z), src, dest) })));
+    const ws = m.uplinks.map((z) => ({ zone: z, p: fromWalk(walk(m, src, src.zones[0], dest, z), dest) }));
+    const w = ws.reduce<(typeof ws)[number] | undefined>((a, b) => (!a || RANK[b.p.level] > RANK[a.p.level] ? b : a), undefined);
     p = w?.p ?? blank('none', 'Blocked', 'none', [{ text: 'This router has no internet zone.' }]);
     if (w && w.zone.name !== 'wan' && w.p.level !== 'none' && m.uplinks.length > 1) {
-      p.why = [{ text: `Through ${networkLabel(w.zone.networks[0] ?? w.zone.name)}.` }, ...p.why];
+      p.why = [{ text: `Through ${networkLabel(w.zone.networks[0] ?? w.zone.name)}: when that connection is down, what the other internet zones allow applies.` }, ...p.why];
     }
+    // Ports a forward takes from this network wherever they were headed.
+    for (const f of [...m.localRedirects, ...m.localForwards].filter((x) => x.srcZone === src.zones[0]?.name && !x.loopback && !ctx.fw[x.section]?.src_dip)) {
+      p.why.push({
+        text: `Port forward "${f.name}": ${f.external ? `port ${f.external}` : 'every port'} to any address goes to ${f.destIp && !ctx.subnets.some((n) => n.gateway === f.destIp) ? f.destIp : 'this router'} instead.`,
+        section: f.section,
+        tab: 'forwards',
+      });
+    }
+    if (src.network && out?.portal?.includes(src.network)) p.why.push({ text: `${networkLabel(src.network)} has a sign-in portal: its devices reach the internet only after signing in.` });
   } else if (to.kind === 'router') {
-    p = fromWalk(walk(m, src, src.zones[0], dest, undefined), src, dest);
+    p = fromWalk(walk(m, src, src.zones[0], dest, undefined), dest);
+    // A forward from this zone to the router itself is accepted whatever the policy says.
+    const local = m.localRedirects.filter((f) => f.srcZone === src.zones[0]?.name);
+    if (local.length && p.base === 'block') {
+      p.why.push(...local.map((f) => ({ text: `Port forward "${f.name}": port ${f.external} to any address is answered by this router${f.internal && f.internal !== f.external ? `, on port ${f.internal}` : ''}.`, section: f.section, tab: 'forwards' as const })));
+      p.openings = [...p.openings, ...local.map((f) => ({ proto: f.proto, ports: f.internal || f.external }))];
+      p.level = 'some';
+      p.label = p.openings.every((o) => o.ports && !o.conditional) ? openingsLabel(p.openings) : `${p.openings.length} exceptions`;
+    }
+    if (src.network && out?.portal?.includes(src.network)) p.why.push({ text: `${networkLabel(src.network)} has a sign-in portal, which limits what its devices reach on the router until they sign in.` });
   } else {
-    p = fromWalk(walk(m, src, src.zones[0], dest, dest.zones[0]), src, dest);
+    // (Two devices on one tunnel network land here too: routed, so the zone's own forward policy decides.)
+    const w = walk(m, src, src.zones[0], dest, dest.zones[0]);
+    p = fromWalk(w, dest);
+    if (sameNetwork) p.why.unshift({ text: `${networkLabel(src.network!)} is a tunnel: its devices reach each other through the router, where the firewall decides.` });
+    // A port forward from the source's own zone reaches the device whatever
+    // the policy between the two networks says.
+    const local = m.localForwards
+      .filter((f) => f.srcZone === src.zones[0]?.name && forwardMatches(f.destIp, dest))
+      .filter((f) => !f.srcIp || f.loopback || addrMatch(f.srcIp.split(' '), src) !== 'none')
+      .map((f) => withBlocks(f, w.hits));
+    if (local.length && !sameNetwork) {
+      p.forwards = local;
+      p.why = [
+        ...local.flatMap((f) =>
+          f.loopback
+            ? [{ text: `Port forward "${f.name}" also works from here through the router's internet address (NAT loopback): port ${f.external}.`, section: f.section, tab: 'forwards' as const }]
+            : forwardWhy(f, src.label, dest),
+        ),
+        ...p.why,
+      ];
+      const live = local.filter(working);
+      if (live.length && (p.level === 'none' || p.level === 'unknown')) {
+        p.level = 'some';
+        p.label = `${openingsLabel(live.map((f) => ({ proto: f.proto, ports: f.external })))} forwarded`;
+      }
+    }
   }
+  // A pause (People) rejects everything a device sends or receives through
+  // the router, ahead of the firewall's own rules.
+  for (const e of [src, dest]) {
+    const why = e.mac ? out?.paused?.[e.mac] : undefined;
+    if (!why || to.kind === 'router') continue;
+    p = { ...p, held: why, why: [{ text: why }, ...p.why] };
+    if (p.level !== 'none') {
+      p.level = 'none';
+      p.label = 'Paused';
+    }
+  }
+  const bed = [src, dest].map((e) => (e.mac ? out?.bedtime?.[e.mac] : undefined)).find(Boolean);
+  if (bed && to.kind !== 'router' && !p.held) p.why.push({ text: bed });
   if (m.unread.length && p.level !== 'same') p = { ...p, unsure: [...p.unsure, ...m.unread] };
   return p;
 }
@@ -942,8 +1386,14 @@ function countText(n: number): string {
   return `${n} device${n === 1 ? '' : 's'}`;
 }
 
-function networkRow(ctx: AccessContext, network: string, path: Path): Row {
-  return { place: net(network), title: networkLabel(network), sub: countText(devicesOn(ctx, network).length), path };
+function networkRow(m: Model, network: string, path: Path): Row {
+  // A tunnel's devices are elsewhere: counting the ones seen here would mislead.
+  return { place: net(network), title: networkLabel(network), sub: isRouted(m, network) ? 'Remote devices (a tunnel)' : countText(devicesOn(m.ctx, network).length), path };
+}
+
+/** Zones that match by device or subnet only: traffic sources netui cannot place on a network. */
+function unplacedZones(m: Model): Zone[] {
+  return m.zones.filter((z) => !z.internet && z.networks.length === 0);
 }
 
 export function focusView(place: Place, ctx: AccessContext): FocusView {
@@ -957,13 +1407,17 @@ export function focusView(place: Place, ctx: AccessContext): FocusView {
   if (place.kind === 'device' || place.kind === 'network') {
     // Devices on the same network as the focus: past the firewall, both ways.
     const peers = self.network ? devicesOn(ctx, self.network).filter((c) => place.kind !== 'device' || c.mac !== place.mac) : [];
+    const routed = !!self.network && isRouted(m, self.network);
     const peerRow = (): Row | undefined => {
-      if (!self.network || !peers.length) return undefined;
+      if (!self.network || (!peers.length && !routed)) return undefined;
       const name = networkLabel(self.network);
-      const first = displayName(peers[0]!);
-      const why: Why[] = [{ text: `Devices on ${name} talk to each other directly, without the firewall.` }];
+      const first = peers[0] ? displayName(peers[0]) : '';
+      const why: Why[] = [{ text: `Devices on ${name} talk to each other directly, without passing the router's firewall.` }];
       let path: Path;
-      if (place.kind === 'device' && self.client) {
+      if (routed) {
+        // A tunnel: its devices meet at the router, where the zone decides.
+        path = pathBetween(net(self.network), net(self.network), ctx);
+      } else if (place.kind === 'device' && self.client) {
         const apart = peers.map((p) => ({ p, why: keptApart(m, self.client!, p) })).filter((x) => x.why);
         if (!apart.length) path = blank('same', 'Not filtered', 'same', why);
         else {
@@ -974,16 +1428,20 @@ export function focusView(place: Place, ctx: AccessContext): FocusView {
             ? blank('some', `${reach} of ${peers.length} devices`, 'same', why)
             : blank('none', 'Kept apart', 'same', why);
         }
+        if ([self.client, ...peers].some((c) => c.wireless?.ap?.monitor)) {
+          why.push({ text: 'Some of them are on an access point netui only monitors: its own WiFi isolation setting is not known here.' });
+        }
       } else {
         const note = isolationNote(m, self.network);
         path = note ? blank('some', 'Partly', 'same', [...why, { text: note }]) : blank('same', 'Not filtered', 'same', why);
       }
-      path.why.push({ text: 'To keep a device apart from the others, give it a network of its own.' });
+      if (!routed) path.why.push({ text: 'To keep a device apart from the others, give it a network of its own.' });
       return {
         place: net(self.network),
         title: place.kind === 'device' ? `Other ${name} devices` : 'Each other',
-        sub:
-          place.kind === 'device'
+        sub: routed
+          ? 'Through the router (a tunnel)'
+          : place.kind === 'device'
             ? peers.length === 1
               ? first
               : `${first} and ${peers.length - 1} other${peers.length === 2 ? '' : 's'}`
@@ -992,68 +1450,122 @@ export function focusView(place: Place, ctx: AccessContext): FocusView {
         peers: true,
       };
     };
+    const zones = unplacedZones(m).map((z): Place => ({ kind: 'zone', zone: z.name }));
+    const zoneRow = (p: Place, path: Path): Row => ({ place: p, title: `Zone ${(p as { zone: string }).zone}`, sub: 'Not one of your networks', path });
     incoming.push({ place: INTERNET, title: 'Internet', sub: 'Anyone', path: pathBetween(INTERNET, place, ctx) });
     const inPeer = place.kind === 'device' ? peerRow() : undefined;
     if (inPeer) incoming.push(inPeer);
-    for (const n of others) incoming.push(networkRow(ctx, n, pathBetween(net(n), place, ctx)));
+    for (const n of others) incoming.push(networkRow(m, n, pathBetween(net(n), place, ctx)));
+    for (const z of zones) incoming.push(zoneRow(z, pathBetween(z, place, ctx)));
     outgoing.push({ place: INTERNET, title: 'Internet', path: pathBetween(place, INTERNET, ctx) });
     outgoing.push({ place: THE_ROUTER, title: 'This router', path: pathBetween(place, THE_ROUTER, ctx) });
     const outPeer = peerRow();
     if (outPeer) outgoing.push(outPeer);
-    for (const n of others) outgoing.push(networkRow(ctx, n, pathBetween(place, net(n), ctx)));
+    for (const n of others) outgoing.push(networkRow(m, n, pathBetween(place, net(n), ctx)));
+    for (const z of zones) outgoing.push(zoneRow(z, pathBetween(place, z, ctx)));
   }
 
   const title =
     place.kind === 'device' ? self.label : place.kind === 'network' ? networkLabel(place.network) : place.kind === 'router' ? 'This router' : 'Internet';
-  return { place, title, network: self.network, incoming, outgoing, summary: summarize(place, self, incoming, outgoing) };
+  return { place, title, network: self.network, incoming, outgoing, summary: summarize(m, place, self, incoming, outgoing) };
 }
 
-function summarize(place: Place, self: End, incoming: Row[], outgoing: Row[]): Summary {
+function summarize(m: Model, place: Place, self: End, incoming: Row[], outgoing: Row[]): Summary {
+  const out = m.ctx.outside;
   const inet = incoming.find((r) => r.place.kind === 'internet')?.path;
   const facts: Summary['facts'] = [];
+  const upnpOn = !!self.network && !!out?.upnp?.networks.includes(self.network);
+  const paused = self.mac ? out?.paused?.[self.mac] : undefined;
   let first: string;
-  if (!inet || inet.level === 'none') first = 'Closed to the internet';
+  if (paused) first = 'Paused: nothing passes the router right now';
+  else if (!inet || inet.level === 'none') first = upnpOn || out?.tunnel ? 'No ports forwarded from the internet' : 'Closed to the internet';
   else if (inet.level === 'all') first = 'Open to the internet on every port';
   else if (inet.level === 'unknown') first = 'Internet access not checked';
+  else if (inet.ruleOnly) first = `No port forwards; a rule opens ${inet.label} over IPv6`;
   else {
     const n = inet.portCount ?? 0;
-    first = `Open to the internet on ${Number.isFinite(n) ? `${n} port${n === 1 ? '' : 's'}` : 'every port'}`;
+    first = `Open to the internet on ${Number.isFinite(n) ? `${n} port${n === 1 ? '' : 's'}` : inet.label.toLowerCase()}`;
   }
-  if (inet && (inet.level === 'some' || inet.level === 'all')) facts.push({ tone: 'warn', text: inet.level === 'all' ? 'Open to the internet · every port' : `Open to the internet · ${inet.label}` });
-  for (const r of inet?.risky ?? []) facts.push({ tone: 'warn', text: `${r} open to anyone` });
+  if (paused) facts.push({ tone: 'warn', text: 'Paused (People)' });
+  if (inet && !inet.held && (inet.level === 'some' || inet.level === 'all')) {
+    facts.push(
+      inet.ruleOnly && inet.level === 'some'
+        ? { tone: 'neutral', text: `Rule opens ${inet.label} from the internet (IPv6)` }
+        : { tone: 'warn', text: inet.level === 'all' ? 'Open to the internet · every port' : `Open to the internet · ${inet.label}` },
+    );
+  }
+  for (const r of inet?.held ? [] : (inet?.risky ?? [])) facts.push({ tone: 'warn', text: `${r} open to anyone` });
+  if (upnpOn) facts.push({ tone: 'neutral', text: 'UPnP on: devices here can open ports themselves' });
+  if (out?.tunnel) facts.push({ tone: 'neutral', text: 'Tunnel service running: not on this map' });
 
-  const locals = outgoing.filter((r) => r.place.kind === 'network' && !r.peers);
-  const reach = locals.filter((r) => r.path.level === 'all' || r.path.level === 'some');
-  const unknown = [...incoming, ...outgoing].filter((r) => r.path.level === 'unknown' || r.path.unsure.length);
+  const locals = outgoing.filter((r) => (r.place.kind === 'network' || r.place.kind === 'zone') && !r.peers);
+  const reach = locals.filter((r) => r.path.level === 'all' || r.path.level === 'some' || r.path.level === 'same');
+  const blocked = locals.filter((r) => r.path.level === 'none');
+  const unsure = locals.length - reach.length - blocked.length;
   let second: string;
-  if (!locals.length) second = 'the only network';
-  else if (!reach.length) second = locals.length === 1 ? `can’t reach ${locals[0]!.title}` : 'can’t reach your other networks';
+  if (!locals.length) second = '';
+  else if (blocked.length === locals.length) second = locals.length === 1 ? `can’t reach ${locals[0]!.title}` : 'can’t reach your other networks';
   else if (reach.length === locals.length) second = locals.length === 1 ? `reaches ${locals[0]!.title}` : 'reaches all your other networks';
+  else if (!reach.length) second = `${blocked.length} other network${blocked.length === 1 ? '' : 's'} blocked, ${unsure} not checked`;
   else second = `reaches ${reach.length} of ${locals.length} other networks`;
-  if (locals.length && !reach.length) facts.push({ tone: 'neutral', text: `Can’t reach ${locals.length === 1 ? locals[0]!.title : `${locals.length} networks`}` });
+  if (locals.length && blocked.length === locals.length && !paused) facts.push({ tone: 'neutral', text: `Can’t reach ${locals.length === 1 ? locals[0]!.title : `${locals.length} networks`}` });
   const router = outgoing.find((r) => r.place.kind === 'router')?.path;
-  if (router) facts.push({ tone: 'neutral', text: router.level === 'all' ? 'Router: everything, settings included' : router.level === 'none' ? 'Router: nothing' : `Router: ${router.label}` });
-  if (unknown.length) {
-    const n = new Set(unknown.flatMap((r) => (r.path.level === 'unknown' ? [placeKey(r.place) + r.title] : []))).size;
-    if (n) facts.push({ tone: 'neutral', text: `${n} path${n === 1 ? '' : 's'} not checked` });
-  }
+  if (router) facts.push({ tone: 'neutral', text: router.level === 'all' ? 'Router: everything it offers, settings included' : router.level === 'none' ? 'Router: nothing through the firewall' : `Router: ${router.label}` });
+  const notChecked = new Set([...incoming, ...outgoing].filter((r) => r.path.level === 'unknown').map((r) => placeKey(r.place) + r.title)).size;
+  if (notChecked) facts.push({ tone: 'neutral', text: `${notChecked} path${notChecked === 1 ? '' : 's'} not checked` });
+  if (m.unread.length) facts.push({ tone: 'neutral', text: 'Other rules loaded: not verified' });
 
-  const who = place.kind === 'device' ? 'It' : 'Its devices';
-  const reachers = incoming.filter((r) => r.place.kind === 'network' && !r.peers && r.path.level !== 'none' && r.path.level !== 'unknown');
+  const it = place.kind === 'device' ? 'it' : 'its devices';
+  const inLocal = incoming.filter((r) => (r.place.kind === 'network' || r.place.kind === 'zone') && !r.peers);
+  const reachers = inLocal.filter((r) => r.path.level === 'all' || r.path.level === 'some' || r.path.level === 'same');
+  const inUnknown = inLocal.filter((r) => r.path.level === 'unknown').length;
   const detail = [
-    reachers.length ? `${joinNames(reachers.map((r) => r.title))} can reach ${place.kind === 'device' ? 'it' : 'them'}.` : 'None of your other networks can reach it.',
-    locals.length && !reach.length
-      ? `${who} cannot start connections to your other networks, so if one were ever taken over, the rest stay out of its reach.`
+    paused,
+    reachers.length
+      ? `${joinNames(reachers.map((r) => r.title))} can reach ${it}.`
+      : inLocal.length && !inUnknown
+        ? `None of your other networks can start connections to ${it}.`
+        : '',
+    inUnknown ? `${inUnknown} other network${inUnknown === 1 ? ' is' : 's are'} not checked.` : '',
+    locals.length && blocked.length === locals.length && !paused
+      ? router?.level === 'all'
+        ? `${place.kind === 'device' ? 'It' : 'Its devices'} cannot start connections to your other networks, but can use everything on the router, its settings page included.`
+        : `${place.kind === 'device' ? 'It' : 'Its devices'} cannot start connections to your other networks.`
       : '',
   ]
     .filter(Boolean)
     .join(' ');
-  void self;
-  return { title: locals.length ? `${first}, ${second}` : first, detail, facts };
+  return { title: second ? `${first}, ${second}` : first, detail, facts };
 }
 
 function joinNames(xs: string[]): string {
   return xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+}
+
+// ---------------------------------------------------------------------------
+// What the map cannot see
+
+/** Standing caveats, with the ones this router's setup makes real first. */
+export function accessCaveats(ctx: AccessContext): string[] {
+  const m = model(ctx);
+  const out = ctx.outside;
+  const notes: string[] = [];
+  for (const u of m.unread) notes.push(u.text);
+  if (out?.tunnel) notes.push('A tunnel service runs on this router. It can publish any device it can reach, from an account outside the router: none of that is on the map.');
+  if (out?.upnp) notes.push(`Automatic port forwarding (UPnP) is on for ${joinNames(out.upnp.networks.map(networkLabel))}. Ports open right now are counted; a device can open more at any time.`);
+  if (m.zones.some((z) => z.name === 'tailscale' || z.section === 'netui_tailscale_zone')) {
+    notes.push('Tailscale: what its remote devices may reach also depends on the routes and access rules set in the Tailscale account, and it can publish devices itself (Serve, Funnel).');
+  }
+  if (unplacedZones(m).length) notes.push(`Zones that match by device or address (${unplacedZones(m).map((z) => z.name).join(', ')}) are listed as "Zone …": netui does not know which devices are behind them.`);
+  notes.push(
+    'Rules added outside the firewall configuration: files in /etc/nftables.d, and rules other packages add for themselves (ad blocking and encrypted DNS redirect or block DNS ports, for example).',
+    'Services on the router that pass traffic on: a proxy, a VPN, DNS (a device that may only use DNS on the router still gets its lookups answered from the internet).',
+    'IPv6 follows the same zones and rules, but port forwards and address-based rules are for one address family only; the map says so where it matters.',
+    'Devices with a leg in two networks, and ports that carry several networks at once (a device there can join any of them).',
+    'ICMP (ping) and other protocols without ports are not counted.',
+    'The WAN side is taken to be the internet: behind another router or carrier-grade NAT, "open to the internet" reaches only as far as that network.',
+  );
+  return notes;
 }
 
 // ---------------------------------------------------------------------------
@@ -1144,6 +1656,7 @@ export function accessGrid(ctx: AccessContext, opts: { foldAbove?: number; unfol
           const inner = path(net(row.members[0]!), net(row.members[1]!));
           return { ...inner, label: inner.level === 'none' ? 'Kept apart' : inner.label };
         }
+        if (row.place.kind === 'network' && isRouted(model(ctx), row.place.network)) return path(row.place, row.place);
         const note = row.place.kind === 'network' ? isolationNote(model(ctx), row.place.network) : undefined;
         return note ? blank('same', 'WiFi kept apart', 'same', [{ text: note }]) : blank('same', 'Same network', 'same');
       }
@@ -1297,14 +1810,27 @@ export function isolationChecks(
         id: 'router',
         status: 'ok',
         title: `${name} can't open this router's settings`,
-        detail: router.level === 'none' ? 'Nothing on the router is open to it, not even DNS.' : `It may use ${router.label} on the router, nothing else.`,
+        detail: router.level === 'none' ? 'The firewall opens nothing on the router to it, not even DNS.' : `The firewall lets it use ${router.label} on the router, nothing else.`,
       });
     }
   };
 
   const inetInCheck = (allowForwards: boolean) => {
     if (inet.level === 'none') {
-      checks.push({ id: 'inbound', status: 'ok', title: 'Nothing from the internet gets in', detail: 'No port forwards or rules open it to the internet.' });
+      const out = ctx.outside;
+      const upnp = !!out?.upnp?.networks.includes(network);
+      checks.push({
+        id: 'inbound',
+        status: upnp || out?.tunnel ? 'info' : 'ok',
+        title: 'No port forwards or rules open it to the internet',
+        detail: [
+          'The firewall lets nothing from the internet start a connection to it.',
+          upnp ? 'Automatic port forwarding (UPnP) is on for this network, though: its devices can open ports for themselves.' : '',
+          out?.tunnel ? 'A tunnel service on this router can publish devices past the firewall; what it publishes is set in its own account.' : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      });
       return;
     }
     if (inet.level === 'unknown') {
@@ -1323,12 +1849,25 @@ export function isolationChecks(
       });
       return;
     }
-    const devices = new Set(inet.forwards.map((f) => f.destIp)).size;
+    const devices = new Set(inet.forwards.filter((f) => !f.blocked).map((f) => f.destIp)).size;
+    if (inet.ruleOnly) {
+      // No port forward: a firewall rule (often OpenWrt's stock one for VPN
+      // passthrough) opens it, which works over IPv6 only.
+      checks.push({
+        id: 'inbound',
+        status: 'info',
+        title: `No port forwards; a firewall rule opens ${inet.label} from the internet`,
+        detail: `${inet.why.find((w) => w.tab === 'rules')?.text ?? ''} That reaches devices over IPv6 (or from networks that route to your addresses), not through a port forward. Remove the rule under Traffic Rules if nothing here needs it.`,
+        tab: 'rules',
+      });
+      return;
+    }
+    const upnp = inet.forwards.filter((f) => f.upnp).length;
     checks.push({
       id: 'inbound',
       status: allowForwards && !inet.risky.length ? 'ok' : 'warn',
-      title: allowForwards ? 'From the internet, only the ports you forwarded get in' : `The internet can reach ${name}`,
-      detail: `${inet.label} to ${devices || 'some'} device${devices === 1 ? '' : 's'}.${risky}${allowForwards ? '' : ` A ${PURPOSES.find((p) => p.value === purpose)!.label.toLowerCase()} network should not be reachable from outside.`}`,
+      title: allowForwards ? 'From the internet, only what you opened gets in' : `The internet can reach ${name}`,
+      detail: `${inet.label} to ${devices || 'some'} device${devices === 1 ? '' : 's'}${upnp ? `, ${upnp} of them opened by a device itself (UPnP)` : ''}.${risky}${allowForwards ? '' : ` A ${PURPOSES.find((p) => p.value === purpose)!.label.toLowerCase()} network should not be reachable from outside.`}`,
       expected: allowForwards ? undefined : { should: 'Nothing', is: inet.label },
       tab: 'forwards',
     });
@@ -1402,7 +1941,12 @@ export function isolationChecks(
     case 'cameras':
       checks.push(
         out.level === 'none'
-          ? { id: 'internet', status: 'ok', title: `${name} can't reach the internet`, detail: 'The cameras cannot send anything out.' }
+          ? {
+              id: 'internet',
+              status: 'ok',
+              title: `${name} can't start connections to the internet`,
+              detail: `The firewall lets nothing from ${name} out.${router.level !== 'none' ? ' Lookups still leave through the router (DNS), which a determined device could use to pass small amounts of data.' : ''}`,
+            }
           : {
               id: 'internet',
               status: 'warn',
@@ -1421,8 +1965,24 @@ export function isolationChecks(
 
   // IPv6 and unread rules.
   const unsure = [...new Map([...inet.unsure, ...out.unsure, ...router.unsure].map((u) => [u.text, u])).values()];
+  const held = Object.keys(ctx.outside?.paused ?? {}).filter((mac) => ctx.clients.some((c) => c.mac === mac && c.network === network));
+  if (held.length) {
+    checks.push({ id: 'paused', status: 'info', title: `${held.length} device${held.length === 1 ? ' is' : 's are'} paused right now`, detail: 'A pause (People) stops everything those devices send or receive through the router, whatever the checks above say.' });
+  }
+  if (ctx.outside?.portal?.includes(network)) {
+    checks.push({ id: 'portal', status: 'info', title: `${name} has a sign-in portal`, detail: 'Its devices reach the internet only after signing in; until then the portal blocks them, whatever the firewall allows.' });
+  }
   if (unsure.length) {
     checks.push({ id: 'unsure', status: 'info', title: 'Some rules were not checked', detail: unsure.map((u) => u.text).join(' ') });
+  }
+  // With rules netui cannot read, nothing here is verified: no check passes.
+  const m = model(ctx);
+  if (m.unread.length) {
+    for (const c of checks) {
+      if (c.status !== 'ok') continue;
+      c.status = 'info';
+      c.detail += ' Not verified: the firewall also loads rules netui does not read.';
+    }
   }
   if (purpose !== 'trusted') {
     checks.push({
@@ -1455,7 +2015,7 @@ export function forwardGroups(forwards: ForwardInfo[]): ForwardGroup[] {
   const groups = new Map<string, ForwardInfo[]>();
   for (const f of forwards) {
     const first = f.external.split(/[\s,]+/)[0] ?? '';
-    const s = serviceOf(f.external) ?? serviceOf(first.split(/[-:]/)[0] ?? '') ?? 'Other';
+    const s = (serviceOf(f.external) ?? serviceOf(first.split(/[-:]/)[0] ?? '') ?? 'Other').replace(/ \(\d+\)$/, '');
     groups.set(s, [...(groups.get(s) ?? []), f]);
   }
   return [...groups.entries()]

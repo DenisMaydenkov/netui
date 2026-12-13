@@ -52,7 +52,9 @@ export interface PolicyMatrix {
 }
 
 function verdictOf(policy: string | undefined): Verdict {
-  return (policy ?? '').toUpperCase() === 'ACCEPT' ? 'allow' : 'block';
+  // fw4 takes any prefix of the name ("ACC").
+  const p = (policy ?? '').toUpperCase();
+  return p !== '' && 'ACCEPT'.startsWith(p) ? 'allow' : 'block';
 }
 
 export function zoneList(fw: UciConfig): Zone[] {

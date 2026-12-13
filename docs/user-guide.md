@@ -410,6 +410,17 @@ firewall file), the map says **Can't tell** rather than guessing "blocked".
 A device's panel under **Client Devices** has the same view on its
 **Access** tab.
 
+The map is read from the firewall's configuration, the way the firewall
+itself evaluates it; it does not watch traffic. It also counts what netui
+knows from elsewhere: ports a device opened for itself (UPnP), a pause or
+bedtime under People, WiFi isolation, a sign-in portal. A rule that opens
+something from the internet without a port forward (OpenWrt ships one for VPN
+passthrough) is shown as open over IPv6 only. What it cannot see is listed at
+the bottom of the tab under **What This Map Does Not See**: rules other
+packages or hand-written files add, a tunnel service publishing devices from
+its own account, and the like. With such rules loaded, no check is marked as
+passed.
+
 **Ad Blocking** (tab *Ad Blocking & Filtering*) blocks ads, trackers and
 known bad sites for every device in the house, including smart TVs and
 phones, without installing anything on them. Turn on **Block ads and

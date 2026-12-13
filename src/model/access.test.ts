@@ -105,7 +105,7 @@ describe('pathBetween', () => {
     expect(p.risky).toEqual(['Remote desktop']);
     expect(p.why.map((w) => w.text)).toContain('Ports 8080 of "Dev sites" never applies: "Media alt" takes it first.'.replace('Ports 8080', 'Port 8080'));
     expect(p.why.map((w) => w.text)).toContain('Port 8081 of "Dev sites" never applies: "Old NAS web" takes it first.');
-    expect(p.why.at(-1)?.text).toBe('Everything else from the internet is dropped.');
+    expect(p.why.at(-1)?.text).toBe('Everything else from the internet is dropped by the firewall.');
   });
 
   it('names a few forwarded ports by their service', () => {
@@ -183,7 +183,7 @@ describe('pathBetween', () => {
     const p = pathBetween(net('lan'), INTERNET, { fw, subnets: subnets.slice(0, 1), clients: [] });
     expect(p.level).toBe('all');
     expect(p.unsure).toEqual([]);
-    expect(p.why[0]?.text).toBe('Through VPN Service.');
+    expect(p.why[0]?.text).toMatch(/^Through VPN Service: /);
   });
 });
 
@@ -214,7 +214,7 @@ describe('focusView', () => {
       'Open to the internet · 12 ports',
       'Remote desktop open to anyone',
       'Can’t reach 2 networks',
-      'Router: everything, settings included',
+      'Router: everything it offers, settings included',
       '1 path not checked',
     ]);
     expect(v.incoming.map((r) => [r.title, r.sub, r.path.label])).toEqual([
@@ -402,5 +402,150 @@ describe('WiFi client isolation', () => {
     ]);
     expect(pathBetween(dev(a.mac), dev(c.mac), wctx(w)).level).toBe('none');
     expect(pathBetween(dev(a.mac), dev(d.mac), wctx(w)).level).toBe('same');
+  });
+});
+
+// Each of these was wrong before a packet test against the real fw4 (scripts/test-fw.sh)
+// or a reading of its source said so.
+describe('what fw4 really does', () => {
+  const base: Row[] = [
+    ['@defaults', 'defaults', { input: 'REJECT', output: 'ACCEPT', forward: 'REJECT' }],
+    ['lan_zone', 'zone', { name: 'lan', network: ['lan'], input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT' }],
+    ['wan_zone', 'zone', { name: 'wan', network: ['wan'], input: 'REJECT', output: 'ACCEPT', forward: 'DROP', masq: '1' }],
+    ['srv_zone', 'zone', { name: 'servers', network: ['servers'], input: 'REJECT', output: 'ACCEPT', forward: 'REJECT' }],
+    ['guest_zone', 'zone', { name: 'guest', network: ['guest'], input: 'REJECT', output: 'ACCEPT', forward: 'REJECT' }],
+    ['@forwarding', 'forwarding', { src: 'lan', dest: 'wan' }],
+    ['@forwarding', 'forwarding', { src: 'guest', dest: 'wan' }],
+  ];
+  const with_ = (...extra: Row[]): AccessContext => ctx(cfg([...base, ...extra]));
+  const r = (name: string, values: Record<string, string | string[]>): Row => [name, 'rule', { name, ...values }];
+
+  it('reads rules for any zone before a zone\'s own, whatever the config order', () => {
+    const c = with_(r('lan_in', { src: 'lan', dest: 'servers', target: 'ACCEPT' }), r('nobody', { src: '*', dest: 'servers', target: 'REJECT' }));
+    expect(pathBetween(net('lan'), net('servers'), c).level).toBe('none');
+    const d = with_(r('guest_out', { src: 'guest', dest: 'servers', target: 'REJECT' }), r('everyone', { src: '*', dest: 'servers', target: 'ACCEPT' }));
+    expect(pathBetween(net('guest'), net('servers'), d).level).toBe('all');
+  });
+
+  it('counts a rule to one of the router\'s addresses, and a forward to it', () => {
+    const c = with_(r('admin', { src: 'guest', dest_ip: ['10.0.30.1'], proto: 'tcp', dest_port: '443', target: 'ACCEPT' }));
+    expect(pathBetween(net('guest'), THE_ROUTER, c).level).toBe('some');
+    const f = with_(['fw', 'redirect', { name: 'Admin', target: 'DNAT', src: 'wan', proto: 'tcp', src_dport: '8443', dest_ip: '192.168.1.1', dest_port: '443' }]);
+    expect(pathBetween(INTERNET, THE_ROUTER, f)).toMatchObject({ level: 'some', label: 'Web (8443)' });
+    expect(pathBetween(INTERNET, net('lan'), f).level).toBe('none');
+  });
+
+  it('sees a port forward from a local network, and one a rule blocks on the way in', () => {
+    const c = with_(['lf', 'redirect', { name: 'Printer', target: 'DNAT', src: 'guest', proto: 'tcp', src_dport: '9100', dest_ip: '192.168.1.50' }]);
+    expect(pathBetween(net('guest'), dev(laptop.mac), c)).toMatchObject({ level: 'some', label: 'Printing forwarded' });
+    const b = with_(
+      r('no_web', { src: 'wan', dest: 'servers', proto: 'tcp', dest_port: '443', target: 'REJECT' }),
+      ['fw', 'redirect', { name: 'Web', target: 'DNAT', src: 'wan', dest: 'servers', proto: 'tcp', src_dport: '443', dest_ip: '10.0.20.10' }],
+    );
+    const p = pathBetween(INTERNET, dev(media.mac), b);
+    expect(p.level).toBe('none');
+    expect(p.forwards[0]!.blocked).toBe('all');
+    expect(p.why.map((w) => w.text)).toContain('"Web" does not work: a traffic rule blocks that port on the way in.');
+  });
+
+  it('follows forwardings for any zone and within a zone', () => {
+    expect(pathBetween(net('guest'), net('servers'), with_(['f', 'forwarding', { src: 'guest', dest: '*' }])).level).toBe('all');
+    expect(pathBetween(INTERNET, net('servers'), with_(['f', 'forwarding', { src: '*', dest: 'servers' }])).level).toBe('all');
+    const v6 = pathBetween(net('guest'), net('servers'), with_(['f', 'forwarding', { src: 'guest', dest: 'servers', family: 'ipv6' }]));
+    expect(v6).toMatchObject({ level: 'some', label: 'Everything (IPv6)' });
+  });
+
+  it('takes fw4\'s spellings: protocols, MACs, negations, prefixes', () => {
+    const c = with_(
+      r('a', { src: 'guest', dest: 'lan', proto: 'tcpudp', dest_port: '445', target: 'ACC' }),
+      r('b', { src: 'servers', dest: 'lan', src_mac: ['AA-00-00-00-00-01'], proto: '6', dest_port: '22', target: 'ACCEPT' }),
+      r('c', { src: 'servers', dest: 'guest', src_mac: ['!aa:00:00:00:00:01'], target: 'ACCEPT' }),
+    );
+    expect(pathBetween(net('guest'), net('lan'), c)).toMatchObject({ level: 'some', label: 'File sharing' });
+    expect(pathBetween(dev(media.mac), net('lan'), c)).toMatchObject({ level: 'some', label: 'SSH' });
+    expect(pathBetween(dev(media.mac), net('guest'), c).level).toBe('none');
+    expect(pathBetween(dev(nas.mac), net('guest'), c).level).toBe('all');
+  });
+
+  it('does not call IPv6 blocked by a rule for an IPv4 address, nor apply a rule without a target', () => {
+    const c = with_(r('home', { src: 'lan', dest: 'wan', src_ip: ['192.168.1.50'], target: 'REJECT' }), r('nothing', { src: 'guest', dest: 'wan' }));
+    expect(pathBetween(dev(laptop.mac), INTERNET, c)).toMatchObject({ level: 'some', label: 'Everything (IPv6)' });
+    expect(pathBetween(net('guest'), INTERNET, c).level).toBe('all');
+  });
+
+  it('treats a zone switched off as no zone: the defaults decide', () => {
+    const off = cfg([...base]);
+    (off.guest_zone as UciSection).enabled = '0';
+    expect(pathBetween(net('guest'), INTERNET, ctx(off))).toMatchObject({ level: 'none', decided: 'policy' });
+    (off[Object.keys(off)[0]!] as UciSection).forward = 'ACCEPT';
+    expect(pathBetween(net('guest'), net('lan'), ctx(off)).level).toBe('all');
+  });
+
+  it('leaves a blocked device its router and its own network', () => {
+    const c = with_(r('netui: block Laptop', { src: '*', dest: '*', src_mac: ['AA:00:00:00:00:03'], target: 'REJECT' }));
+    expect(pathBetween(dev(laptop.mac), INTERNET, c).level).toBe('none');
+    expect(pathBetween(dev(laptop.mac), THE_ROUTER, c).level).toBe('all');
+    expect(pathBetween(dev(laptop.mac), dev(backup.mac), c).level).toBe('same');
+  });
+
+  it('routes a tunnel network\'s devices through its zone instead of calling them one network', () => {
+    const c: AccessContext = {
+      ...with_(['wg_zone', 'zone', { name: 'vpn', network: ['wg0'], input: 'ACCEPT', output: 'ACCEPT', forward: 'REJECT' }], ['@forwarding', 'forwarding', { src: 'vpn', dest: 'lan' }]),
+      network: cfg([['wg0', 'interface', { proto: 'wireguard' }]]),
+    };
+    expect(pathBetween(net('wg0'), net('wg0'), c)).toMatchObject({ level: 'none', label: 'Blocked' });
+    const g = accessGrid(c);
+    const wg = g.rows.find((x) => x.label === 'wg0')!;
+    expect(g.cell(wg, g.cols.find((x) => x.label === 'wg0')!).label).toBe('Blocked');
+    expect(focusView(net('lan'), c).incoming.find((x) => x.title === 'wg0')).toMatchObject({ sub: 'Remote devices (a tunnel)', path: { level: 'all' } });
+  });
+
+  it('shows a zone that matches by device as a place of its own', () => {
+    const c = with_(['tun_zone', 'zone', { name: 'ovpn', device: ['tun0'], input: 'ACCEPT', output: 'ACCEPT', forward: 'REJECT' }], ['@forwarding', 'forwarding', { src: 'ovpn', dest: 'lan' }]);
+    const row = focusView(net('lan'), c).incoming.find((x) => x.title === 'Zone ovpn')!;
+    expect(row).toMatchObject({ sub: 'Not one of your networks', path: { level: 'all' } });
+  });
+});
+
+describe('outside the firewall config', () => {
+  it('counts ports a device opened itself, and says UPnP can open more', () => {
+    const c: AccessContext = { ...ctx(), outside: { upnp: { networks: ['lan'], mappings: [{ proto: 'udp', external: '3074', internal: '3074', ip: '192.168.1.50', name: 'console' }] } } };
+    const v = focusView(dev(laptop.mac), c);
+    expect(v.incoming[0]!.path).toMatchObject({ level: 'some', label: 'Port 3074' });
+    expect(v.summary.facts.map((f) => f.text)).toContain('UPnP on: devices here can open ports themselves');
+    expect(focusView(dev(backup.mac), c).summary.title).toMatch(/^No ports forwarded from the internet/);
+    expect(isolationChecks('lan', 'trusted', c).find((k) => k.id === 'inbound')!.detail).toMatch(/opened by a device itself \(UPnP\)/);
+  });
+
+  it('holds a paused device\'s traffic through the router, not on its own network', () => {
+    const c: AccessContext = { ...ctx(), outside: { paused: { [laptop.mac]: 'Sam\'s devices are paused (People).' } } };
+    expect(pathBetween(dev(laptop.mac), INTERNET, c)).toMatchObject({ level: 'none', label: 'Paused' });
+    expect(pathBetween(net('lan'), dev(laptop.mac), c).level).toBe('same');
+    expect(pathBetween(dev(laptop.mac), THE_ROUTER, c).level).toBe('all');
+    expect(focusView(dev(laptop.mac), c).summary.title).toMatch(/^Paused: nothing passes the router right now/);
+  });
+
+  it('never calls a network closed to the internet while a tunnel runs, nor passes checks with unread rules', () => {
+    const t: AccessContext = { ...ctx(), outside: { tunnel: true } };
+    expect(focusView(net('guest'), t).summary.title).toMatch(/^No ports forwarded from the internet/);
+    expect(isolationChecks('guest', 'guests', t).find((k) => k.id === 'inbound')!.status).toBe('info');
+    const inc = ctx(serverHome([['custom', 'include', { type: 'nftables', path: '/etc/custom.nft' }]]));
+    expect(isolationChecks('guest', 'guests', inc).filter((k) => k.status === 'ok')).toEqual([]);
+    // A script include fw4 itself ignores does not count.
+    const ignored = ctx(serverHome([['old', 'include', { path: '/etc/firewall.user' }]]));
+    expect(pathBetween(net('lan'), INTERNET, ignored).unsure).toEqual([]);
+  });
+
+  it('puts a device with a leg in another network on that network too', () => {
+    const multi: Client = { ...nas, otherAddresses: [{ ip: '10.0.30.5', network: 'guest' }] };
+    const c: AccessContext = { fw: serverHome(), subnets, clients: [media, multi, laptop, backup, phone] };
+    expect(pathBetween(dev(phone.mac), dev(multi.mac), c)).toMatchObject({ level: 'same' });
+  });
+
+  it('says what a stock rule from the internet is: IPv6 only, not a port forward', () => {
+    const c = ctx(serverHome([['isakmp', 'rule', { name: 'Allow-ISAKMP', src: 'wan', dest: 'lan', proto: 'udp', dest_port: '500', target: 'ACCEPT' }]]));
+    const v = focusView(net('lan'), c);
+    expect(v.summary.title).toMatch(/^No port forwards; a rule opens IPsec over IPv6/);
+    expect(isolationChecks('lan', 'trusted', c).find((k) => k.id === 'inbound')).toMatchObject({ status: 'info' });
   });
 });

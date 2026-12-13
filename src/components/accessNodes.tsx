@@ -38,7 +38,7 @@ export function accessNodes(rows: Row[], side: 'in' | 'out', clients: Client[], 
     key: key(r),
     icon: rowIcon(r, clients),
     title: r.title,
-    sub: r.place.kind === 'router' && r.path.level === 'all' ? 'Settings and SSH included' : r.sub,
+    sub: r.place.kind === 'router' && r.path.level === 'all' ? 'Its settings page included' : r.sub,
     kind: edgeKind(r.path.level, side === 'in' && r.place.kind === 'internet'),
     label: r.path.label,
   });

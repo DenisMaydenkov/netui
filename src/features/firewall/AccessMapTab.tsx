@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { UciConfig } from '../../api/types';
 import { useApply } from '../../api/useApply';
-import { useUci } from '../../api/queries';
 import { AccessDiagram, AccessLegend, EdgeLabel } from '../../components/AccessDiagram';
 import { accessNodes, edgeKind, rowsOf } from '../../components/accessNodes';
 import { IconCheckCircle, IconGlobe, IconNetwork, IconSearch, IconShield, IconWarning } from '../../components/icons';
 import { ClientIcon } from '../../components/ClientIcon';
-import { Button, Card, cx, Field, Pill } from '../../components/ui';
+import { Banner, Button, Card, cx, Field, Pill } from '../../components/ui';
+import { NatNotice } from '../../components/NatNotice';
+import { useAccessContext } from '../../model/accessHooks';
 import {
+  accessCaveats,
   accessGrid,
   focusView,
   forwardGroups,
@@ -176,7 +178,7 @@ function Forwards({ path }: { path: Path }) {
               </summary>
               <ul class="border-t border-dashed border-line px-3 text-[12.5px]">
                 {g.forwards.map((f) => (
-                  <li key={f.section} class="flex flex-wrap items-center gap-2 py-1.5">
+                  <li key={`${f.section}:${f.name}:${f.proto}:${f.external}`} class="flex flex-wrap items-center gap-2 py-1.5">
                     <span class="font-medium">{f.name}</span>
                     <span class="font-mono text-xs text-muted">
                       {f.external}
@@ -215,7 +217,10 @@ function EdgeDetail({ v, side, rowKey, onTab }: { v: FocusView; side: 'in' | 'ou
     >
       {folded ? (
         <p class="text-fg/80">
-          No connections either way between {v.title} and {rows.map((x) => x.title).join(', ')}. Pick one in the list above for the rule behind it.
+          {side === 'in'
+            ? `None of these can start connections to ${v.title}: ${rows.map((x) => x.title).join(', ')}.`
+            : `${v.title} cannot start connections to any of these: ${rows.map((x) => x.title).join(', ')}.`}{' '}
+          The other direction is on the other side of the map. Choose "Show Every Network" for the rule behind each.
         </p>
       ) : (
         <>
@@ -232,7 +237,7 @@ function EdgeDetail({ v, side, rowKey, onTab }: { v: FocusView; side: 'in' | 'ou
                   <li key={i}>{u.text}</li>
                 ))}
               </ul>
-              <p class="mt-1.5 text-xs text-muted">netui never shows these as blocked.</p>
+              <p class="mt-1.5 text-xs text-muted">These can open or close more than this map shows.</p>
             </div>
           )}
         </>
@@ -475,6 +480,24 @@ function GridCard({ ctx, focus, onFocus }: { ctx: AccessContext; focus: Place; o
   );
 }
 
+/** What the map cannot see, said once and plainly. */
+function NotOnMap({ ctx }: { ctx: AccessContext }) {
+  const notes = accessCaveats(ctx);
+  return (
+    <Card title="What This Map Does Not See" icon={<IconWarning size={15} />}>
+      <p class="mb-2 text-fg/80">
+        The map is read from the firewall's configuration: zones, traffic rules, forwardings and port forwards, the way the firewall
+        evaluates them. It does not watch traffic. These can change the picture:
+      </p>
+      <ul class="list-disc space-y-1 pl-5 text-fg/80">
+        {notes.map((n) => (
+          <li key={n}>{n}</li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 export function AccessMapTab({
   fw,
   subnets,
@@ -490,10 +513,7 @@ export function AccessMapTab({
   initialFocus?: string;
   onTab: (t: AccessTabLink) => void;
 }) {
-  // WiFi client isolation keeps devices on one network apart; without the
-  // wireless config (still loading, or no WiFi) the map simply leaves it out.
-  const wireless = useUci('wireless').data;
-  const ctx = useMemo<AccessContext>(() => ({ fw, subnets, clients, uiZone, wireless }), [fw, subnets, clients, uiZone, wireless]);
+  const { ctx, staged, exposure, accessPoint } = useAccessContext({ fw, subnets, clients, uiZone });
   const networks = useMemo(() => localNetworks(ctx), [ctx]);
   const [focus, setFocus] = useState<Place>(() => (initialFocus && parsePlace(initialFocus)) || defaultFocus(ctx));
   const [selected, setSelected] = useState<string | undefined>();
@@ -541,6 +561,18 @@ export function AccessMapTab({
         <FocusPicker value={focus} onChange={(p) => pick(p)} networks={networks} clients={clients} />
         <p class="pb-2 text-xs text-muted">Arrows point the way a connection starts. Replies always come back.</p>
       </div>
+      {staged && (
+        <Banner tone="warn" role="status">
+          The firewall has changes that are not applied yet. This map shows the firewall as it will be once they are.
+        </Banner>
+      )}
+      {accessPoint && (
+        <Banner tone="accent" role="status">
+          This router gets its internet through its LAN: it works as an access point. "Internet" below is its unused WAN port; what reaches
+          your devices from the internet is decided by the router in front of it.
+        </Banner>
+      )}
+      {exposure && exposure.scope !== 'public' && [...v.incoming].some((r) => r.place.kind === 'internet' && r.path.level !== 'none') && <NatNotice exposure={exposure} />}
       <Summary v={v} />
       <div id="access-map">
         <Card
@@ -587,6 +619,7 @@ export function AccessMapTab({
         )}
       </div>
       <GridCard ctx={ctx} focus={focus} onFocus={pick} />
+      <NotOnMap ctx={ctx} />
     </div>
   );
 }
