@@ -396,7 +396,7 @@ For a network, **Checks** compares the firewall with what the network is for:
 *Trusted*, *Isolated servers* (a "DMZ": your other networks can manage the
 servers, the internet reaches only the ports you forwarded, and the servers
 cannot reach back), *Guests*, *Smart home* or *Cameras* (no internet). Nothing
-is checked until you choose; netui only suggests one from the network's name.
+is checked until you choose, and nothing is assumed from a network's name.
 The same goes for which of your other networks count as trusted: only the
 ones you marked. A gap, such as a server
 network that can open the router's settings page, comes with a button that

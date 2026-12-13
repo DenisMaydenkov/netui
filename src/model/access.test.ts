@@ -8,7 +8,6 @@ import {
   dev,
   focusView,
   forwardGroups,
-  guessPurpose,
   INTERNET,
   isolationChecks,
   localNetworks,
@@ -282,8 +281,6 @@ describe('accessGrid', () => {
 describe('isolationChecks', () => {
   it('finds the open router and offers DNS and DHCP only', () => {
     const c = ctx();
-    expect(guessPurpose('servers', c)).toBe('servers');
-    expect(guessPurpose('lan', c)).toBe('trusted');
     // The LAN counts as trusted only once someone said so.
     expect(isolationChecks('servers', 'servers', c).map((k) => k.id)).toEqual(['others', 'router', 'inbound', 'no-trusted', 'peers']);
     const checks = isolationChecks('servers', 'servers', c, { purposes: { lan: 'trusted' } });

@@ -13,13 +13,14 @@ import {
   accessGrid,
   focusView,
   forwardGroups,
-  guessPurpose,
   isolationChecks,
   localNetworks,
   net,
   parsePlace,
+  pathBetween,
   placeKey,
   PURPOSES,
+  THE_ROUTER,
   type AccessContext,
   type Check,
   type FocusView,
@@ -72,7 +73,8 @@ function usePurposes(): [Record<string, Purpose>, (network: string, p: Purpose |
 
 function defaultFocus(ctx: AccessContext): Place {
   const nets = localNetworks(ctx);
-  const untrusted = nets.find((n) => guessPurpose(n, ctx) !== 'trusted');
+  // Start on a network that is held back in some way, if there is one: that is where the map says most.
+  const untrusted = nets.find((n) => pathBetween(net(n), THE_ROUTER, ctx).level !== 'all');
   return net(untrusted ?? nets[0] ?? 'lan');
 }
 
@@ -264,10 +266,9 @@ function CheckIcon({ status }: { status: Check['status'] }) {
 
 function Checks({ network, ctx, purposes, setPurpose, onTab }: { network: string; ctx: AccessContext; purposes: Record<string, Purpose>; setPurpose: (n: string, p: Purpose | undefined) => void; onTab: (t: AccessTabLink) => void }) {
   const apply = useApply();
-  // Nothing is checked until someone says what the network is for: a guess
-  // with green ticks next to it would be comfort nobody asked for.
+  // Nothing is checked until someone says what the network is for: a guess (from
+  // its name, say) with green ticks next to it would be comfort nobody asked for.
   const purpose = purposes[network];
-  const guess = purpose ? undefined : PURPOSES.find((p) => p.value === guessPurpose(network, ctx));
   const checks = useMemo(() => (purpose ? isolationChecks(network, purpose, ctx, { purposes }) : []), [network, purpose, ctx, purposes]);
   const scored = checks.filter((c) => c.status !== 'info');
   const passed = scored.filter((c) => c.status === 'ok').length;
@@ -294,7 +295,7 @@ function Checks({ network, ctx, purposes, setPurpose, onTab }: { network: string
           hint={
             purpose
               ? `${PURPOSES.find((p) => p.value === purpose)!.hint}.`
-              : `Nothing is checked until you choose.${guess ? ` From its name and settings it looks like "${guess.label}".` : ''}`
+              : 'Nothing is checked until you choose.'
           }
         >
           {(id) => (

@@ -41,7 +41,6 @@ describe('Access Map', () => {
     const select = (await screen.findByLabelText('What is LAN for?')) as HTMLSelectElement;
     expect(select.value).toBe('');
     expect(screen.getByText(/^Not checked yet\./)).toBeTruthy();
-    expect(screen.getByText(/it looks like "Trusted"/)).toBeTruthy();
     expect(screen.queryByText(/of \d+ pass/)).toBeNull();
     pick(document.body, 'What is LAN for?', 'guests');
     const check = (await screen.findByText('LAN can open this router\'s settings page and SSH')).closest('li')!;

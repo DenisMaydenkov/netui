@@ -1678,21 +1678,9 @@ export const PURPOSES: { value: Purpose; label: string; hint: string }[] = [
   { value: 'cameras', label: 'Cameras', hint: 'No internet; trusted networks can watch them' },
 ];
 
-/** A suggestion from the network's name and zone. Never applied on its own: checks run only for a purpose someone chose. */
-export function guessPurpose(network: string, ctx: AccessContext): Purpose | undefined {
-  const m = model(ctx);
-  const z = zoneOf(m, network);
-  if (/guest/i.test(network)) return 'guests';
-  if (/cam/i.test(network)) return 'cameras';
-  if (/iot|smart/i.test(network)) return 'smart';
-  if (/dmz|serv|srv/i.test(network)) return 'servers';
-  if (z && (z.name === 'lan' || (str(m.ctx.fw[z.section]?.input) ?? '').toUpperCase() === 'ACCEPT')) return 'trusted';
-  return undefined;
-}
-
-/** Networks with the trusted purpose, by the guesses (or the given choices). */
+/** Networks someone marked as trusted. */
 function trustedNetworks(ctx: AccessContext, purposes: Record<string, Purpose | undefined>): string[] {
-  // Only what someone chose: a guess from a network's name is a suggestion, never a basis for a check.
+  // Only what someone chose: nothing about a network's purpose is assumed from its name.
   return localNetworks(ctx).filter((n) => purposes[n] === 'trusted');
 }
 
