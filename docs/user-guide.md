@@ -422,9 +422,11 @@ itself evaluates it; it does not watch traffic. It also counts what netui
 knows from elsewhere: ports a device opened for itself (UPnP), a pause or
 bedtime under People, WiFi isolation, a sign-in portal. A rule that opens
 something from the internet without a port forward (OpenWrt ships one for VPN
-passthrough) is shown as open over IPv6 only. What it cannot see is listed at
-the bottom of the tab under **What This Map Does Not See**: rules other
-packages or hand-written files add, a tunnel service publishing devices from
+passthrough) is shown as open over IPv6 only. Rules other programs hand the
+firewall (an ad blocker that sends all DNS to the router and blocks encrypted
+DNS, for example) are counted too, marked as added by that program. What it
+cannot see is listed at the bottom of the tab under **What This Map Does Not
+See**: hand-written firewall files, a tunnel service publishing devices from
 its own account, and the like. With such rules loaded, no check is marked as
 passed.
 

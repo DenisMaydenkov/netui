@@ -774,6 +774,32 @@ export interface PortalStatus {
  * `netui.services tunnel` (dl-wrx36/plain/netui.services.tunnel.json,
  * cloudflared 2026.10.6): Cloudflare Tunnel's state. Never the token itself.
  */
+/** A rule or port forward a service hands fw4, as netui.services firewall passes it on: fw4's options, plus where it came from. */
+export interface InjectedFirewallSpec {
+  /** The service (procd) or network (netifd) that added it. */
+  source: string;
+  /** fw4's own name for it, "ubus:adblock-fast[*] rule 1". */
+  name: string;
+  [option: string]: string | string[];
+}
+
+/** netui.services firewall: what fw4 applies besides /etc/config/firewall (recorded: test/fixtures/ubus/dl-wrx36/plain/netui.services.firewall.json). */
+export interface FirewallExtras {
+  rules: InjectedFirewallSpec[];
+  redirects: InjectedFirewallSpec[];
+  /** Other things services hand fw4 (includes, NAT rules): only named. */
+  other: { source: string; type: string }[];
+  /** .nft files fw4 includes by itself that hold rules (comments and blank lines not counted). */
+  files: { path: string; lines: number }[];
+  /** nftables tables other programs keep, with the chains that hook into the packet path. */
+  tables: {
+    family: string;
+    name: string;
+    chains: { name: string; type: string; hook: string; prio: number; policy?: string; rules: number }[];
+    rules: number;
+  }[];
+}
+
 export interface TunnelStatus {
   installed: boolean;
   /** cloudflared's `config` section exists. */

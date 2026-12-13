@@ -341,6 +341,33 @@ writefile('/etc/config/dropbear', db_before);
 const clock = call('netui.services', 'clock').r;
 check(type(clock?.running) == 'array', 'clock lists the running time services', sprintf('%J', clock));
 
+// --- What the firewall applies besides its config (Access Map) -------------
+// No procd or netifd here: no service data. Two .nft files fw4 would include:
+// one with rules, one with comments only; a table of another program when
+// the container may create one.
+
+mkdir('/etc/nftables.d');
+writefile('/etc/nftables.d/50-netui-check.nft', '# a comment\n\nchain netui_check_a { }\nchain netui_check_b { }\n');
+writefile('/etc/nftables.d/51-netui-check-empty.nft', '# nothing but comments\n#\n');
+const own_table = system('nft add table inet netui_check_other 2>/dev/null && nft add chain inet netui_check_other fwd "{ type filter hook forward priority 0; policy accept; }" 2>/dev/null && nft add rule inet netui_check_other fwd counter 2>/dev/null') == 0;
+const fwx = call('netui.services', 'firewall');
+const fx = fwx.r;
+check(type(fx?.rules) == 'array' && type(fx?.redirects) == 'array' && type(fx?.other) == 'array' && type(fx?.files) == 'array' && type(fx?.tables) == 'array',
+	'firewall lists what fw4 applies besides its config', sprintf('%J', fx));
+const listed = filter(fx?.files ?? [], (f) => match(f.path, /netui-check/));
+check(length(listed) == 1 && listed[0].path == '/etc/nftables.d/50-netui-check.nft' && listed[0].lines == 2,
+	'firewall counts rule lines in included .nft files and skips comment-only ones', sprintf('%J', listed));
+check(!match(sprintf('%J', fx), /netui_check_a/), 'firewall never passes on what a file says');
+if (own_table) {
+	const t = filter(fx?.tables ?? [], (t) => t.name == 'netui_check_other')[0];
+	check(t?.family == 'inet' && t?.chains?.[0]?.hook == 'forward' && t?.chains?.[0]?.rules == 1 && t?.rules == 1,
+		"firewall lists another program's table with its hooked chains", sprintf('%J', t));
+	system('nft delete table inet netui_check_other 2>/dev/null');
+}
+check(fwx.ms < 1000, 'firewall answers within a second', `${fwx.ms} ms`);
+unlink('/etc/nftables.d/50-netui-check.nft');
+unlink('/etc/nftables.d/51-netui-check-empty.nft');
+
 // --- Speed test: ping idle and under load ------------------------------------
 // A finished librespeed run left in the job directory, as the job writes it.
 // Only where no test ever ran (a router keeps its own directory and history).

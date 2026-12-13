@@ -1,0 +1,171 @@
+{
+	"rules": [
+		{
+			"source": "adblock-fast",
+			"name": "ubus:adblock-fast[*] rule 1",
+			"src": "lan",
+			"dest": "*",
+			"proto": "tcp udp",
+			"dest_port": "853",
+			"target": "REJECT"
+		}
+	],
+	"redirects": [
+		{
+			"source": "adblock-fast",
+			"name": "ubus:adblock-fast[*] redirect 0",
+			"src": "lan",
+			"proto": "tcp udp",
+			"dest_port": "53",
+			"src_dport": "53",
+			"family": "any",
+			"target": "DNAT",
+			"reflection": "0"
+		}
+	],
+	"other": [
+		
+	],
+	"files": [
+		{
+			"path": "/usr/share/nftables.d/chain-post/dstnat/20-miniupnpd.nft",
+			"lines": 1
+		},
+		{
+			"path": "/usr/share/nftables.d/chain-post/forward/20-miniupnpd.nft",
+			"lines": 1
+		},
+		{
+			"path": "/usr/share/nftables.d/chain-post/srcnat/20-miniupnpd.nft",
+			"lines": 1
+		},
+		{
+			"path": "/usr/share/nftables.d/table-post/20-miniupnpd.nft",
+			"lines": 3
+		}
+	],
+	"tables": [
+		{
+			"family": "ip",
+			"name": "filter",
+			"chains": [
+				{
+					"name": "FORWARD",
+					"type": "filter",
+					"hook": "forward",
+					"prio": 0,
+					"policy": "accept",
+					"rules": 1
+				},
+				{
+					"name": "INPUT",
+					"type": "filter",
+					"hook": "input",
+					"prio": 0,
+					"policy": "accept",
+					"rules": 1
+				}
+			],
+			"rules": 11
+		},
+		{
+			"family": "ip",
+			"name": "nat",
+			"chains": [
+				{
+					"name": "POSTROUTING",
+					"type": "nat",
+					"hook": "postrouting",
+					"prio": 100,
+					"policy": "accept",
+					"rules": 1
+				}
+			],
+			"rules": 2
+		},
+		{
+			"family": "ip6",
+			"name": "filter",
+			"chains": [
+				{
+					"name": "FORWARD",
+					"type": "filter",
+					"hook": "forward",
+					"prio": 0,
+					"policy": "accept",
+					"rules": 1
+				},
+				{
+					"name": "INPUT",
+					"type": "filter",
+					"hook": "input",
+					"prio": 0,
+					"policy": "accept",
+					"rules": 1
+				}
+			],
+			"rules": 8
+		},
+		{
+			"family": "ip6",
+			"name": "nat",
+			"chains": [
+				{
+					"name": "POSTROUTING",
+					"type": "nat",
+					"hook": "postrouting",
+					"prio": 100,
+					"policy": "accept",
+					"rules": 1
+				}
+			],
+			"rules": 2
+		},
+		{
+			"family": "ip",
+			"name": "mangle",
+			"chains": [
+				{
+					"name": "PREROUTING",
+					"type": "filter",
+					"hook": "prerouting",
+					"prio": -150,
+					"policy": "accept",
+					"rules": 1
+				},
+				{
+					"name": "OUTPUT",
+					"type": "filter",
+					"hook": "output",
+					"prio": -150,
+					"policy": "accept",
+					"rules": 1
+				}
+			],
+			"rules": 2
+		},
+		{
+			"family": "ip6",
+			"name": "mangle",
+			"chains": [
+				{
+					"name": "PREROUTING",
+					"type": "filter",
+					"hook": "prerouting",
+					"prio": -150,
+					"policy": "accept",
+					"rules": 1
+				},
+				{
+					"name": "OUTPUT",
+					"type": "filter",
+					"hook": "output",
+					"prio": -150,
+					"policy": "accept",
+					"rules": 1
+				}
+			],
+			"rules": 2
+		}
+	]
+}

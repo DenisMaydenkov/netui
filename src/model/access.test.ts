@@ -4,6 +4,7 @@ import { FakeRouter, stageOn } from '../../test/fakeRouter';
 import type { Client } from './clients';
 import type { Subnet } from './network';
 import {
+  accessCaveats,
   accessGrid,
   dev,
   focusView,
@@ -184,6 +185,11 @@ describe('pathBetween', () => {
     expect(p.level).toBe('all');
     expect(p.unsure).toEqual([]);
     expect(p.why[0]?.text).toMatch(/^Through VPN Service: /);
+    // With a rule for every zone (an ad blocker's), both ways out are "some":
+    // the mostly open one is the way out, not the kill switch's few sites.
+    fw.blk = { '.name': 'blk', '.type': 'rule', '.anonymous': false, '.index': 1, src: 'lan', dest: '*', proto: 'tcp udp', dest_port: '853', target: 'REJECT' } as never;
+    const q = pathBetween(net('lan'), INTERNET, { fw, subnets: subnets.slice(0, 1), clients: [] });
+    expect(q).toMatchObject({ level: 'some', label: 'All but Encrypted DNS' });
   });
 });
 
@@ -681,5 +687,45 @@ describe('fixes and claims that must not overreach', () => {
     const routed: AccessContext = { ...base, uplinkNetworks: ['wan', 'wan6'] };
     expect(localNetworks(routed)).toEqual(['lan']);
     expect(pathBetween(INTERNET, net('lan'), routed).level).toBe('all');
+  });
+});
+
+// netui.services firewall, recorded on the bench gateway: adblock-fast hands
+// fw4 a DNS redirect and a rule rejecting DNS over TLS from the LAN; Tailscale
+// keeps iptables-nft tables; miniupnpd's include files are in place.
+import gatewayExtras from '../../test/fixtures/ubus/dl-wrx36/plain/netui.services.firewall.json';
+import type { FirewallExtras } from '../api/types';
+
+describe('what the firewall applies besides its config', () => {
+  const extras = gatewayExtras as unknown as FirewallExtras;
+
+  it('counts the rules and redirects services add, before the config\'s own', () => {
+    const c: AccessContext = { ...ctx(), extras };
+    const p = pathBetween(net('lan'), INTERNET, c);
+    expect(p).toMatchObject({ level: 'some', label: 'All but Encrypted DNS' });
+    expect(p.why.map((w) => w.text)).toContain('A rule adblock-fast adds: blocks Encrypted DNS.');
+    expect(p.why.map((w) => w.text)).toContain('A redirect adblock-fast adds: port 53 to any address goes to this router instead.');
+    // Rules a service adds are changed in that service: no button to Traffic Rules.
+    expect(p.why.find((w) => w.text.startsWith('A rule adblock-fast adds'))!.tab).toBeUndefined();
+    // Other networks are untouched by it.
+    expect(pathBetween(net('guest'), INTERNET, c).level).toBe('all');
+  });
+
+  it('names other programs\' tables without doubting the checks, and doubts them for a redirecting one', () => {
+    const c: AccessContext = { ...ctx(), extras };
+    expect(accessCaveats(c).some((n) => /ip filter, ip nat/.test(n) && /nothing they accept gets past this firewall/.test(n))).toBe(true);
+    expect(pathBetween(net('guest'), INTERNET, c).unsure).toEqual([]);
+    const nat: FirewallExtras = { ...extras, tables: [{ family: 'ip', name: 'vpnd', rules: 1, chains: [{ name: 'pre', type: 'nat', hook: 'prerouting', prio: -100, policy: 'accept', rules: 1 }] }] };
+    const d: AccessContext = { ...ctx(), extras: nat };
+    expect(pathBetween(net('guest'), INTERNET, d).unsure.map((u) => u.text)).toEqual(['The nftables table ip vpnd (kept by another program) can redirect connections (pre): netui does not read it.']);
+    expect(isolationChecks('guest', 'guests', d).filter((k) => k.status === 'ok')).toEqual([]);
+  });
+
+  it('doubts everything when an included file holds rules, and says when nothing could be read', () => {
+    const files: FirewallExtras = { ...extras, files: [...extras.files, { path: '/etc/nftables.d/20-mine.nft', lines: 4 }] };
+    expect(pathBetween(net('guest'), INTERNET, { ...ctx(), extras: files }).unsure.map((u) => u.text)).toEqual([
+      'The firewall loads /etc/nftables.d/20-mine.nft (4 lines), which netui does not read.',
+    ]);
+    expect(accessCaveats({ ...ctx(), extras: null })[0]).toMatch(/could not be read here/);
   });
 });

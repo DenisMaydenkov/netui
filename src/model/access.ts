@@ -19,7 +19,7 @@
 // raw nftables in `extra`, firewall include files) never shows as blocked: a
 // path that only such a rule could open is "unknown", "Can't tell" in the UI.
 
-import type { UciConfig, UciSection } from '../api/types';
+import type { FirewallExtras, UciConfig, UciSection } from '../api/types';
 import { bool, list, sectionsOfType, str, type UciOp } from '../api/uci';
 import { inSubnet, isIPv4, parseCidr } from '../lib/ip';
 import { displayName, type Client } from './clients';
@@ -104,6 +104,8 @@ export interface ForwardInfo {
   loopback?: boolean;
   /** Opened by the device itself (UPnP, NAT-PMP): a mapping active now, not in the config. */
   upnp?: boolean;
+  /** Added by a service, not in the config (an ad blocker's DNS redirect, say). */
+  injected?: string;
 }
 
 export interface Path {
@@ -154,6 +156,8 @@ export interface AccessContext {
   dhcp?: UciConfig;
   /** What changes reachability outside the firewall config (see Outside). */
   outside?: Outside;
+  /** What fw4 applies besides its config (netui.services firewall); null: could not be read. */
+  extras?: FirewallExtras | null;
 }
 
 /** Things the firewall config does not hold, read from elsewhere by the caller. */
@@ -200,7 +204,7 @@ const SERVICE_PORTS: Record<string, string> = {
   '554': 'Camera streams',
   '587': 'Mail',
   '631': 'Printing',
-  '853': 'DNS',
+  '853': 'Encrypted DNS',
   '993': 'Mail',
   '995': 'Mail',
   '1194': 'OpenVPN',
@@ -434,9 +438,11 @@ const macOf = (v: string) => v.toLowerCase().replace(/^!/, '').replace(/-/g, ':'
 function forwardOf(s: UciSection, fallbackZone: string): ForwardInfo {
   const external = list(s.src_dport).join(' ');
   const { tcpUdp } = protocols(s.proto);
+  const by = str(s.source);
   return {
-    section: s['.name'],
-    name: str(s.name) ?? 'Port forward',
+    section: by ? '' : s['.name'],
+    name: by ? `added by ${by}` : (str(s.name) ?? 'Port forward'),
+    ...(by ? { injected: by } : {}),
     proto: tcpUdp.join(' '),
     external,
     internal: str(s.dest_port) ?? external,
@@ -509,7 +515,10 @@ function model(ctx: AccessContext): Model {
     .map((z) => (!z.internet && z.networks.some((n) => ctx.uplinkNetworks?.includes(n)) && !z.networks.some((n) => local.has(n)) ? { ...z, internet: true } : z));
   const uplinks = zones.filter((z) => z.internet);
   const uplinkNames = new Set(uplinks.map((z) => z.name));
-  const verdicts = sectionsOfType(ctx.fw, 'rule').filter((r) => enabled(r) && verdictOf(str(r.target)) !== undefined);
+  // What services hand fw4 is parsed before the config, so it comes first in every chain.
+  const injected = (list: FirewallExtras['rules'] | undefined, type: string): UciSection[] =>
+    (list ?? []).map((x, i) => ({ ...x, '.name': x.name, '.type': type, '.anonymous': true, '.index': -10000 + i }) as unknown as UciSection);
+  const verdicts = [...injected(ctx.extras?.rules, 'rule'), ...sectionsOfType(ctx.fw, 'rule')].filter((r) => enabled(r) && verdictOf(str(r.target)) !== undefined);
   // fw4 puts rules for any source zone into the base input/forward chains,
   // ahead of the jumps into each zone's own chains: they are read first,
   // wherever they stand in the config.
@@ -523,7 +532,9 @@ function model(ctx: AccessContext): Model {
 
   const fallback = uplinks[0]?.name ?? 'wan';
   // fw4 skips a redirect without a source zone.
-  const redirects = sectionsOfType(ctx.fw, 'redirect').filter((s) => enabled(s) && (str(s.target) ?? 'DNAT').toUpperCase() === 'DNAT' && str(s.src));
+  const redirects = [...injected(ctx.extras?.redirects, 'redirect'), ...sectionsOfType(ctx.fw, 'redirect')].filter(
+    (s) => enabled(s) && (str(s.target) ?? 'DNAT').toUpperCase() === 'DNAT' && str(s.src),
+  );
   const routerIps = new Set(ctx.subnets.map((n) => n.gateway));
   const dmz = redirects.filter((s) => str(s.name) === DMZ_NAME);
   const forwards: ForwardInfo[] = [];
@@ -560,6 +571,24 @@ function model(ctx: AccessContext): Model {
     }
   }
 
+  // What the firewall applies besides its config, where netui cannot evaluate it.
+  for (const o of ctx.extras?.other ?? []) {
+    unread.push({ text: `${o.source} hands the firewall ${o.type === 'include' ? 'an include file' : `a ${o.type}`}, which netui does not read.` });
+  }
+  for (const f of ctx.extras?.files ?? []) {
+    // miniupnpd's hooks only jump to the chains its mappings fill: those are counted from its status.
+    if (/miniupnpd/.test(f.path)) continue;
+    unread.push({ text: `The firewall loads ${f.path} (${f.lines} line${f.lines === 1 ? '' : 's'}), which netui does not read.` });
+  }
+  for (const t of ctx.extras?.tables ?? []) {
+    // Another table's chains run beside the firewall's: they can stop more, but an accept there
+    // does not get past this firewall. A NAT chain at the start can redirect a connection,
+    // which the firewall then lets through like a port forward.
+    const redirecting = t.chains.filter((c) => c.type === 'nat' && (c.hook === 'prerouting' || c.hook === 'output') && c.rules > 0);
+    if (redirecting.length) {
+      unread.push({ text: `The nftables table ${t.family} ${t.name} (kept by another program) can redirect connections (${redirecting.map((c) => c.name).join(', ')}): netui does not read it.` });
+    }
+  }
   for (const inc of sectionsOfType(ctx.fw, 'include')) {
     if (!enabled(inc)) continue;
     // fw4 ignores script includes that are not marked for it.
@@ -800,8 +829,14 @@ function ruleHit(r: UciSection, src: End, srcZone: Zone | undefined, dest: End, 
 
 const ruleName = (r: UciSection) => str(r.name) ?? r['.name'];
 function ruleWhy(r: UciSection, what: string): Why {
+  // A rule a service added lives in the service, not in the firewall config: nothing to edit under Traffic Rules.
+  const by = str(r.source);
+  if (by) return { text: `A rule ${by} adds: ${what}` };
   return { text: `Rule "${ruleName(r)}": ${what}`, section: r['.name'], tab: 'rules' };
 }
+
+/** How a port forward is named in a sentence. */
+const fwdName = (f: ForwardInfo) => (f.injected ? `A redirect ${f.injected} adds` : `Port forward "${f.name}"`);
 
 /** A partial rule in plain words, for the list behind an arrow. */
 function partialText(h: RuleHit, src: End, dest: End): string {
@@ -1013,6 +1048,8 @@ function policyText(c: PolicyCell, src: End, dest: End, sz: Zone, dz: Zone | und
 // Paths
 
 const RANK: Record<Level, number> = { all: 4, some: 3, unknown: 2, none: 1, same: 5 };
+/** How open a path is, for picking the most open of several: "all but a few" beats "a few". */
+const openness = (p: { level: Level; base?: 'allow' | 'block' }) => RANK[p.level] * 2 + (p.base === 'allow' ? 1 : 0);
 
 function blank(level: Level, label: string, decided: Path['decided'], why: Why[] = []): Path {
   return { level, label, decided, openings: [], closed: [], forwards: [], why, unsure: [], risky: [] };
@@ -1123,7 +1160,7 @@ function forwardWhy(f: ForwardInfo, from: string, dest: End): Why[] {
   const who = f.srcIp ? `, only from ${f.srcIp}` : f.limited ? ', from some senders' : from === 'the internet' ? ', from anyone' : '';
   const out: Why[] = [
     {
-      text: `Port forward "${f.name}" sends ${ext} from ${from} to ${dest.place.kind === 'device' ? 'this device' : f.destIp}${to}${who}.`,
+      text: `${fwdName(f)} sends ${ext} from ${from} to ${dest.place.kind === 'device' ? 'this device' : f.destIp}${to}${who}.`,
       section: f.section,
       tab: 'forwards',
     },
@@ -1148,7 +1185,7 @@ const working = (f: ForwardInfo) => f.blocked !== 'all' && !f.shadowed?.some((sh
 /** Several walks as one path: the most open level, everything any of them opens. */
 function union(ws: Walk[], dest: End): Path | undefined {
   if (!ws.length) return undefined;
-  const top = ws.reduce((a, b) => (RANK[b.level] > RANK[a.level] ? b : a));
+  const top = ws.reduce((a, b) => (openness(b) > openness(a) ? b : a));
   const p = fromWalk(top, dest);
   if (ws.length === 1) return p;
   const texts = new Set<string>();
@@ -1311,7 +1348,7 @@ export function pathBetween(from: Place, to: Place, ctx: AccessContext): Path {
           level: p.level === 'all' ? 'all' : 'some',
           forwards: rf,
           openings: [...p.openings, ...rf.map((f) => ({ proto: f.proto, ports: f.external }))],
-          why: [...rf.map((f) => ({ text: `Port forward "${f.name}" sends port ${f.external} to the router itself${f.internal && f.internal !== f.external ? `, port ${f.internal}` : ''}.`, section: f.section, tab: 'forwards' as const })), ...p.why],
+          why: [...rf.map((f) => ({ text: `${fwdName(f)} sends port ${f.external} to the router itself${f.internal && f.internal !== f.external ? `, port ${f.internal}` : ''}.`, section: f.section, tab: 'forwards' as const })), ...p.why],
         };
         if (p.level === 'some') p.label = openingsLabel(p.openings);
       }
@@ -1323,7 +1360,7 @@ export function pathBetween(from: Place, to: Place, ctx: AccessContext): Path {
     }
   } else if (to.kind === 'internet') {
     const ws = m.uplinks.map((z) => ({ zone: z, p: fromWalk(walk(m, src, src.zones[0], dest, z), dest) }));
-    const w = ws.reduce<(typeof ws)[number] | undefined>((a, b) => (!a || RANK[b.p.level] > RANK[a.p.level] ? b : a), undefined);
+    const w = ws.reduce<(typeof ws)[number] | undefined>((a, b) => (!a || openness(b.p) > openness(a.p) ? b : a), undefined);
     p = w?.p ?? blank('none', 'Blocked', 'none', [{ text: 'This router has no internet zone.' }]);
     if (w && w.zone.name !== 'wan' && w.p.level !== 'none' && m.uplinks.length > 1) {
       p.why = [{ text: `Through ${networkLabel(w.zone.networks[0] ?? w.zone.name)}: when that connection is down, what the other internet zones allow applies.` }, ...p.why];
@@ -1331,9 +1368,8 @@ export function pathBetween(from: Place, to: Place, ctx: AccessContext): Path {
     // Ports a forward takes from this network wherever they were headed.
     for (const f of [...m.localRedirects, ...m.localForwards].filter((x) => x.srcZone === src.zones[0]?.name && !x.loopback && !ctx.fw[x.section]?.src_dip)) {
       p.why.push({
-        text: `Port forward "${f.name}": ${f.external ? `port ${f.external}` : 'every port'} to any address goes to ${f.destIp && !ctx.subnets.some((n) => n.gateway === f.destIp) ? f.destIp : 'this router'} instead.`,
-        section: f.section,
-        tab: 'forwards',
+        text: `${fwdName(f)}: ${f.external ? `port ${f.external}` : 'every port'} to any address goes to ${f.destIp && !ctx.subnets.some((n) => n.gateway === f.destIp) ? f.destIp : 'this router'} instead.`,
+        ...(f.injected ? {} : { section: f.section, tab: 'forwards' as const }),
       });
     }
     if (src.network && out?.portal?.includes(src.network)) p.why.push({ text: `${networkLabel(src.network)} has a sign-in portal: its devices reach the internet only after signing in.` });
@@ -1342,7 +1378,7 @@ export function pathBetween(from: Place, to: Place, ctx: AccessContext): Path {
     // A forward from this zone to the router itself is accepted whatever the policy says.
     const local = m.localRedirects.filter((f) => f.srcZone === src.zones[0]?.name);
     if (local.length && p.base === 'block') {
-      p.why.push(...local.map((f) => ({ text: `Port forward "${f.name}": port ${f.external} to any address is answered by this router${f.internal && f.internal !== f.external ? `, on port ${f.internal}` : ''}.`, section: f.section, tab: 'forwards' as const })));
+      p.why.push(...local.map((f) => ({ text: `${fwdName(f)}: port ${f.external} to any address is answered by this router${f.internal && f.internal !== f.external ? `, on port ${f.internal}` : ''}.`, section: f.section, tab: 'forwards' as const })));
       p.openings = [...p.openings, ...local.map((f) => ({ proto: f.proto, ports: f.internal || f.external }))];
       p.level = 'some';
       p.label = p.openings.every((o) => o.ports && !o.conditional) ? openingsLabel(p.openings) : `${p.openings.length} exceptions`;
@@ -1364,7 +1400,7 @@ export function pathBetween(from: Place, to: Place, ctx: AccessContext): Path {
       p.why = [
         ...local.flatMap((f) =>
           f.loopback
-            ? [{ text: `Port forward "${f.name}" also works from here through the router's internet address (NAT loopback): port ${f.external}.`, section: f.section, tab: 'forwards' as const }]
+            ? [{ text: `${fwdName(f)} also works from here through the router's internet address (NAT loopback): port ${f.external}.`, section: f.section, tab: 'forwards' as const }]
             : forwardWhy(f, src.label, dest),
         ),
         ...p.why,
@@ -1602,9 +1638,18 @@ export function accessCaveats(ctx: AccessContext): string[] {
   if (m.zones.some((z) => z.name === 'tailscale' || z.section === 'netui_tailscale_zone')) {
     notes.push('Tailscale: what its remote devices may reach also depends on the routes and access rules set in the Tailscale account, and it can publish devices itself (Serve, Funnel).');
   }
+  if (ctx.extras === null) {
+    notes.push('Rules other programs add to the firewall could not be read here (the router needs the netui version that matches this page).');
+  }
+  const injectedFrom = [...new Set([...(ctx.extras?.rules ?? []), ...(ctx.extras?.redirects ?? [])].map((x) => x.source))];
+  if (injectedFrom.length) notes.push(`Rules and redirects ${joinNames(injectedFrom)} add${injectedFrom.length === 1 ? 's' : ''} to the firewall are counted on the map; they are changed in ${injectedFrom.length === 1 ? 'that program' : 'those programs'}, not here.`);
+  const tables = (ctx.extras?.tables ?? []).filter((t) => t.rules > 0);
+  if (tables.length) {
+    notes.push(`Other programs keep their own firewall tables (${tables.map((t) => `${t.family} ${t.name}`).join(', ')}). Those can stop more traffic or mark it, but nothing they accept gets past this firewall; only a redirect there could open a path, and the map says so when one exists.`);
+  }
   if (unplacedZones(m).length) notes.push(`Zones that match by device or address (${unplacedZones(m).map((z) => z.name).join(', ')}) are listed as "Zone …": netui does not know which devices are behind them.`);
   notes.push(
-    'Rules added outside the firewall configuration: files in /etc/nftables.d, and rules other packages add for themselves (ad blocking and encrypted DNS redirect or block DNS ports, for example).',
+    ...(ctx.extras ? [] : ['Rules added outside the firewall configuration: files in /etc/nftables.d, and rules other packages add for themselves (ad blocking and encrypted DNS redirect or block DNS ports, for example).']),
     'Services on the router that pass traffic on: a proxy, a VPN, DNS (a device that may only use DNS on the router still gets its lookups answered from the internet).',
     'IPv6 follows the same zones and rules, but port forwards and address-based rules are for one address family only; the map says so where it matters.',
     'Devices with a leg in two networks, and ports that carry several networks at once (a device there can join any of them).',

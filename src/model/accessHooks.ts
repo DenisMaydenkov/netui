@@ -1,4 +1,7 @@
 import { useMemo } from 'preact/hooks';
+import { useQuery } from '@tanstack/react-query';
+import { read } from '../api/ubus';
+import type { FirewallExtras } from '../api/types';
 import { useInterfaces, useStagedChanges, useUci, useUpnpStatus } from '../api/queries';
 import { useTunnel } from '../api/tunnel';
 import type { UciConfig } from '../api/types';
@@ -47,6 +50,15 @@ export function useAccessContext(base: { fw: UciConfig; subnets: Subnet[]; clien
   const staged = useStagedChanges().data;
   const ifaces = useInterfaces(false).data;
   const exposure = useWanExposure();
+  // What fw4 applies besides its config: rules services add, its own include
+  // files, other programs' tables. Changes rarely; a minute is fresh enough.
+  const extrasQuery = useQuery({
+    queryKey: ['netui.services', 'firewall'],
+    queryFn: () => read<FirewallExtras>('netui.services', 'firewall'),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const extras = extrasQuery.isError ? null : extrasQuery.data;
 
   // Networks with a default route: their zone is the internet, whatever it is called.
   const uplinkKey = (ifaces?.interface ?? []).filter((i) => i.up && i.route?.some((r) => r.mask === 0)).map((i) => i.interface).join();
@@ -78,8 +90,8 @@ export function useAccessContext(base: { fw: UciConfig; subnets: Subnet[]; clien
   }, [fw, zone, minute, upnpd, mappings, tunnel?.state, opennds, network]);
 
   const ctx = useMemo<AccessContext>(
-    () => ({ fw, subnets, clients, uiZone, wireless, network, dhcp, outside, uplinkNetworks }),
-    [fw, subnets, clients, uiZone, wireless, network, dhcp, outside, uplinkNetworks],
+    () => ({ fw, subnets, clients, uiZone, wireless, network, dhcp, outside, uplinkNetworks, extras }),
+    [fw, subnets, clients, uiZone, wireless, network, dhcp, outside, uplinkNetworks, extras],
   );
   return {
     ctx,
