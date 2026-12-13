@@ -380,14 +380,14 @@ your WiFi keeps it as long as it does not forget the network.
 
 **Settings → Firewall & Security.**
 
-**Access Map** (the tab after Policies) shows who can reach what. Pick a network or a
+**Access Map** (the last tab) shows who can reach what. Pick a network or a
 device: what can reach it is on the left, what it can reach is on the right.
 Arrows point the way a connection starts; replies always come back. A thick
 line means everything, a thin one some services (named, like *DNS, DHCP* or
 *Port 22*), orange means open to the internet, and grey dashes mean blocked.
 Click an arrow for the rules behind it, with a button to the tab where each
 one is changed. Devices on the same network reach each other directly, past
-the firewall, and the map says so.
+the firewall: the map shows them as *Other … devices*, *Not filtered*.
 
 For a network, **Checks** compares the firewall with what the network is for:
 *Trusted*, *Isolated servers* (a "DMZ": your other networks can manage the

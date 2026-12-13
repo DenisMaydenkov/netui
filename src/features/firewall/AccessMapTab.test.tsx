@@ -15,13 +15,14 @@ beforeEach(() => {
 });
 
 describe('Access Map', () => {
-  it('sums up the LAN in plain words, on the tab after Policies', async () => {
+  it('sums up the LAN in plain words, on the last tab', async () => {
     renderApp('#/settings/security');
     const policies = await screen.findByRole('tab', { name: 'Policies', selected: true });
     const tabs = within(policies.closest('[role="tablist"]') as HTMLElement)
       .getAllByRole('tab')
       .map((t) => t.textContent);
-    expect(tabs.slice(0, 2)).toEqual(['Policies', 'Access Map']);
+    expect(tabs[0]).toBe('Policies');
+    expect(tabs.at(-1)).toBe('Access Map');
     expect(tabs).not.toContain('Sharing');
     fireEvent.click(screen.getByRole('tab', { name: 'Access Map' }));
     // The recording forwards two ports into the LAN.

@@ -876,24 +876,35 @@ export function focusView(place: Place, ctx: AccessContext): FocusView {
   const outgoing: Row[] = [];
 
   if (place.kind === 'device' || place.kind === 'network') {
+    // Devices on the same network as the focus: past the firewall, both ways.
+    const peers = self.network ? devicesOn(ctx, self.network).filter((c) => place.kind !== 'device' || c.mac !== place.mac) : [];
+    const peerRow = (): Row | undefined => {
+      if (!self.network || !peers.length) return undefined;
+      const name = networkLabel(self.network);
+      const first = displayName(peers[0]!);
+      return {
+        place: net(self.network),
+        title: place.kind === 'device' ? `Other ${name} devices` : 'Each other',
+        sub:
+          place.kind === 'device'
+            ? peers.length === 1
+              ? first
+              : `${first} and ${peers.length - 1} other${peers.length === 2 ? '' : 's'}`
+            : `${countText(peers.length)} on ${name}`,
+        path: blank('same', 'Not filtered', 'same', [
+          { text: `Devices on ${name} reach each other directly; the firewall is not involved.` },
+          { text: `To keep a device apart from the others, give it a network of its own.` },
+        ]),
+      };
+    };
     incoming.push({ place: INTERNET, title: 'Internet', sub: 'Anyone', path: pathBetween(INTERNET, place, ctx) });
+    const inPeer = place.kind === 'device' ? peerRow() : undefined;
+    if (inPeer) incoming.push(inPeer);
     for (const n of others) incoming.push(networkRow(ctx, n, pathBetween(net(n), place, ctx)));
-    if (place.kind === 'device' && self.network) {
-      const peers = devicesOn(ctx, self.network).filter((c) => c.mac !== place.mac);
-      if (peers.length) {
-        const first = peers[0]!;
-        incoming.push({
-          place: net(self.network),
-          title: peers.length === 1 ? displayName(first) : `${displayName(first)} and ${peers.length - 1} other${peers.length === 2 ? '' : 's'}`,
-          sub: `Same network, ${networkLabel(self.network)}`,
-          path: blank('same', 'Not filtered', 'same', [
-            { text: `Devices on ${networkLabel(self.network)} reach each other directly; the firewall is not involved.` },
-          ]),
-        });
-      }
-    }
     outgoing.push({ place: INTERNET, title: 'Internet', path: pathBetween(place, INTERNET, ctx) });
     outgoing.push({ place: THE_ROUTER, title: 'This router', path: pathBetween(place, THE_ROUTER, ctx) });
+    const outPeer = peerRow();
+    if (outPeer) outgoing.push(outPeer);
     for (const n of others) outgoing.push(networkRow(ctx, n, pathBetween(place, net(n), ctx)));
   }
 
@@ -916,7 +927,7 @@ function summarize(place: Place, self: End, incoming: Row[], outgoing: Row[]): S
   if (inet && (inet.level === 'some' || inet.level === 'all')) facts.push({ tone: 'warn', text: inet.level === 'all' ? 'Open to the internet · every port' : `Open to the internet · ${inet.label}` });
   for (const r of inet?.risky ?? []) facts.push({ tone: 'warn', text: `${r} open to anyone` });
 
-  const locals = outgoing.filter((r) => r.place.kind === 'network');
+  const locals = outgoing.filter((r) => r.place.kind === 'network' && r.path.level !== 'same');
   const reach = locals.filter((r) => r.path.level === 'all' || r.path.level === 'some');
   const unknown = [...incoming, ...outgoing].filter((r) => r.path.level === 'unknown' || r.path.unsure.length);
   let second: string;

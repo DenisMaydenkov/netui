@@ -173,7 +173,6 @@ function Gap({
                 stroke-dasharray={s.dash}
                 stroke-linecap="round"
                 marker-end={`url(#${id}-${color})`}
-                marker-start={n.kind === 'same' ? `url(#${id}-${color})` : undefined}
               />
             </g>
           );

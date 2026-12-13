@@ -217,18 +217,27 @@ describe('focusView', () => {
       'Router: everything, settings included',
       '1 path not checked',
     ]);
-    expect(v.incoming.map((r) => [r.title, r.path.label])).toEqual([
-      ['Internet', '12 ports'],
-      ['LAN', 'Everything'],
-      ['Guest', 'Can’t tell'],
-      ['NAS', 'Not filtered'],
+    expect(v.incoming.map((r) => [r.title, r.sub, r.path.label])).toEqual([
+      ['Internet', 'Anyone', '12 ports'],
+      ['Other Servers devices', 'NAS', 'Not filtered'],
+      ['LAN', '2 devices', 'Everything'],
+      ['Guest', '1 device', 'Can’t tell'],
     ]);
     expect(v.outgoing.map((r) => [r.title, r.path.label])).toEqual([
       ['Internet', 'Everything'],
       ['This router', 'Everything'],
+      ['Other Servers devices', 'Not filtered'],
       ['LAN', 'Blocked'],
       ['Guest', 'Blocked'],
     ]);
+  });
+
+  it('shows a network’s own devices reaching each other', () => {
+    const v = focusView(net('servers'), ctx());
+    expect(v.incoming.some((r) => r.path.level === 'same')).toBe(false);
+    expect(v.outgoing.find((r) => r.path.level === 'same')).toMatchObject({ title: 'Each other', sub: '2 devices on Servers' });
+    // The NAS's backup rule is an exception toward the LAN.
+    expect(v.summary.title).toBe('Open to the internet on 12 ports, reaches 1 of 2 other networks');
   });
 });
 

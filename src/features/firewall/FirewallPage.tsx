@@ -228,15 +228,15 @@ function PortForwardForm({
   );
 }
 
-type Tab = 'policies' | 'access' | 'rules' | 'forwards' | 'filtering' | 'blocked';
+type Tab = 'policies' | 'rules' | 'forwards' | 'filtering' | 'blocked' | 'access';
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'policies', label: 'Policies' },
-  { value: 'access', label: 'Access Map' },
   { value: 'rules', label: 'Traffic Rules' },
   { value: 'forwards', label: 'Port Forwarding' },
   { value: 'filtering', label: 'Ad Blocking & Filtering' },
   { value: 'blocked', label: 'Blocked Devices' },
+  { value: 'access', label: 'Access Map' },
 ];
 
 function Loading() {
