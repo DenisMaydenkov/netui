@@ -59,7 +59,7 @@
 
   nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
   nav .wrap{display:flex;align-items:center;justify-content:space-between;height:60px;gap:1rem}
-  .brand{display:flex;align-items:center;gap:.55rem;color:var(--fg);text-decoration:none;font-weight:700;font-size:1.15rem;letter-spacing:-.01em}
+  .brand{flex:none;display:flex;align-items:center;gap:.55rem;color:var(--fg);text-decoration:none;font-weight:700;font-size:1.15rem;letter-spacing:-.01em}
   .brand img{display:block;width:auto;height:28px}
   nav ul{list-style:none;display:flex;gap:1.5rem;margin:0;padding:0;align-items:center}
   nav ul a{text-decoration:none;color:var(--muted);font-weight:500;font-size:.95rem} nav ul a:hover{color:var(--fg)}
@@ -260,8 +260,15 @@
   @media (max-width:620px){
     .list,.after,.gal{grid-template-columns:1fr}
     .gal .phone{grid-template-columns:1fr} .gal .phone img{max-width:240px}
-    nav ul{gap:1rem}
+    .wrap{padding:0 1rem}
+    nav ul{gap:.85rem} nav ul a{font-size:.9rem}
+    .brand img{height:24px}
+    /* Long commands and package names wrap instead of widening the page. */
+    code{white-space:normal;overflow-wrap:anywhere}
+    th,td{padding:.6rem .75rem}
   }
+  /* The hero's Install button is right below; the wordmark needs the room. */
+  @media (max-width:380px){ nav ul li.opt-sm{display:none} }
   @media (prefers-reduced-motion:reduce){
     .dot.pulse::after{animation:none} html{scroll-behavior:auto}
   }
@@ -276,7 +283,7 @@
       <li class="opt"><a href="#features">Features</a></li>
       <li class="opt"><a href="#tour">Tour</a></li>
       <li><a href="demo/">Demo</a></li>
-      <li><a href="#install">Install</a></li>
+      <li class="opt-sm"><a href="#install">Install</a></li>
       <li class="opt"><a href="https://github.com/msjonker/netui/blob/main/docs/user-guide.md">Guide</a></li>
       <li><a class="btn btn-ghost btn-sm" href="https://github.com/msjonker/netui">GitHub</a></li>
     </ul>
