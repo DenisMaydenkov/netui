@@ -162,6 +162,10 @@
   .input {
     @apply h-9 w-full rounded-lg border border-line bg-surface px-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-faint hover:border-line-strong focus:border-accent focus:ring-3 focus:ring-accent-soft disabled:cursor-not-allowed disabled:bg-subtle disabled:text-muted;
   }
+  /* A text box sized by its rows (a fixed height still wins: utilities come later). */
+  textarea.input {
+    @apply h-auto py-1.5;
+  }
   .input[aria-invalid="true"] {
     @apply border-bad;
   }
