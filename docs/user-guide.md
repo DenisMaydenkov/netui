@@ -382,6 +382,9 @@ your WiFi keeps it as long as it does not forget the network.
 
 **Access Map** (the last tab) shows who can reach what. Pick a network or a
 device: what can reach it is on the left, what it can reach is on the right.
+
+![The Access Map for a home server: open to the internet on one port, closed to the other networks](screenshots/access-map.png)
+
 Arrows point the way a connection starts; replies always come back. A thick
 line means everything, a thin one some services (named, like *DNS, DHCP* or
 *Port 22*), orange means open to the internet, and grey dashes mean blocked.
