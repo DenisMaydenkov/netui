@@ -1678,7 +1678,7 @@ export const PURPOSES: { value: Purpose; label: string; hint: string }[] = [
   { value: 'cameras', label: 'Cameras', hint: 'No internet; trusted networks can watch them' },
 ];
 
-/** A best guess from the network's name and zone, until someone picks one. */
+/** A suggestion from the network's name and zone. Never applied on its own: checks run only for a purpose someone chose. */
 export function guessPurpose(network: string, ctx: AccessContext): Purpose | undefined {
   const m = model(ctx);
   const z = zoneOf(m, network);
@@ -1692,7 +1692,8 @@ export function guessPurpose(network: string, ctx: AccessContext): Purpose | und
 
 /** Networks with the trusted purpose, by the guesses (or the given choices). */
 function trustedNetworks(ctx: AccessContext, purposes: Record<string, Purpose | undefined>): string[] {
-  return localNetworks(ctx).filter((n) => (purposes[n] ?? guessPurpose(n, ctx)) === 'trusted');
+  // Only what someone chose: a guess from a network's name is a suggestion, never a basis for a check.
+  return localNetworks(ctx).filter((n) => purposes[n] === 'trusted');
 }
 
 export interface Check {
@@ -1974,6 +1975,16 @@ export function isolationChecks(
   }
   if (unsure.length) {
     checks.push({ id: 'unsure', status: 'info', title: 'Some rules were not checked', detail: unsure.map((u) => u.text).join(' ') });
+  }
+  // Whether the networks it is managed from can reach it is only checked for
+  // networks someone marked as trusted.
+  if ((purpose === 'servers' || purpose === 'smart') && others.length && !trusted.length) {
+    checks.push({
+      id: 'no-trusted',
+      status: 'info',
+      title: 'No other network is marked Trusted',
+      detail: `Choose Trusted for the network you manage ${name} from, and netui also checks that it can reach ${name}.`,
+    });
   }
   // With rules netui cannot read, nothing here is verified: no check passes.
   const m = model(ctx);

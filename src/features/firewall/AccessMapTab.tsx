@@ -52,12 +52,14 @@ function loadPurposes(): Record<string, Purpose> {
   }
 }
 
-function usePurposes(): [Record<string, Purpose>, (network: string, p: Purpose) => void] {
+function usePurposes(): [Record<string, Purpose>, (network: string, p: Purpose | undefined) => void] {
   const [p, setP] = useState(loadPurposes);
   return [
     p,
     (network, purpose) => {
-      const next = { ...p, [network]: purpose };
+      const next = { ...p };
+      if (purpose) next[network] = purpose;
+      else delete next[network];
       setP(next);
       try {
         localStorage.setItem(PURPOSE_KEY, JSON.stringify(next));
@@ -260,10 +262,12 @@ function CheckIcon({ status }: { status: Check['status'] }) {
   );
 }
 
-function Checks({ network, ctx, purposes, setPurpose, onTab }: { network: string; ctx: AccessContext; purposes: Record<string, Purpose>; setPurpose: (n: string, p: Purpose) => void; onTab: (t: AccessTabLink) => void }) {
+function Checks({ network, ctx, purposes, setPurpose, onTab }: { network: string; ctx: AccessContext; purposes: Record<string, Purpose>; setPurpose: (n: string, p: Purpose | undefined) => void; onTab: (t: AccessTabLink) => void }) {
   const apply = useApply();
-  const chosen = purposes[network];
-  const purpose = chosen ?? guessPurpose(network, ctx);
+  // Nothing is checked until someone says what the network is for: a guess
+  // with green ticks next to it would be comfort nobody asked for.
+  const purpose = purposes[network];
+  const guess = purpose ? undefined : PURPOSES.find((p) => p.value === guessPurpose(network, ctx));
   const checks = useMemo(() => (purpose ? isolationChecks(network, purpose, ctx, { purposes }) : []), [network, purpose, ctx, purposes]);
   const scored = checks.filter((c) => c.status !== 'info');
   const passed = scored.filter((c) => c.status === 'ok').length;
@@ -289,13 +293,13 @@ function Checks({ network, ctx, purposes, setPurpose, onTab }: { network: string
           stacked
           hint={
             purpose
-              ? `${PURPOSES.find((p) => p.value === purpose)!.hint}.${chosen ? '' : ' A guess from its name: choose one to keep it.'}`
-              : 'netui checks the firewall against what you choose.'
+              ? `${PURPOSES.find((p) => p.value === purpose)!.hint}.`
+              : `Nothing is checked until you choose.${guess ? ` From its name and settings it looks like "${guess.label}".` : ''}`
           }
         >
           {(id) => (
-            <select id={id} class="input min-w-48" value={purpose ?? ''} onChange={(e) => setPurpose(network, e.currentTarget.value as Purpose)}>
-              {!purpose && <option value="">Choose…</option>}
+            <select id={id} class="input min-w-48" value={purpose ?? ''} onChange={(e) => setPurpose(network, (e.currentTarget.value || undefined) as Purpose | undefined)}>
+              <option value="">{purpose ? 'Not chosen (no checks)' : 'Choose…'}</option>
               {PURPOSES.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
@@ -311,6 +315,12 @@ function Checks({ network, ctx, purposes, setPurpose, onTab }: { network: string
           </Button>
         )}
       </div>
+      {!purpose && (
+        <p class="mt-2 rounded-lg border border-dashed border-line px-4 py-5 text-center text-muted">
+          Not checked yet. Say what {name} is for, and netui compares the firewall with it: what should be blocked, what should be open,
+          and what to fix.
+        </p>
+      )}
       {purpose && (
         <ul class="divide-y divide-line">
           {checks.map((c) => (

@@ -395,8 +395,10 @@ through), and the map counts how many can still reach the device.
 For a network, **Checks** compares the firewall with what the network is for:
 *Trusted*, *Isolated servers* (a "DMZ": your other networks can manage the
 servers, the internet reaches only the ports you forwarded, and the servers
-cannot reach back), *Guests*, *Smart home* or *Cameras* (no internet). netui
-guesses from the network's name until you pick one. A gap, such as a server
+cannot reach back), *Guests*, *Smart home* or *Cameras* (no internet). Nothing
+is checked until you choose; netui only suggests one from the network's name.
+The same goes for which of your other networks count as trusted: only the
+ones you marked. A gap, such as a server
 network that can open the router's settings page, comes with a button that
 closes it, through the usual review. Ports open to anyone that attackers try
 first (remote desktop, file sharing, databases) are pointed out, and so are

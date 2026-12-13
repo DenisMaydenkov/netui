@@ -284,7 +284,9 @@ describe('isolationChecks', () => {
     const c = ctx();
     expect(guessPurpose('servers', c)).toBe('servers');
     expect(guessPurpose('lan', c)).toBe('trusted');
-    const checks = isolationChecks('servers', 'servers', c);
+    // The LAN counts as trusted only once someone said so.
+    expect(isolationChecks('servers', 'servers', c).map((k) => k.id)).toEqual(['others', 'router', 'inbound', 'no-trusted', 'peers']);
+    const checks = isolationChecks('servers', 'servers', c, { purposes: { lan: 'trusted' } });
     expect(checks.map((k) => [k.id, k.status])).toEqual([
       ['trusted', 'ok'],
       ['others', 'ok'],
@@ -321,7 +323,7 @@ describe('isolationChecks', () => {
 
   it('flags a network that reaches a trusted one, and blocks it in one click', () => {
     const open = serverHome([['srv_lan', 'forwarding', { src: 'servers', dest: 'lan' }]]);
-    const k = isolationChecks('servers', 'servers', ctx(open)).find((x) => x.id === 'trusted')!;
+    const k = isolationChecks('servers', 'servers', ctx(open), { purposes: { lan: 'trusted' } }).find((x) => x.id === 'trusted')!;
     expect(k).toMatchObject({ status: 'warn', title: 'Servers can start connections to LAN' });
     expect(k.fix!.label).toBe('Block Servers → LAN');
     const after = ctx(applied(open, k.fix!.ops));
@@ -332,7 +334,7 @@ describe('isolationChecks', () => {
     const shared = serverHome();
     (shared.lan_zone as UciSection).network = ['lan', 'servers'];
     delete shared.srv_zone;
-    const k = isolationChecks('servers', 'servers', ctx(shared)).find((x) => x.id === 'trusted')!;
+    const k = isolationChecks('servers', 'servers', ctx(shared), { purposes: { lan: 'trusted' } }).find((x) => x.id === 'trusted')!;
     expect(k.status).toBe('warn');
     expect(k.fix).toBeUndefined();
     expect(k.detail).toMatch(/share a firewall zone/);
