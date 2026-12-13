@@ -24,6 +24,14 @@ const network = () => {
 };
 
 describe('static routes', () => {
+  it('marks the VPN service\'s route as its own', () => {
+    const n = network();
+    n.netui_vpnclient_route = { '.anonymous': false, '.index': 11, '.name': 'netui_vpnclient_route', '.type': 'route', interface: 'vpnclient', target: '0.0.0.0/0', table: '51' };
+    expect(normalizeStaticRoutes(n).find((r) => r.section === 'netui_vpnclient_route')?.owner).toBe('VPN Service');
+    expect(normalizeStaticRoutes(n).find((r) => r.section === 'r1')?.owner).toBeUndefined();
+  });
+
+
   it('reads both target forms', () => {
     expect(normalizeStaticRoutes(network())).toEqual([
       { section: 'r1', name: '', enabled: true, target: '10.20.0.0/16', gateway: '192.168.1.254', interface: 'lan', metric: '' },

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'preact/compat';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useParams } from 'wouter-preact';
 import type { UciConfig } from '../../api/types';
 import { useApply } from '../../api/useApply';
@@ -17,7 +17,7 @@ import {
 } from '../../model/firewall';
 import { useClients, useNetworks, useWanExposure } from '../../model/hooks';
 import { NatNotice } from '../../components/NatNotice';
-import type { Subnet } from '../../model/network';
+import { isTunnelNetwork, type Subnet } from '../../model/network';
 import { zoneOfNetwork } from '../../model/policy';
 import { inSubnet } from '../../lib/ip';
 import { useDraft } from '../../lib/useDraft';
@@ -324,7 +324,12 @@ export function FirewallPage() {
   const apply = useApply();
   // /settings/security/access/device:<mac> opens the Access Map on that device.
   const params = useParams<{ tab?: string; focus?: string }>();
-  const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.value === params.tab) ? (params.tab as Tab) : 'policies'));
+  const linked = TABS.some((t) => t.value === params.tab) ? (params.tab as Tab) : undefined;
+  const [tab, setTab] = useState<Tab>(linked ?? 'policies');
+  // A link to another tab while this page is open (a rule's owner, search).
+  useEffect(() => {
+    if (linked) setTab(linked);
+  }, [linked]);
   // (The router already decoded the segment once; a stray "%" must not take the page down.)
   let focus: string | undefined;
   try {
@@ -341,7 +346,8 @@ export function FirewallPage() {
   // opened by one of the router's addresses.
   const uiNet = subnets.find((s) => s.gateway === location.hostname)?.network;
   const uiZone = fw && uiNet ? zoneOfNetwork(fw, uiNet)?.name : undefined;
-  const networkIds = useMemo(() => (networks ?? []).map((n) => n.id), [networks]);
+  // DNS filtering works through each network's DHCP answers: a tunnel has none.
+  const networkIds = useMemo(() => (networks ?? []).filter((n) => !isTunnelNetwork(n)).map((n) => n.id), [networks]);
 
   return (
     <Page title="Firewall & Security" subtitle="Who can reach what, zone policies, traffic rules, port forwarding and content filtering">

@@ -98,6 +98,18 @@ describe('splitLine', () => {
   });
 });
 
+describe('programs that log everything to stderr', () => {
+  it('keep their ordinary lines out of the errors, and their failures in', () => {
+    const [fail, info] = parseEvents([
+      entry(1, 'tailscaled[4083]: 2026/12/12 22:48:07 Switching ipn state Starting -> Running (WantRunning=true, nm=true)', { priority: 27 }),
+      entry(2, 'tailscaled[4083]: 2026/12/12 22:48:08 control: dial failed: connection refused', { priority: 27 }),
+    ]);
+    expect(info!.severity).toBe('info');
+    expect(fail!.severity).toBe('error');
+    expect(parseEvents([entry(3, 'someprog[1]: started', { priority: 27 })])[0]!.severity).toBe('error');
+  });
+});
+
 describe('parseEvents on the recorded DL-WRX36 log', () => {
   const events = parseEvents(real.log, context());
 

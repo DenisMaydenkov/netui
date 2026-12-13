@@ -61,3 +61,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   return realFetch(input, init);
 }) as typeof fetch;
+// jsdom has no CSS.escape (Topology finds its nodes with it).
+if (typeof globalThis.CSS?.escape !== 'function') {
+  const escape = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`);
+  globalThis.CSS = Object.assign(globalThis.CSS ?? {}, { escape }) as typeof CSS;
+}

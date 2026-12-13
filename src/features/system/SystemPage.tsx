@@ -78,7 +78,7 @@ function GeneralCard() {
   const zones = useMemo(() => (tz.data ? normalizeTimezones(tz.data) : undefined), [tz.data]);
   const settings = useMemo(() => (system.data ? normalizeSystemSettings(system.data) : undefined), [system.data]);
   const source = useMemo<Draft | undefined>(
-    () => settings && { ...settings, ntpServers: settings.ntpServers.join(' ') },
+    () => settings && { ...settings, ntpServers: settings.ntpServers.join('\n') },
     [settings],
   );
   const { draft, dirty, stale, reset, update } = useDraft(source);
@@ -161,8 +161,16 @@ function GeneralCard() {
           onChange={(ntpEnabled) => update({ ntpEnabled })}
         />
         {draft.ntpEnabled && (
-          <Field label="NTP servers" error={errors.ntpServers} hint="Separate with spaces or commas.">
-            {(id) => <input id={id} class="input font-mono" value={draft.ntpServers} onInput={(e) => update({ ntpServers: e.currentTarget.value })} />}
+          <Field label="NTP servers" error={errors.ntpServers} hint="One per line, or separated with spaces or commas.">
+            {(id) => (
+              <textarea
+                id={id}
+                rows={Math.min(6, Math.max(2, draft.ntpServers.split('\n').length))}
+                class="input font-mono"
+                value={draft.ntpServers}
+                onInput={(e) => update({ ntpServers: e.currentTarget.value })}
+              />
+            )}
           </Field>
         )}
         <ToggleRow

@@ -23,7 +23,6 @@ export function PortTile({
   children?: ComponentChildren;
 }) {
   const label = p.role === 'wan' ? (p.wanLabel ?? 'WAN') : p.name;
-  const slow = p.carrier && p.speed != null && p.speed < 1000;
   return (
     <Link
       href="/settings/ports"
@@ -36,7 +35,8 @@ export function PortTile({
         <span
           class={cx(
             'absolute top-1 left-1 size-1.5 rounded-full bg-current',
-            !p.carrier ? 'text-faint' : slow ? 'text-warn' : p.role === 'wan' ? 'text-accent' : 'text-ok',
+            // The link light, as on the Ports page: a 100M link is what many devices can do, not a fault.
+            !p.carrier ? 'text-faint' : p.role === 'wan' ? 'text-accent' : 'text-ok',
             p.carrier && 'shadow-[0_0_6px_currentColor]',
           )}
         />

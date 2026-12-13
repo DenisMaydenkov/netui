@@ -25,6 +25,12 @@ export function zoneLabel(z: Zone | string | undefined, zones: Zone[]): string {
   if (!zone) return String(z);
   // The VPN client's zone masquerades like WAN; call it what it is.
   if (zone.section === clientSection.zone || zone.name === CLIENT_IFACE) return 'VPN Service';
+  // netui's VPN server zone ("vpn"): remote devices coming in, not the way out.
+  const server = /^netui_(.+)_zone$/.exec(zone.section ?? '');
+  if (server && server[1] !== 'tailscale') {
+    const servers = zones.filter((x) => /^netui_(.+)_zone$/.test(x.section ?? '') && x.section !== 'netui_tailscale_zone' && x.section !== clientSection.zone);
+    return servers.length > 1 ? `VPN Server (${server[1]})` : 'VPN Server';
+  }
   if (!zone.internet) return networkLabel(zone.name);
   // More than one uplink zone: name the others, so no two read "Internet".
   const another = zones.some((x) => x !== zone && x.internet && x.name !== CLIENT_IFACE && x.section !== clientSection.zone);

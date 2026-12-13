@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
+import { Link } from 'wouter-preact';
 import type { UciConfig } from '../../api/types';
 import { firstError, useInterfaces, useUci } from '../../api/queries';
 import { sectionsOfType, type UciOp } from '../../api/uci';
@@ -326,8 +327,24 @@ function RoutesTab({ network }: { network: UciConfig | undefined }) {
             </thead>
             <tbody>
               {routes?.map((r) => (
-                <tr key={r.section} data-clickable aria-selected={sel === r.section} onClick={() => setSel(r.section!)}>
-                  <td class="font-medium">{r.name || <span class="text-muted">Unnamed</span>}</td>
+                <tr
+                  key={r.section}
+                  data-clickable={r.owner ? undefined : ''}
+                  aria-selected={sel === r.section}
+                  onClick={r.owner ? undefined : () => setSel(r.section!)}
+                >
+                  <td class="font-medium">
+                    {r.owner ? (
+                      <span class="inline-flex items-center gap-2">
+                        {r.name || 'Traffic the VPN carries'}
+                        <Link href="/settings/vpn" title={`Set by the ${r.owner}; change it there`}>
+                          <Pill>{r.owner}</Pill>
+                        </Link>
+                      </span>
+                    ) : (
+                      r.name || <span class="text-muted">Unnamed</span>
+                    )}
+                  </td>
                   <td>
                     <span class="inline-flex items-center gap-1.5">
                       <Dot tone={r.enabled ? 'ok' : 'neutral'} /> {r.enabled ? 'Active' : 'Disabled'}

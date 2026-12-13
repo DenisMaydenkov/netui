@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
+import { Link } from 'wouter-preact';
 import type { UciConfig, UciSection } from '../../api/types';
 import { list, str } from '../../api/uci';
 import { useApply } from '../../api/useApply';
@@ -342,7 +343,11 @@ export function TrafficRulesTab(ctx: Ctx) {
                     >
                       <td class="font-medium">
                         {r.name}{' '}
-                        {!r.draft && (
+                        {r.owner ? (
+                          <Link class="align-middle" href={r.owner.href} title={`Set by ${r.owner.label}; change it there`}>
+                            <Pill>{r.owner.label}</Pill>
+                          </Link>
+                        ) : !r.draft && (
                           <a class="inline-flex items-center gap-1 align-middle" href={LUCI_RULES} target="_blank" rel="noreferrer">
                             <Pill>{r.managed ? 'Edited in LuCI' : 'LuCI'}</Pill>
                             <IconExternal size={12} class="text-accent" />

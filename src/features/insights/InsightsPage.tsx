@@ -3,7 +3,7 @@ import { useSurvey, useWifiScan, useWifiState, type WifiDeviceState } from '../.
 import type { IwinfoSurveyEntry } from '../../api/types';
 import { formatBitrate, formatBytes, formatPercent } from '../../lib/format';
 import { clientAddresses, displayName, type Client } from '../../model/clients';
-import { useClientDetails } from '../../model/hooks';
+import { clientRate, useClientDetails } from '../../model/hooks';
 import { channelLoad } from '../../model/radio';
 import {
   bandSlots,
@@ -253,21 +253,30 @@ interface Usage {
   rate: number;
 }
 
-/** Per-host traffic grouped by client (a client may have IPv4 and IPv6 addresses). */
+/**
+ * Traffic per client: bytes since netui was opened from its connections (the
+ * same figure as Client Devices' Usage column), its current rate as Client
+ * Devices shows it (WiFi station counters, else connections). Addresses no
+ * known client holds are listed on their own.
+ */
 function usageByClient(clients: Client[]): Usage[] {
-  const byIp = new Map<string, Client>();
-  for (const c of clients) for (const ip of clientAddresses(c)) byIp.set(ip, c);
-  const out = new Map<string, Usage>();
-  for (const h of traffic.hosts.values()) {
-    const c = byIp.get(h.ip);
-    const key = c?.mac ?? h.ip;
-    const u = out.get(key) ?? { key, label: c ? displayName(c) : h.ip, client: c, total: 0, rate: 0 };
-    u.total += h.total;
-    u.rate += h.rate ?? 0;
-    out.set(key, u);
+  const out: Usage[] = [];
+  const claimed = new Set<string>();
+  for (const c of clients) {
+    const ips = clientAddresses(c);
+    for (const ip of ips) claimed.add(ip);
+    const t = traffic.host(ips);
+    const rate = clientRate(c)?.both ?? 0;
+    if (t || rate) out.push({ key: c.mac, label: displayName(c), client: c, total: t?.total ?? 0, rate });
   }
-  return [...out.values()].sort((a, b) => b.total - a.total || b.rate - a.rate);
+  for (const h of traffic.hosts.values()) {
+    if (!claimed.has(h.ip)) out.push({ key: h.ip, label: h.ip, total: h.total, rate: h.rate ?? 0 });
+  }
+  return out.sort((a, b) => b.total - a.total || b.rate - a.rate);
 }
+
+/** Below this a device is idle: WiFi counters tick over with background chatter. */
+const ACTIVE_RATE = 1_000 / 8;
 
 function Bars({ rows, empty }: { rows: { key: string; label: preact.ComponentChildren; value: number; hint?: string }[]; empty: string }) {
   if (!rows.length || rows.every((r) => !r.value)) return <Empty>{empty}</Empty>;
@@ -323,7 +332,7 @@ function TrafficInsights() {
             value={partial ? tracked : traffic.active}
             hint={partial ? `${entries.length.toLocaleString()} read` : undefined}
           />
-          <Stat label="Active clients" value={usage.filter((u) => u.rate > 0).length} />
+          <Stat label="Active clients" value={usage.filter((u) => u.rate >= ACTIVE_RATE).length} />
           <Stat label="Current throughput" value={formatBitrate(rate)} hint="Both directions" />
           <Stat label="Since opened" value={formatBytes(total)} />
         </div>

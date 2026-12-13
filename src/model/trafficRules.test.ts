@@ -120,6 +120,17 @@ describe('normalizeTrafficRules', () => {
     ]);
   });
 
+  it('names the netui page behind rules written elsewhere in netui', () => {
+    const c = ctx();
+    c.fw.netui_vpnclient_kill = { '.type': 'rule', '.name': 'netui_vpnclient_kill', '.index': 97, '.anonymous': false, name: 'netui: VPN kill switch', src: 'lan', dest: 'wan', target: 'REJECT' };
+    c.fw.netui_tailscale_out = { '.type': 'rule', '.name': 'netui_tailscale_out', '.index': 98, '.anonymous': false, src: 'lan', dest: 'tailscale', target: 'ACCEPT' };
+    const rules = normalizeTrafficRules(c).filter((r) => r.owner);
+    expect(rules.map((r) => [r.name, r.owner?.label, r.owner?.href])).toEqual([
+      ['VPN kill switch', 'VPN Service', '/settings/vpn'],
+      ['netui_tailscale_out', 'Tailscale', '/settings/vpn'],
+    ]);
+  });
+
   it('shows a netui rule edited into something it cannot express as read-only', () => {
     const c = ctx();
     c.fw.x = { '.type': 'rule', '.name': 'x', '.index': 99, '.anonymous': false, name: 'netui: rule odd', src: 'lan', dest: 'wan', target: 'REJECT', log: '1' };

@@ -101,6 +101,19 @@ export function syslogSeverity(priority: number): Severity {
   return s <= 3 ? 'error' : s === 4 ? 'warning' : s === 7 ? 'debug' : 'info';
 }
 
+/**
+ * Programs that write every line to stderr, which procd logs at "err": their
+ * level says nothing, so only a line that reads like a failure counts as one.
+ */
+const STDERR_LOGGERS = new Set(['tailscaled', 'cloudflared']);
+const FAILURE = /\b(error|errors|fail|failed|failure|fatal|panic|denied|refused|unable|cannot|can't|timed? ?out)\b/i;
+
+function rawSeverity(process: string, text: string, priority: number): Severity {
+  const s = syslogSeverity(priority);
+  if (s === 'error' && STDERR_LOGGERS.has(process) && !FAILURE.test(text)) return 'info';
+  return s;
+}
+
 export function syslogLevel(priority: number): string {
   return `${FACILITY[priority >> 3] ?? 'unknown'}.${LEVEL[priority & 7]}`;
 }
@@ -412,7 +425,7 @@ export function parseEvents(entries: LogEntry[], ctx: EventContext = {}): NetEve
       out.push({
         ...base,
         category: 'system',
-        severity: syslogSeverity(e.priority),
+        severity: rawSeverity(process, text, e.priority),
         kind: 'raw',
         parts: [shown],
         text: shown,

@@ -57,7 +57,27 @@ export interface TrafficRule {
   target: string;
   /** Set when netui wrote it and it still reads back as a draft. */
   draft?: TrafficRuleDraft;
+  /** Written by another part of netui: where it is managed. */
+  owner?: RuleOwner;
   raw: UciSection;
+}
+
+export interface RuleOwner {
+  label: string;
+  href: string;
+}
+
+/** The netui page that wrote a rule, from its section name or its "netui: " name. */
+export function ruleOwner(s: UciSection): RuleOwner | undefined {
+  const id = s['.name'];
+  const name = str(s.name) ?? '';
+  if (id.startsWith('netui_vpnclient_') || /^netui: (VPN|skip the VPN)/.test(name)) return { label: 'VPN Service', href: '/settings/vpn' };
+  if (id.startsWith('netui_tailscale_')) return { label: 'Tailscale', href: '/settings/vpn' };
+  if (/^netui_wg/.test(id) || name.startsWith('netui: WireGuard')) return { label: 'VPN Server', href: '/settings/vpn' };
+  if (id.startsWith('netui_dns_') || name.startsWith('netui: router DNS')) return { label: 'Routing & DNS', href: '/settings/routing' };
+  if (name.startsWith('netui: DMZ')) return { label: 'DMZ', href: '/settings/security/forwards' };
+  if (id.startsWith('netui_') || name.startsWith('netui: ')) return { label: 'netui', href: '/settings/security' };
+  return undefined;
 }
 
 export interface RuleCtx {
@@ -232,11 +252,12 @@ export function normalizeTrafficRules(ctx: RuleCtx): TrafficRule[] {
       const managed = full.startsWith(RULE_PREFIX);
       return {
         section: s['.name'],
-        name: managed ? full.slice(RULE_PREFIX.length) : full || s['.name'],
+        name: managed ? full.slice(RULE_PREFIX.length) : full.replace(/^netui: (.)/, (_, c: string) => c.toUpperCase()) || s['.name'],
         managed,
         enabled: bool(s.enabled, true),
         target: (str(s.target) ?? 'DROP').toUpperCase(),
         draft: managed ? readDraft(s, ctx) : undefined,
+        owner: managed ? undefined : ruleOwner(s),
         raw: s,
       };
     });

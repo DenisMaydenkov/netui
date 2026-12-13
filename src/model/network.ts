@@ -151,6 +151,11 @@ export interface Network {
   uptime?: number;
 }
 
+/** A network that is a tunnel (Tailscale, a VPN): no devices join it over a cable or WiFi, nor take DHCP from it. */
+export function isTunnelNetwork(n: Pick<Network, 'proto' | 'device'>): boolean {
+  return TUNNEL_PROTOS.has(n.proto) || /^(tailscale|tun|wg|zt)/.test(n.device ?? '');
+}
+
 export function readAddress(s: Record<string, unknown>): Pick<Network, 'address' | 'prefix' | 'addressForm' | 'extraAddresses'> {
   const raw = s.ipaddr;
   const netmask = str(s.netmask);

@@ -23,4 +23,13 @@ describe('zoneLabel', () => {
     const only = zone('isp2', true);
     expect(zoneLabel(only, [lan, only])).toBe('Internet');
   });
+
+  it('calls netui\'s VPN server zone VPN Server, apart from the VPN Service', () => {
+    const server = zone('vpn', false, 'netui_wg0_zone');
+    const ts = zone('tailscale', false, 'netui_tailscale_zone');
+    const zones = [lan, wan, vpn, server, ts];
+    expect(zones.map((z) => zoneLabel(z, zones))).toEqual(['LAN', 'Internet', 'VPN Service', 'VPN Server', 'Tailscale']);
+    const two = [...zones, zone('wg1', false, 'netui_wg1_zone')];
+    expect(zoneLabel(server, two)).toBe('VPN Server (wg0)');
+  });
 });

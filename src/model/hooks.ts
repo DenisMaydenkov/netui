@@ -169,9 +169,32 @@ export function useEvents(refetchInterval?: number | false) {
 // --- Clients / Insights -----------------------------------------------------
 
 import { useEffect as useEffectCI, useState as useStateCI } from 'preact/hooks';
-import { useConntrack } from '../api/queries';
-import { clientAddresses, withRadioInfo } from './clients';
+import { stationRate, useConntrack } from '../api/queries';
+import { clientAddresses, isOffline, withRadioInfo, type Client } from './clients';
 import { localPredicate, traffic } from './traffic';
+
+/** What a client is moving now, bytes/s. */
+export interface ClientRate {
+  /** Download and upload, from the WiFi station counters. */
+  down?: number | null;
+  up?: number | null;
+  /** Both directions together; null until two readings exist. */
+  both: number | null;
+}
+
+/**
+ * A client's current throughput, the same figure everywhere (Client
+ * Devices, Insights): on WiFi from the station's counters, which see every
+ * frame (connection counters miss offloaded flows and can stay at zero);
+ * otherwise from its connections. A device that is gone has none.
+ */
+export function clientRate(c: Client): ClientRate | undefined {
+  if (isOffline(c)) return undefined;
+  const st = c.wireless && stationRate(c.mac);
+  if (st && (st.down != null || st.up != null)) return { down: st.down, up: st.up, both: (st.down ?? 0) + (st.up ?? 0) };
+  const t = traffic.host(clientAddresses(c));
+  return t && { both: t.rate };
+}
 
 /**
  * useClients() plus live detail: radio channel/width per station, and

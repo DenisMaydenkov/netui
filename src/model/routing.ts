@@ -16,6 +16,8 @@ export interface StaticRoute {
   interface: string;
   /** Empty for the default metric. */
   metric: string;
+  /** Set up by another netui page (the VPN service's route): listed, changed there. */
+  owner?: string;
 }
 
 function readTarget(s: Record<string, unknown>): string {
@@ -35,6 +37,7 @@ export function normalizeStaticRoutes(network: UciConfig): StaticRoute[] {
     gateway: str(s.gateway) ?? '',
     interface: str(s.interface) ?? '',
     metric: str(s.metric) ?? '',
+    owner: s['.name'].startsWith('netui_vpnclient_') ? 'VPN Service' : undefined,
   }));
 }
 

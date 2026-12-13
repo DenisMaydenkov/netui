@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat';
 import type { ComponentChildren } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { Link, useLocation, useParams } from 'wouter-preact';
-import { reconnectClient, stationRate, useInterfaces, useSystemBoard, useUci, wakeClient } from '../../api/queries';
+import { reconnectClient, useInterfaces, useSystemBoard, useUci, wakeClient } from '../../api/queries';
 import { useUsage } from '../../api/usage';
 import { AddonMissingError } from '../../api/packages';
 import { AddonMissing } from '../../components/InstallAddon';
@@ -24,7 +24,7 @@ import {
 } from '../../model/clients';
 import { clientExperience } from '../../model/experience';
 import { blockOps, unblockOps } from '../../model/firewall';
-import { useClientDetails } from '../../model/hooks';
+import { clientRate, useClientDetails } from '../../model/hooks';
 import { networkLabel, type Subnet } from '../../model/network';
 import { traffic } from '../../model/traffic';
 import type { UciConfig } from '../../api/types';
@@ -121,19 +121,18 @@ const rate = (r: number | null | undefined) => formatBitrate(r ?? 0, r && r < 12
 
 /** WiFi: down/up from the station counters. Wired: both directions from the connection table. */
 function Activity({ c }: { c: Client }) {
-  const st = c.wireless && stationRate(c.mac);
-  if (st && (st.down != null || st.up != null)) {
+  const r = clientRate(c);
+  if (r && (r.down != null || r.up != null)) {
     return (
       <span class="tabular-nums">
-        <span class="text-accent">↓</span> {rate(st.down)} <span class="ml-1 text-live">↑</span> {rate(st.up)}
+        <span class="text-accent">↓</span> {rate(r.down)} <span class="ml-1 text-live">↑</span> {rate(r.up)}
       </span>
     );
   }
-  const t = traffic.host(clientAddresses(c));
-  if (t?.rate == null) return <span class="text-faint">—</span>;
+  if (r?.both == null) return <span class="text-faint">—</span>;
   return (
     <span class="tabular-nums" title="Download and upload combined">
-      <span class="text-accent">⇅</span> {rate(t.rate)}
+      <span class="text-accent">⇅</span> {rate(r.both)}
     </span>
   );
 }
@@ -186,8 +185,8 @@ function TrafficChart({ c }: { c: Client }) {
   return (
     <div>
       <div class="mb-1 flex items-baseline justify-between text-xs text-muted">
-        <span>Traffic (both directions)</span>
-        <span class="tabular-nums">{t ? `${rate(t.rate)} · ${formatBytes(t.total)} total` : 'No connections seen yet'}</span>
+        <span>Through the router, both directions</span>
+        <span class="tabular-nums">{t ? `${rate(t.rate)} · ${formatBytes(t.total)} since opened` : 'No connections seen yet'}</span>
       </div>
       <TimeSeriesChart data={data} height={110} series={[{ label: 'Traffic', color: '--accent' }]} formatValue={(v) => formatBitrate(v, 0)} />
     </div>
