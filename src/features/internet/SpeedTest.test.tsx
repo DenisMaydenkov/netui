@@ -50,17 +50,18 @@ describe('speed test', () => {
     const r = (done as SpeedTestStatus).history[0]!;
     seedSpeedTest(router, { ...(done as SpeedTestStatus), history: [r, { ...r, at: r.at - 86400, download: 500e6 }] });
     const c = await card();
-    expect(within(await within(c).findByRole('table', { name: 'Earlier speed tests' })).getByText('500 Mbps')).toBeTruthy();
+    expect(within(await within(c).findByRole('table', { name: 'Speed test history' })).getByText('500 Mbps')).toBeTruthy();
   });
 
   it('suggests Smart Queues when ping rises a lot under load', async () => {
     const r = (done as SpeedTestStatus).history[0]!;
     seedSpeedTest(router, { ...(done as SpeedTestStatus), history: [{ ...r, latency: { idle: 15, download: 300, upload: 20 } }, { ...r, at: r.at - 86400, latency: undefined }] });
     const c = await card();
-    expect(await within(c).findByText('D')).toBeTruthy();
+    // In the summary and in the history's latest row.
+    expect((await within(c).findAllByText('D')).length).toBe(2);
     expect(within(c).getByText(/Smart Queues fixes most of this/)).toBeTruthy();
     // An older run without latency has no grade.
-    expect(within(within(c).getByRole('table', { name: 'Earlier speed tests' })).getByText('–')).toBeTruthy();
+    expect(within(within(c).getByRole('table', { name: 'Speed test history' })).getByText('–')).toBeTruthy();
   });
 
   it('suggests lower limits when Smart Queues is on, and Software first under hardware offloading', async () => {

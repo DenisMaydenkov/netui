@@ -231,4 +231,12 @@ describe('without mwan3', () => {
     expect(within(c).getByRole('heading').textContent).toMatch(/Not installed/);
     expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
   });
+  // Removing a package keeps its config: Add WAN2 would change nothing that runs.
+  it('offers the add-on, not Add WAN2, when only mwan3\'s config is left', async () => {
+    const r = resetRouter({ mwan3: mwan3() }, 'plain');
+    seedPackages(r, '', { multiwan: false });
+    const c = await card();
+    expect(within(c).getByRole('heading').textContent).toMatch(/Not installed/);
+    expect(within(c).queryByRole('button', { name: 'Add WAN2' })).toBeNull();
+  });
 });

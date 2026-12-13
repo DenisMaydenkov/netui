@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { useDevices, useInterfaces, useUci, vpnKeys } from '../api/queries';
 import { read } from '../api/ubus';
+import { usePackages } from '../api/packages';
 import type { WgInstances } from '../api/types';
 import type { InterfaceDump, UciConfig } from '../api/types';
 import { readMultiWan, wan2State, type MultiWan, type Wan2State } from './multiwan';
@@ -171,6 +172,8 @@ export function useWayOut(): WayOut & { uplink?: Uplink; viaLan: boolean } {
   const hasVpn = !!network.data?.vpnclient;
   const hasMwan = !!network.data?.wanb;
   const mwan3 = useUci('mwan3', hasMwan);
+  // Its config outlives the package: only an installed mwan3 switches connections.
+  const mwanInstalled = usePackages(undefined, hasMwan).data?.addons.multiwan?.installed;
   const wireless = useUci('wireless', hasMwan);
   const dhcp = useUci('dhcp', hasVpn);
   // The tunnel's handshakes, only where there is a VPN service (the same query as the VPN page's).
@@ -196,8 +199,9 @@ export function useWayOut(): WayOut & { uplink?: Uplink; viaLan: boolean } {
     return vpnSummary(c, !!wg.data);
   }, [hasVpn, vpnModel, network.data, firewall.data, dump, wg.data, dhcp.data]);
   const multiwan = useMemo(
-    () => (hasMwan && network.data && mwan3.data && dump ? multiwanState(network.data, mwan3.data, wireless.data, dump) : undefined),
-    [hasMwan, network.data, mwan3.data, wireless.data, dump],
+    () =>
+      hasMwan && mwanInstalled !== false && network.data && mwan3.data && dump ? multiwanState(network.data, mwan3.data, wireless.data, dump) : undefined,
+    [hasMwan, mwanInstalled, network.data, mwan3.data, wireless.data, dump],
   );
 
   return {

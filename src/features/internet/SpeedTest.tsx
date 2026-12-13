@@ -10,7 +10,7 @@ import { bloated, bufferbloat, type Bufferbloat, type Rise } from '../../model/b
 import { readOffload } from '../../model/offload';
 import { shapingOn } from '../../model/offloadBypasses';
 import { IconArrowDown, IconArrowUp } from '../../components/icons';
-import { Banner, Button, Card, Spinner, Stat } from '../../components/ui';
+import { Banner, Button, Card, Pill, Spinner, Stat } from '../../components/ui';
 import { AddonCard } from '../../components/InstallAddon';
 
 /** Bits per second in (what the plugin stores). */
@@ -189,9 +189,11 @@ export function SpeedTestCard({ fw, sqm }: { fw?: UciConfig; sqm?: UciConfig }) 
             </p>
           )
         )}
+        {/* The whole history, the latest included: a table that starts at the second test reads as one missing. */}
         {earlier.length > 0 && (
           <div class="overflow-x-auto">
-            <table class="table" aria-label="Earlier speed tests">
+            <h3 class="mb-1 text-xs font-semibold tracking-wider text-muted uppercase">History</h3>
+            <table class="table" aria-label="Speed test history">
               <thead>
                 <tr>
                   <th>When</th>
@@ -202,9 +204,16 @@ export function SpeedTestCard({ fw, sqm }: { fw?: UciConfig; sqm?: UciConfig }) 
                 </tr>
               </thead>
               <tbody>
-                {earlier.slice(0, 9).map((r) => (
+                {s.history.slice(0, 10).map((r, i) => (
                   <tr key={r.at}>
-                    <td>{when(r)}</td>
+                    <td>
+                      {when(r)}
+                      {i === 0 && (
+                        <span class="ml-2">
+                          <Pill>Latest</Pill>
+                        </span>
+                      )}
+                    </td>
                     <td class="tabular-nums">{mbps(r.download)}</td>
                     <td class="tabular-nums">{mbps(r.upload)}</td>
                     <td class="tabular-nums">{Math.round(r.ping)} ms</td>

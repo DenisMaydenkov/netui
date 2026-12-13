@@ -98,13 +98,17 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
   const dhcp = useUci('dhcp');
   const sqm = useUci('sqm');
   const status = useMwanStatus(!!mwan3.data);
-  const tailscale = usePackages().data?.addons.tailscale?.installed;
+  const packages = usePackages();
+  const tailscale = packages.data?.addons.tailscale?.installed;
+  // mwan3's config outlives the package (removing a package keeps its config):
+  // without the package nothing would act on WAN2.
+  const mwanMissing = packages.data?.addons.multiwan?.installed === false;
   const { sw } = useSwitch();
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
 
   if (mwan3.isPending) return null;
-  if (!mwan3.data || !firewall) {
+  if (!mwan3.data || !firewall || mwanMissing) {
     return (
       <AddonCard addon="multiwan" title="Multi-WAN">Add a second internet connection for failover or load balancing.</AddonCard>
     );
