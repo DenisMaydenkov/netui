@@ -395,7 +395,12 @@ through), and the map counts how many can still reach the device.
 For a network, **Checks** compares the firewall with what the network is for:
 *Trusted*, *Isolated servers* (a "DMZ": your other networks can manage the
 servers, the internet reaches only the ports you forwarded, and the servers
-cannot reach back), *Guests*, *Smart home* or *Cameras* (no internet). Nothing
+cannot reach back), *Guests* (internet only), *Work* (internet only, and
+closed both ways: nothing at home reaches it either), *Kids* (the family
+content filter on, with plain DNS to other servers blocked), *Smart home*
+(trusted networks control the devices; they cannot reach back), *No internet*
+(cameras and anything that should work inside the house only) and, for a VPN
+server's network, *Remote access* (what someone on the VPN gets). Nothing
 is checked until you choose, and nothing is assumed from a network's name.
 The same goes for which of your other networks count as trusted: only the
 ones you marked. A gap, such as a server

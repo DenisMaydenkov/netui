@@ -14,6 +14,7 @@ import {
   focusView,
   forwardGroups,
   isolationChecks,
+  isTunnel,
   localNetworks,
   net,
   parsePlace,
@@ -41,13 +42,15 @@ import { PLAN } from './shared';
 // reach on the right, the rules behind each arrow, and for a network, checks
 // against what it is for. Below, every network against every other.
 
-export type AccessTabLink = 'rules' | 'forwards' | 'policies';
+export type AccessTabLink = 'rules' | 'forwards' | 'policies' | 'filtering';
 
 const PURPOSE_KEY = 'netui.networkPurposes';
 
 function loadPurposes(): Record<string, Purpose> {
   try {
-    return JSON.parse(localStorage.getItem(PURPOSE_KEY) ?? '{}') as Record<string, Purpose>;
+    const saved = JSON.parse(localStorage.getItem(PURPOSE_KEY) ?? '{}') as Record<string, string>;
+    const known = new Set<string>(PURPOSES.map((p) => p.value));
+    return Object.fromEntries(Object.entries(saved).filter(([, v]) => known.has(v))) as Record<string, Purpose>;
   } catch {
     return {};
   }
@@ -301,7 +304,7 @@ function Checks({ network, ctx, purposes, setPurpose, onTab }: { network: string
           {(id) => (
             <select id={id} class="input min-w-48" value={purpose ?? ''} onChange={(e) => setPurpose(network, (e.currentTarget.value || undefined) as Purpose | undefined)}>
               <option value="">{purpose ? 'Not chosen (no checks)' : 'Choose…'}</option>
-              {PURPOSES.map((p) => (
+              {PURPOSES.filter((p) => p.value !== 'remote' || isTunnel(network, ctx)).map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
                 </option>
@@ -349,7 +352,7 @@ function Checks({ network, ctx, purposes, setPurpose, onTab }: { network: string
                 c.status === 'warn' &&
                 c.tab && (
                   <Button class="h-8 shrink-0 px-3 text-xs" onClick={() => onTab(c.tab!)}>
-                    {c.tab === 'forwards' ? 'Port Forwarding' : c.tab === 'rules' ? 'Traffic Rules' : 'Policies'}
+                    {c.tab === 'forwards' ? 'Port Forwarding' : c.tab === 'rules' ? 'Traffic Rules' : c.tab === 'filtering' ? 'Ad Blocking & Filtering' : 'Policies'}
                   </Button>
                 )
               )}

@@ -10,6 +10,7 @@ import {
   forwardGroups,
   INTERNET,
   isolationChecks,
+  isTunnel,
   localNetworks,
   net,
   openingsLabel,
@@ -311,7 +312,7 @@ describe('isolationChecks', () => {
 
   it('wants cameras off the internet and can take them off', () => {
     const c = ctx();
-    const checks = isolationChecks('guest', 'cameras', c);
+    const checks = isolationChecks('guest', 'local', c);
     const inet = checks.find((k) => k.id === 'internet')!;
     expect(inet).toMatchObject({ status: 'warn', expected: { should: 'Blocked', is: 'Everything' } });
     const after = ctx(applied(c.fw, inet.fix!.ops));
@@ -546,5 +547,55 @@ describe('outside the firewall config', () => {
     const v = focusView(net('lan'), c);
     expect(v.summary.title).toMatch(/^No port forwards; a rule opens IPsec over IPv6/);
     expect(isolationChecks('lan', 'trusted', c).find((k) => k.id === 'inbound')).toMatchObject({ status: 'info' });
+  });
+});
+
+describe('more purposes', () => {
+  it('Work: closed both ways, and can close the way in', () => {
+    const c = ctx();
+    const k = isolationChecks('servers', 'work', c).find((x) => x.id === 'inbound-local')!;
+    expect(k).toMatchObject({ status: 'warn', title: 'LAN can reach Servers' });
+    expect(k.fix!.label).toBe('Block LAN → Servers');
+    const after = ctx(applied(c.fw, k.fix!.ops));
+    // The LAN is closed now; the guests' rule with an address list keeps it from passing.
+    const then = isolationChecks('servers', 'work', after).find((x) => x.id === 'inbound-local')!;
+    expect(then).toMatchObject({ status: 'info', title: 'None of your other networks can reach Servers' });
+    expect(then.detail).toMatch(/Not checked for Guest/);
+  });
+
+  it('Kids: wants the family filter and says what a DNS filter cannot stop', () => {
+    const none: AccessContext = { ...ctx(), dhcp: cfg([['guest', 'dhcp', { interface: 'guest' }]]) };
+    expect(isolationChecks('guest', 'kids', none).find((x) => x.id === 'filter')).toMatchObject({ status: 'warn', tab: 'filtering' });
+    const on: AccessContext = {
+      ...ctx(serverHome([['flt', 'rule', { name: 'netui: filter guest', src: 'guest', dest: 'wan', proto: ['tcp', 'udp'], dest_port: '53', dest_ip: ['!1.1.1.3', '!1.0.0.3'], target: 'REJECT' }]])),
+      dhcp: cfg([['guest', 'dhcp', { interface: 'guest', dhcp_option: ['6,1.1.1.3,1.0.0.3'] }]]),
+    };
+    const checks = isolationChecks('guest', 'kids', on);
+    expect(checks.find((x) => x.id === 'filter')!.status).toBe('ok');
+    expect(checks.map((x) => x.id)).toContain('filter-limits');
+    // Without the DHCP settings nothing is claimed.
+    expect(isolationChecks('guest', 'kids', ctx()).find((x) => x.id === 'filter')!.status).toBe('info');
+  });
+
+  it('No internet: trusted networks must still reach it', () => {
+    const checks = isolationChecks('guest', 'local', ctx(), { purposes: { lan: 'trusted' } });
+    expect(checks.find((x) => x.id === 'manage-lan')).toMatchObject({ status: 'warn', fix: { label: 'Allow LAN → Guest' } });
+  });
+
+  it('Remote access: says what someone on the VPN gets', () => {
+    const c: AccessContext = {
+      ...ctx(serverHome([['wg_zone', 'zone', { name: 'vpn', network: ['wg0'], input: 'ACCEPT', output: 'ACCEPT', forward: 'REJECT' }], ['wg_lan', 'forwarding', { src: 'vpn', dest: 'lan' }]])),
+      network: cfg([['wg0', 'interface', { proto: 'wireguard' }]]),
+    };
+    expect(isTunnel('wg0', c)).toBe(true);
+    expect(isTunnel('lan', c)).toBe(false);
+    const checks = isolationChecks('wg0', 'remote', c, { purposes: { lan: 'trusted' } });
+    expect(checks.map((k) => [k.id, k.status, k.title])).toEqual([
+      ['reach-lan', 'ok', 'Remote devices reach LAN'],
+      ['others', 'ok', 'Remote devices reach nothing beyond that'],
+      ['peers-remote', 'info', 'Remote devices cannot reach each other'],
+      ['router', 'info', "Remote devices can open this router's settings"],
+      ['internet', 'info', 'Remote devices cannot use your internet connection'],
+    ]);
   });
 });

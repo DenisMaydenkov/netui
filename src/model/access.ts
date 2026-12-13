@@ -23,6 +23,7 @@ import type { UciConfig, UciSection } from '../api/types';
 import { bool, list, sectionsOfType, str, type UciOp } from '../api/uci';
 import { inSubnet, isIPv4, parseCidr } from '../lib/ip';
 import { displayName, type Client } from './clients';
+import { normalizeFilters } from './contentFilter';
 import { DMZ_NAME } from './firewall';
 import { networkLabel, type Subnet } from './network';
 import { cellOps, policyMatrix, ROUTER, zoneList, type PolicyCell, type PolicyMatrix, type Zone } from './policy';
@@ -147,6 +148,8 @@ export interface AccessContext {
   wireless?: UciConfig;
   /** The network config: which networks are tunnels (routed, not bridged). */
   network?: UciConfig;
+  /** The DHCP config: which networks hand out a content filter's DNS servers. */
+  dhcp?: UciConfig;
   /** What changes reachability outside the firewall config (see Outside). */
   outside?: Outside;
 }
@@ -1668,15 +1671,23 @@ export function accessGrid(ctx: AccessContext, opts: { foldAbove?: number; unfol
 // ---------------------------------------------------------------------------
 // What a network is for, and whether the firewall agrees
 
-export type Purpose = 'trusted' | 'servers' | 'guests' | 'smart' | 'cameras';
+export type Purpose = 'trusted' | 'servers' | 'guests' | 'work' | 'kids' | 'smart' | 'local' | 'remote';
 
 export const PURPOSES: { value: Purpose; label: string; hint: string }[] = [
   { value: 'trusted', label: 'Trusted', hint: 'Reaches everything, router settings included' },
   { value: 'servers', label: 'Isolated servers', hint: 'Reachable from trusted networks and chosen internet ports; can’t reach them' },
   { value: 'guests', label: 'Guests', hint: 'Internet only' },
+  { value: 'work', label: 'Work', hint: 'Internet only, and closed both ways: your other networks can’t reach it either' },
+  { value: 'kids', label: 'Kids', hint: 'Internet through the family content filter; no other networks' },
   { value: 'smart', label: 'Smart home', hint: 'Trusted networks can control them; they can’t reach back' },
-  { value: 'cameras', label: 'Cameras', hint: 'No internet; trusted networks can watch them' },
+  { value: 'local', label: 'No internet', hint: 'For cameras and other devices that should work inside the house only; trusted networks can reach them' },
+  { value: 'remote', label: 'Remote access', hint: 'Devices that come in through your VPN server: they reach your trusted networks' },
 ];
+
+/** Whether a network is a tunnel (a VPN server's, say): only those can be for remote access. */
+export function isTunnel(network: string, ctx: AccessContext): boolean {
+  return isRouted(model(ctx), network);
+}
 
 /** Networks someone marked as trusted. */
 function trustedNetworks(ctx: AccessContext, purposes: Record<string, Purpose | undefined>): string[] {
@@ -1693,7 +1704,7 @@ export interface Check {
   expected?: { should: string; is: string };
   fix?: { label: string; ops: UciOp[]; disruptive?: boolean };
   /** Where to change it when there is no one-click fix. */
-  tab?: Why['tab'];
+  tab?: Why['tab'] | 'filtering';
 }
 
 const NOT_REACHABLE: Level[] = ['none'];
@@ -1862,6 +1873,13 @@ export function isolationChecks(
     });
   };
 
+  const internetOut = () =>
+    checks.push(
+      out.level === 'none'
+        ? { id: 'internet', status: 'warn', title: `${name} can't reach the internet`, detail: out.why.map((w) => w.text).join(' '), fix: allowFix(out, fw, 'Allow Internet'), tab: 'policies' }
+        : { id: 'internet', status: 'ok', title: `${name} reaches the internet`, detail: out.why[0]?.text ?? '' },
+    );
+
   switch (purpose) {
     case 'trusted':
       checks.push(
@@ -1903,11 +1921,7 @@ export function isolationChecks(
       reachOut(others, 'others', `${name} can't reach your other networks`);
       routerCheck();
       inetInCheck(false);
-      checks.push(
-        out.level === 'none'
-          ? { id: 'internet', status: 'warn', title: `${name} can't reach the internet`, detail: out.why.map((w) => w.text).join(' '), fix: allowFix(out, fw, 'Allow Internet'), tab: 'policies' }
-          : { id: 'internet', status: 'ok', title: `${name} reaches the internet`, detail: out.why[0]?.text ?? '' },
-      );
+      internetOut();
       break;
     case 'smart':
       reachOut(trusted, 'trusted', `${name} can't start connections to ${trusted.length ? joinNames(trusted.map(networkLabel)) : 'your trusted networks'}`);
@@ -1927,7 +1941,116 @@ export function isolationChecks(
         }
       }
       break;
-    case 'cameras':
+    case 'work': {
+      reachOut(others, 'others', `${name} can't reach your other networks`);
+      // And the other way: nothing at home reaches the work devices.
+      const from = others.map((n) => ({ n, p: pathBetween(net(n), me, ctx) }));
+      const inbound = from.filter((x) => x.p.level !== 'none' && x.p.level !== 'unknown');
+      const unsureIn = from.filter((x) => x.p.level === 'unknown');
+      const notChecked = unsureIn.length ? ` Not checked for ${joinNames(unsureIn.map((x) => networkLabel(x.n)))}: it depends on rules netui can't read.` : '';
+      if (others.length) {
+        const fixes = inbound.map((x) => blockFix(x.p, fw, '')).filter((f): f is NonNullable<Check['fix']> => !!f);
+        checks.push(
+          inbound.length
+            ? {
+                id: 'inbound-local',
+                status: 'warn',
+                title: `${joinNames(inbound.map((x) => networkLabel(x.n)))} can reach ${name}`,
+                detail: `${inbound.map((x) => `${networkLabel(x.n)}: ${x.p.label}`).join('; ')}. A work network is usually meant to be out of reach of everything else at home.${fixes.length === inbound.length ? '' : ` ${noFixText(inbound[0]!.p, networkLabel(inbound[0]!.n), name)}`}${notChecked}`,
+                expected: { should: 'Blocked', is: inbound[0]!.p.label },
+                fix: fixes.length === inbound.length ? { label: `Block ${inbound.length === 1 ? networkLabel(inbound[0]!.n) : `${inbound.length} Networks`} → ${name}`, ops: fixes.flatMap((f) => f.ops), disruptive: true } : undefined,
+                tab: inbound[0]!.p.decided === 'rule' ? 'rules' : 'policies',
+              }
+            : {
+                id: 'inbound-local',
+                status: unsureIn.length ? 'info' : 'ok',
+                title: `None of your other networks can reach ${name}`,
+                detail: `The firewall lets none of them start a connection to it.${notChecked}`,
+              },
+        );
+      }
+      routerCheck();
+      inetInCheck(false);
+      internetOut();
+      break;
+    }
+    case 'kids': {
+      const f = ctx.dhcp ? normalizeFilters([network], ctx.dhcp, fw)[0] : undefined;
+      if (!f) checks.push({ id: 'filter', status: 'info', title: 'Content filter: not checked', detail: 'netui could not read the DHCP settings that hold it.' });
+      else if (f.incomplete) checks.push({ id: 'filter', status: 'warn', title: 'The content filter is only half set', detail: 'Its DNS servers and its firewall rule disagree: set it again under Ad Blocking & Filtering.', tab: 'filtering' });
+      else if (f.level === 'none') {
+        checks.push({
+          id: 'filter',
+          status: 'warn',
+          title: `${name} has no content filter`,
+          detail: `Its devices look names up unfiltered. Choose Family for ${name} under Ad Blocking & Filtering: netui then hands out filtering DNS servers and blocks plain DNS to any other.`,
+          expected: { should: 'Family', is: 'None' },
+          tab: 'filtering',
+        });
+      } else {
+        checks.push({
+          id: 'filter',
+          status: f.level === 'family' ? 'ok' : 'info',
+          title: f.level === 'family' ? `${name} uses the family filter, and plain DNS to other servers is blocked` : `${name} blocks malware sites only`,
+          detail: f.level === 'family' ? 'Devices get the filtering DNS servers, and the firewall refuses DNS to any other server.' : 'Adult sites are not filtered: choose Family under Ad Blocking & Filtering for that.',
+          tab: f.level === 'family' ? undefined : 'filtering',
+        });
+      }
+      checks.push({
+        id: 'filter-limits',
+        status: 'info',
+        title: 'What a DNS filter cannot stop',
+        detail: 'An app or browser with its own encrypted DNS, or a VPN on the device, goes around any DNS filter. Pausing and bedtimes are under People.',
+      });
+      reachOut(others, 'others', `${name} can't reach your other networks`);
+      routerCheck();
+      inetInCheck(false);
+      internetOut();
+      break;
+    }
+    case 'remote': {
+      // What someone signed in to the VPN gets: stated, and checked where the purpose is clear.
+      for (const t of trusted) {
+        const p = pathBetween(me, net(t), ctx);
+        checks.push(
+          p.level === 'none'
+            ? { id: `reach-${t}`, status: 'warn', title: `Remote devices can't reach ${networkLabel(t)}`, detail: p.why.map((w) => w.text).join(' '), fix: allowFix(p, fw, `Allow ${name} → ${networkLabel(t)}`), tab: 'policies' }
+            : { id: `reach-${t}`, status: p.level === 'unknown' ? 'info' : 'ok', title: `Remote devices reach ${networkLabel(t)}`, detail: `${name} → ${networkLabel(t)}: ${p.label}.` },
+        );
+      }
+      if (others.length && !trusted.length) {
+        checks.push({ id: 'no-trusted', status: 'info', title: 'No other network is marked Trusted', detail: `Choose Trusted for the networks remote devices are meant to reach, and netui checks that they can.` });
+      }
+      const also = untrusted.map((n) => ({ n, p: pathBetween(me, net(n), ctx) })).filter((x) => x.p.level !== 'none');
+      if (untrusted.length) {
+        checks.push(
+          also.length
+            ? { id: 'others', status: 'info', title: `Remote devices also reach ${joinNames(also.map((x) => networkLabel(x.n)))}`, detail: `${also.map((x) => `${networkLabel(x.n)}: ${x.p.label}`).join('; ')}. Fine if you meant it; otherwise close it under Policies.`, tab: 'policies' }
+            : { id: 'others', status: 'ok', title: 'Remote devices reach nothing beyond that', detail: `Blocked for ${joinNames(untrusted.map(networkLabel))}.` },
+        );
+      }
+      const peers = pathBetween(me, me, ctx);
+      checks.push({
+        id: 'peers-remote',
+        status: 'info',
+        title: peers.level === 'none' ? 'Remote devices cannot reach each other' : 'Remote devices can reach each other',
+        detail: peers.level === 'none' ? 'Each one reaches your networks, not the other remote devices.' : `Through the router: ${peers.label}. Set the zone's forwarding within itself to Block under Policies if they should be kept apart.`,
+      });
+      checks.push({
+        id: 'router',
+        status: 'info',
+        title: router.level === 'all' ? `Remote devices can open this router's settings` : `Remote devices get ${router.level === 'none' ? 'nothing' : router.label} on the router`,
+        detail: router.level === 'all' ? 'Handy for managing the router from away; it also means a lost phone or laptop with the VPN on can try to sign in.' : 'The firewall keeps the rest of the router closed to them.',
+      });
+      checks.push({
+        id: 'internet',
+        status: 'info',
+        title: out.level === 'none' ? 'Remote devices cannot use your internet connection' : 'Remote devices can go out through your internet connection',
+        detail: out.level === 'none' ? 'They reach your networks only.' : 'With the VPN set to send everything through it, their browsing leaves from your home address.',
+      });
+      break;
+    }
+    case 'local':
       checks.push(
         out.level === 'none'
           ? {
@@ -1940,7 +2063,7 @@ export function isolationChecks(
               id: 'internet',
               status: 'warn',
               title: `${name} can reach the internet`,
-              detail: `Cameras that reach the internet can send video out. ${out.why[0]?.text ?? ''}`,
+              detail: `Devices that reach the internet can send out what they see and hear. ${out.why[0]?.text ?? ''}`,
               expected: { should: 'Blocked', is: out.label },
               fix: blockFix(out, fw, 'Block Internet'),
               tab: 'policies',
@@ -1949,6 +2072,14 @@ export function isolationChecks(
       reachOut(others, 'others', `${name} can't reach your other networks`);
       routerCheck();
       inetInCheck(false);
+      for (const t of trusted) {
+        const p = pathBetween(net(t), me, ctx);
+        checks.push(
+          p.level === 'none'
+            ? { id: `manage-${t}`, status: 'warn', title: `${networkLabel(t)} can't reach ${name}`, detail: `Without internet, these devices are only useful from a network that reaches them.`, fix: allowFix(p, fw, `Allow ${networkLabel(t)} → ${name}`), tab: 'policies' }
+            : { id: `manage-${t}`, status: 'ok', title: `${networkLabel(t)} can reach ${name}`, detail: `${networkLabel(t)} → ${name}: ${p.label}.` },
+        );
+      }
       break;
   }
 
@@ -1966,7 +2097,7 @@ export function isolationChecks(
   }
   // Whether the networks it is managed from can reach it is only checked for
   // networks someone marked as trusted.
-  if ((purpose === 'servers' || purpose === 'smart') && others.length && !trusted.length) {
+  if ((purpose === 'servers' || purpose === 'smart' || purpose === 'local') && others.length && !trusted.length) {
     checks.push({
       id: 'no-trusted',
       status: 'info',
@@ -1983,7 +2114,7 @@ export function isolationChecks(
       c.detail += ' Not verified: the firewall also loads rules netui does not read.';
     }
   }
-  if (purpose !== 'trusted') {
+  if (purpose !== 'trusted' && purpose !== 'remote') {
     checks.push({
       id: 'peers',
       status: 'info',

@@ -37,6 +37,7 @@ export function useAccessContext(base: { fw: UciConfig; subnets: Subnet[]; clien
   const { fw, subnets, clients, uiZone } = base;
   const wireless = useUci('wireless').data;
   const network = useUci('network').data;
+  const dhcp = useUci('dhcp').data;
   const system = useUci('system').data;
   const upnpd = useUci('upnpd').data;
   const opennds = useUci('opennds').data;
@@ -73,8 +74,8 @@ export function useAccessContext(base: { fw: UciConfig; subnets: Subnet[]; clien
   }, [fw, zone, minute, upnpd, mappings, tunnel?.state, opennds, network]);
 
   const ctx = useMemo<AccessContext>(
-    () => ({ fw, subnets, clients, uiZone, wireless, network, outside }),
-    [fw, subnets, clients, uiZone, wireless, network, outside],
+    () => ({ fw, subnets, clients, uiZone, wireless, network, dhcp, outside }),
+    [fw, subnets, clients, uiZone, wireless, network, dhcp, outside],
   );
   return {
     ctx,
