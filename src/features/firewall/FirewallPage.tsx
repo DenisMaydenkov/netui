@@ -18,7 +18,7 @@ import {
 } from '../../model/firewall';
 import { useClients, useNetworks, useWanExposure } from '../../model/hooks';
 import { NatNotice } from '../../components/NatNotice';
-import { isTunnelNetwork, type Subnet } from '../../model/network';
+import { isTunnelNetwork, wanZoneName, type Subnet } from '../../model/network';
 import { zoneOfNetwork } from '../../model/policy';
 import { inSubnet } from '../../lib/ip';
 import { useDraft } from '../../lib/useDraft';
@@ -68,11 +68,13 @@ function PortForwardForm({
   onClose: () => void;
 }) {
   const apply = useApply();
+  // The internet zone is not always called wan.
+  const internet = wanZoneName(fw);
   const source = useMemo<PortForwardDraft>(() => {
-    if (!pf) return newPortForward();
+    if (!pf) return newPortForward(internet);
     const { section: _, ...rest } = pf;
     return rest;
-  }, [pf]);
+  }, [pf, internet]);
   const { draft, dirty, stale, reset, update } = useDraft(source);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [touched, setTouched] = useState(false);
