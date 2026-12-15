@@ -88,3 +88,22 @@ export function ipv4Scope(ip: string): 'public' | 'private' | 'cgnat' | null {
   const priv = [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]] as const;
   return priv.some(([n, p]) => inSubnet(ip, n, p)) ? 'private' : 'public';
 }
+
+/**
+ * Whether a range (CIDR, or one address) lies wholly in address space that is
+ * never on the internet: RFC 1918, link-local, carrier NAT and loopback for
+ * IPv4; unique local and link-local for IPv6. Anything unreadable is not.
+ */
+export function isPrivateRange(value: string): boolean {
+  const [addr = '', len] = value.trim().split('/');
+  if (isIPv4(addr)) {
+    const prefix = len === undefined ? 32 : Number(len);
+    const priv = [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16], ['100.64.0.0', 10], ['127.0.0.0', 8]] as const;
+    return priv.some(([n, p]) => prefix >= p && prefix <= 32 && inSubnet(addr, n, p));
+  }
+  if (!/^[0-9a-f:]*:[0-9a-f:.]*$/i.test(addr)) return false;
+  const prefix = len === undefined ? 128 : Number(len);
+  const first = addr.startsWith('::') ? 0 : parseInt(addr.split(':')[0]!, 16);
+  if (Number.isNaN(first) || !(prefix <= 128)) return false;
+  return ((first & 0xfe00) === 0xfc00 && prefix >= 7) || ((first & 0xffc0) === 0xfe80 && prefix >= 10);
+}

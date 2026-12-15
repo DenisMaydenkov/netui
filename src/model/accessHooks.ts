@@ -100,6 +100,6 @@ export function useAccessContext(base: { fw: UciConfig; subnets: Subnet[]; clien
     /** The WAN is behind another router or carrier-grade NAT: nothing arrives from the real internet. */
     exposure,
     /** This router gets its internet through its LAN (an access point): "Internet" is its unused WAN. */
-    accessPoint: !!ifaces && !!lanUplink(ifaces, wanNetworks(fw)),
+    accessPoint: !!ifaces && !!lanUplink(ifaces, wanNetworks(fw, network)),
   };
 }

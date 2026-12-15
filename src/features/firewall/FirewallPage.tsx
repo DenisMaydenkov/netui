@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useParams } from 'wouter-preact';
 import type { UciConfig } from '../../api/types';
+import { useUci } from '../../api/queries';
 import { useApply } from '../../api/useApply';
 import { displayName } from '../../model/clients';
 import {
@@ -321,6 +322,8 @@ function PortForwards({ fw, subnets, hosts }: { fw: UciConfig; subnets: Subnet[]
 export function FirewallPage() {
   const { clients, subnets, firewall, dhcp, error } = useClients();
   const { networks } = useNetworks();
+  // Tells a VPN server's zone from a way to the internet.
+  const network = useUci('network').data;
   const apply = useApply();
   // /settings/security/access/device:<mac> opens the Access Map on that device.
   const params = useParams<{ tab?: string; focus?: string }>();
@@ -362,7 +365,7 @@ export function FirewallPage() {
           <AccessMapTab key={focus} fw={fw} subnets={subnets} clients={clients} uiZone={uiZone} initialFocus={focus} onTab={setTab} />
         </Suspense>
       ) : tab === 'policies' ? (
-        <PolicyTab fw={fw} uiZone={uiZone} />
+        <PolicyTab fw={fw} uiZone={uiZone} network={network} />
       ) : tab === 'rules' ? (
         <TrafficRulesTab fw={fw} subnets={subnets} clients={clients} />
       ) : tab === 'forwards' ? (

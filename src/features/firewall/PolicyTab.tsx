@@ -159,10 +159,10 @@ function CellDialog({
   );
 }
 
-function RouterAccess({ fw }: { fw: UciConfig }) {
+function RouterAccess({ fw, network }: { fw: UciConfig; network?: UciConfig }) {
   const apply = useApply();
-  const ping = pingRule(fw);
-  const others = wanInputRules(fw).filter((r) => r.section !== ping?.section);
+  const ping = pingRule(fw, network);
+  const others = wanInputRules(fw, network).filter((r) => r.section !== ping?.section);
   return (
     <Card title="Router Access from the Internet">
       <ToggleRow
@@ -201,8 +201,8 @@ function RouterAccess({ fw }: { fw: UciConfig }) {
   );
 }
 
-export function PolicyTab({ fw, uiZone }: { fw: UciConfig; uiZone?: string }) {
-  const m = useMemo(() => policyMatrix(fw, uiZone), [fw, uiZone]);
+export function PolicyTab({ fw, uiZone, network }: { fw: UciConfig; uiZone?: string; network?: UciConfig }) {
+  const m = useMemo(() => policyMatrix(fw, uiZone, network), [fw, uiZone, network]);
   const [sel, setSel] = useState<PolicyCell | null>(null);
   const zones = m.sources;
 
@@ -260,7 +260,7 @@ export function PolicyTab({ fw, uiZone }: { fw: UciConfig; uiZone?: string }) {
           </table>
         </div>
       </Card>
-      <RouterAccess fw={fw} />
+      <RouterAccess fw={fw} network={network} />
       {sel && <CellDialog c={sel} zones={zones} fw={fw} uiKnown={uiZone !== undefined} onClose={() => setSel(null)} />}
     </div>
   );

@@ -24,6 +24,7 @@ function readIgnored(): string[] {
 export function useHealthChecks() {
   const admin = !getSession()?.readOnly;
   const firewall = useUci('firewall');
+  const network = useUci('network');
   const wireless = useUci('wireless');
   const system = useUci('system');
   const upnpd = useUci('upnpd');
@@ -37,6 +38,7 @@ export function useHealthChecks() {
       firewall.data &&
       runChecks({
         firewall: firewall.data,
+        network: network.data,
         wireless: wireless.data,
         system: system.data,
         upnpd: upnpd.data,
@@ -45,7 +47,7 @@ export function useHealthChecks() {
         protocol: location.protocol,
         timeServices: clock.data?.running,
       }),
-    [firewall.data, wireless.data, system.data, upnpd.data, sqm.data, root.data, admin, clock.data],
+    [firewall.data, network.data, wireless.data, system.data, upnpd.data, sqm.data, root.data, admin, clock.data],
   );
 
   const checks = useMemo(

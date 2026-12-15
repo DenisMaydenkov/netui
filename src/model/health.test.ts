@@ -60,6 +60,38 @@ describe('runChecks', () => {
     expect(find(i, 'wan-input:wan')!.fix!.ops).toEqual([{ op: 'set', config: 'firewall', section: 'cfg03dc81', values: { input: 'REJECT' } }]);
   });
 
+  it('does not treat a masquerading VPN server zone as the internet (its devices go out through the WAN)', () => {
+    const fw = values(wrxFirewall);
+    fw.wg_zone = section('wg_zone', 'zone', { name: 'wireguard', network: ['wg0'], input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', masq: '1' });
+    fw.wg_lan = section('wg_lan', 'forwarding', { src: 'wireguard', dest: 'lan' });
+    fw.wg_wan = section('wg_wan', 'forwarding', { src: 'wireguard', dest: 'wan' });
+    expect(ids(input({ firewall: fw }))).toEqual([]);
+    // Without a forwarding to the WAN the firewall config cannot tell; the tunnel's peers can.
+    delete fw.wg_wan;
+    expect(ids(input({ firewall: fw }))).toEqual(['wan-input:wireguard', 'wan-forward:wireguard']);
+    const wg0 = section('wg0', 'interface', { proto: 'wireguard', listen_port: '51820' });
+    const server = { wg0, peer: section('peer', 'wireguard_wg0', { allowed_ips: ['10.14.0.2/32'] }) };
+    expect(ids(input({ firewall: fw, network: server }))).toEqual([]);
+  });
+
+  it('keeps flagging a VPN service zone that is open, even with a forwarding to the WAN', () => {
+    const fw = values(wrxFirewall);
+    fw.vpn_zone = section('vpn_zone', 'zone', { name: 'vpn', network: ['wgvpn'], input: 'ACCEPT', output: 'ACCEPT', forward: 'REJECT', masq: '1' });
+    fw.lan_vpn = section('lan_vpn', 'forwarding', { src: 'lan', dest: 'vpn' });
+    fw.vpn_wan = section('vpn_wan', 'forwarding', { src: 'vpn', dest: 'wan' });
+    const network = {
+      wgvpn: section('wgvpn', 'interface', { proto: 'wireguard' }),
+      peer: section('peer', 'wireguard_wgvpn', { allowed_ips: ['0.0.0.0/0'], endpoint_host: 'vpn.example.net' }),
+    };
+    expect(ids(input({ firewall: fw, network }))).toEqual(['wan-input:vpn']);
+  });
+
+  it('skips a zone that is switched off', () => {
+    const fw = values(wrxFirewall);
+    fw.old_zone = section('old_zone', 'zone', { name: 'old', network: ['old'], input: 'ACCEPT', forward: 'ACCEPT', masq: '1', enabled: '0' });
+    expect(ids(input({ firewall: fw }))).toEqual([]);
+  });
+
   it('does not treat the Tailscale zone as the internet (it masquerades, input Accept)', () => {
     const fw = values(wrxFirewall);
     fw.netui_tailscale_zone = section('netui_tailscale_zone', 'zone', {

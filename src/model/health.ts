@@ -35,6 +35,8 @@ export interface Check {
 
 export interface HealthInput {
   firewall: UciConfig;
+  /** Tells a VPN server's zone from a way to the internet; without it the firewall config alone decides. */
+  network?: UciConfig;
   wireless?: UciConfig;
   system?: UciConfig;
   /** Optional packages: undefined when not installed. */
@@ -103,9 +105,9 @@ function portsIn(spec: string): [number, number][] {
 // ---------------------------------------------------------------------------
 // Firewall
 
-function internetOpen(fw: UciConfig): Check {
+function internetOpen(fw: UciConfig, network?: UciConfig): Check {
   const findings: Finding[] = [];
-  for (const z of zoneList(fw).filter((z) => z.internet)) {
+  for (const z of zoneList(fw, network).filter((z) => z.internet)) {
     const s = fw[z.section]!;
     if ((str(s.input) ?? '').toUpperCase() === 'ACCEPT') {
       findings.push({
@@ -129,9 +131,9 @@ function internetOpen(fw: UciConfig): Check {
   return { id: 'wan-zone', label: 'The router and your devices are closed to the internet', findings };
 }
 
-function internetServices(fw: UciConfig): Check {
+function internetServices(fw: UciConfig, network?: UciConfig): Check {
   const findings: Finding[] = [];
-  for (const r of wanInputRules(fw)) {
+  for (const r of wanInputRules(fw, network)) {
     const s = fw[r.section]!;
     if (!r.enabled || (str(s.target) ?? '').toUpperCase() !== 'ACCEPT') continue;
     const protos = r.proto.split(' ');
@@ -156,12 +158,12 @@ function internetServices(fw: UciConfig): Check {
 
 const looksGuest = (name: string, networks: string[]) => /guest/i.test(name) || networks.some((n) => /guest/i.test(n));
 
-function guestIsolation(fw: UciConfig): Check {
+function guestIsolation(fw: UciConfig, network?: UciConfig): Check {
   const findings: Finding[] = [];
-  const zones = zoneList(fw);
+  const zones = zoneList(fw, network);
   const guests = zones.filter((z) => !z.internet && looksGuest(z.name, z.networks));
   if (!guests.length) return { id: 'guest', label: 'Guest networks are kept apart', findings };
-  const m = policyMatrix(fw);
+  const m = policyMatrix(fw, undefined, network);
   for (const g of guests) {
     const label = networkLabel(g.networks[0] ?? g.name);
     for (const other of zones.filter((z) => !z.internet && z.name !== g.name)) {
@@ -372,13 +374,13 @@ function access(input: HealthInput): Check {
 // ---------------------------------------------------------------------------
 
 export function runChecks(input: HealthInput): Check[] {
-  const { firewall: fw } = input;
+  const { firewall: fw, network } = input;
   const checks: Check[] = [
     access(input),
-    internetOpen(fw),
-    internetServices(fw),
+    internetOpen(fw, network),
+    internetServices(fw, network),
     ...(input.wireless ? wifiSecurity(input.wireless) : []),
-    guestIsolation(fw),
+    guestIsolation(fw, network),
     upnp(input.upnpd),
     dmz(fw),
     offload(fw, input.sqm),

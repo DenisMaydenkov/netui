@@ -508,10 +508,11 @@ function model(ctx: AccessContext): Model {
   if (cached) return cached;
   // A zone switched off does not exist for fw4: its networks are in no zone.
   const local = new Set(ctx.subnets.map((n) => n.network));
-  const zones = zoneList(ctx.fw)
+  const zones = zoneList(ctx.fw, ctx.network)
     .filter((z) => bool(ctx.fw[z.section]?.enabled, true))
     // A zone that carries the default route and none of the local networks is
-    // the internet, whatever its name and with or without masquerading.
+    // the internet, whatever its name, whatever it forwards to, and with or
+    // without masquerading.
     .map((z) => {
       const up = z.networks.some((n) => ctx.uplinkNetworks?.includes(n));
       if (!z.internet && up && !z.networks.some((n) => local.has(n))) return { ...z, internet: true };
@@ -622,7 +623,7 @@ function model(ctx: AccessContext): Model {
     ctx,
     zones,
     uplinks,
-    matrix: policyMatrix(ctx.fw, ctx.uiZone),
+    matrix: policyMatrix(ctx.fw, ctx.uiZone, ctx.network),
     defaults: sectionsOfType(ctx.fw, 'defaults')[0],
     anyRules,
     zoneRules,
@@ -1036,7 +1037,8 @@ function walk(m: Model, src: End, srcZone: Zone | undefined, dest: End, destZone
 
 function policyText(c: PolicyCell, src: End, dest: End, sz: Zone, dz: Zone | undefined): string {
   const allow = c.verdict === 'allow';
-  const s = src.place.kind === 'internet' ? 'The internet' : `${networkLabel(src.network ?? sz.name)}`;
+  // With more than one way in, each says which.
+  const s = src.place.kind === 'internet' ? `The internet${sz.name !== 'wan' ? ` (${networkLabel(sz.networks[0] ?? sz.name)})` : ''}` : `${networkLabel(src.network ?? sz.name)}`;
   switch (c.via) {
     case 'input':
       return allow
@@ -1049,7 +1051,7 @@ function policyText(c: PolicyCell, src: End, dest: End, sz: Zone, dz: Zone | und
     case 'forwarding':
       return allow
         ? `${s} is allowed to start connections to ${dz?.internet ? `the internet${dz.name !== 'wan' ? ` (${networkLabel(dz.networks[0] ?? dz.name)})` : ''}` : (dz ? networkLabel(dz.networks[0] ?? dz.name) : dest.label)}.`
-        : `Everything else is blocked: no forwarding from ${s} to ${dz?.internet ? 'the internet' : dest.label}.`;
+        : `Everything else is blocked: no forwarding from ${s.replace(/^The internet/, 'the internet')} to ${dz?.internet ? 'the internet' : dest.label}.`;
     case 'default':
       return allow ? 'The firewall’s default forward policy allows it.' : 'The firewall’s default forward policy blocks it.';
   }
@@ -1201,8 +1203,10 @@ function union(ws: Walk[], dest: End): Path | undefined {
   if (ws.length === 1) return p;
   const texts = new Set<string>();
   const uniq = (list: Why[]) => list.filter((y) => !texts.has(y.text) && texts.add(y.text));
-  p.why = uniq(ws.flatMap((w) => w.why));
-  p.unsure = uniq(ws.flatMap((w) => w.unsure));
+  // The most open walk decides: its reasons lead.
+  const order = [top, ...ws.filter((w) => w !== top)];
+  p.why = uniq(order.flatMap((w) => w.why));
+  p.unsure = uniq(order.flatMap((w) => w.unsure));
   if (top.level === 'some' && top.base === 'block') {
     const all = ws.filter((w) => w.level === 'some' && w.base === 'block');
     p.openings = all.flatMap((w) => w.openings);
@@ -1982,7 +1986,8 @@ export function isolationChecks(
         id: 'inbound',
         status: 'warn',
         title: 'The internet can reach every port',
-        detail: `${inet.why[0]?.text ?? ''} Forward only the ports a service needs.`,
+        // What opens everything: the DMZ, else the policy or rule that lets the internet in.
+        detail: `${(inet.why.find((y) => y.text.startsWith('The DMZ')) ?? inet.routed?.why.find((y) => y.tab === 'policies') ?? inet.routed?.why[0] ?? inet.why[0])?.text ?? ''} Forward only the ports a service needs.`,
         expected: { should: allowForwards ? 'Forwarded ports' : 'Nothing', is: 'Everything' },
         tab: 'forwards',
       });
