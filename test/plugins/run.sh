@@ -19,4 +19,12 @@ sleep 1
 rpcd &
 sleep 2
 
-exec ucode "$SRC/test/plugins/check.uc"
+status=0
+ucode "$SRC/test/plugins/check.uc" || status=1
+# With an access point to relay to (scripts/test-plugins.sh starts one in a
+# second container, test/plugins/ap.sh).
+if [ -d /shared ]; then
+	echo
+	ucode "$SRC/test/plugins/relay.uc" || status=1
+fi
+exit $status

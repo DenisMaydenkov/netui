@@ -112,6 +112,22 @@ const pin_of = (dev) => `${CERTS}/${replace(dev.mac, /:/g, '')}.der`;
 // The watchdog writes nowhere, so popen does not wait for its sleep.
 const BOUNDED = 'bounded() { s=$1; shift; "$@" & p=$!; (sleep "$s"; kill $p) >/dev/null 2>&1 & w=$!; wait $p; r=$?; kill $w 2>/dev/null; return $r; }; ';
 
+// The host to put in the URL for an access point at `ip`, so that its pinned
+// certificate names it. mbedtls from 3.6.8 on takes an address in a URL only
+// for a certificate's IP entry, and an access point's px5g may be unable to
+// write one (see netui-agent's cert_for): its certificate then carries the
+// name 0x<address in hex>, which the resolver reads as the same address and
+// mbedtls as a name. A certificate with neither (made by an older
+// netui-agent) names the address as text, which mbedtls up to 3.6.7 accepts.
+function host_in(pin, ip) {
+	const der = hexenc(readfile(pin) ?? '');
+	const hex = join('', map(split(ip, '.'), (n) => sprintf('%02x', +n)));
+	// Tag 7 (iPAddress) of 4 bytes; tag 2 (dNSName) of the 10 characters.
+	if (index(der, '8704' + hex) < 0 && index(der, '820a' + hexenc('0x' + hex)) >= 0)
+		return '0x' + hex;
+	return ip;
+}
+
 // { status, data } from one JSON-RPC response, or { error, code? }.
 function answer_of(x) {
 	if (type(x?.result) != 'array')
@@ -127,8 +143,9 @@ function post_at(ip, payload, timeout, tls) {
 	const body = sh(`mktemp ${RUN}/req.XXXXXX`);
 	chmod(body, 0600);
 	writefile(body, sprintf('%J', payload));
-	const url = tls ? `https://${ip}/ubus` : `http://${ip}/ubus`;
-	const check = type(tls) == 'string' ? `--ca-certificate=${shellquote(tls)} ` : tls ? '--no-check-certificate ' : '';
+	const pinned = type(tls) == 'string';
+	const url = tls ? `https://${pinned ? host_in(tls, ip) : ip}/ubus` : `http://${ip}/ubus`;
+	const check = pinned ? `--ca-certificate=${shellquote(tls)} ` : tls ? '--no-check-certificate ' : '';
 	const t = timeout ?? 3;
 	const out = sh(`${BOUNDED}bounded ${t * 2 + 3} uclient-fetch -T ${t} -O - ${check}--header='Content-Type: application/json' --post-file=${body} ${shellquote(url)} 2>${body}.err`);
 	const err = readfile(`${body}.err`) ?? '';
@@ -136,9 +153,10 @@ function post_at(ip, payload, timeout, tls) {
 	unlink(`${body}.err`);
 	const r = parse(out);
 	if (r == null) {
-		// Not the pinned certificate, or one that does not name this address.
-		if (type(tls) == 'string' && match(err, /SSL|certificate/i))
-			return { error: 'certificate', tls_failed: true };
+		// Not the pinned certificate, or one that does not name this address
+		// in a form this router's TLS library takes (unnamed).
+		if (pinned && match(err, /SSL|certificate/i))
+			return { error: 'certificate', tls_failed: true, unnamed: !!match(err, /hostname/i) };
 		// Plain HTTP redirected to HTTPS (see PROBE_SH): ask over HTTPS. What
 		// goes over plain HTTP is public (info) or proves itself with the
 		// shared key (cert, prove), so not checking the certificate loses nothing.
@@ -502,6 +520,29 @@ function give_key(dev, ip, sid) {
 	dev.key = key;
 }
 
+function version_at_least(have, want) {
+	const h = match(have ?? '', /^([0-9]+)\.([0-9]+)\.([0-9]+)/);
+	if (!h)
+		return false;
+	const w = split(want, '.');
+	for (let i = 0; i < 3; i++)
+		if (+h[i + 1] != +w[i])
+			return +h[i + 1] > +w[i];
+	return true;
+}
+
+// The agent version the device reported when last probed (live.json).
+function agent_version(dev) {
+	for (let ip, info in parse(readfile(`${RUN}/live.json`)) ?? {})
+		if (lc(info?.mac ?? '') == dev.mac)
+			return info.agent;
+	return null;
+}
+
+// The first netui-agent whose certificate names the access point's addresses
+// in a form every TLS library version takes (see host_in).
+const AGENT_NAMES = '0.7.0';
+
 // Ask the access point for its HTTPS certificate and pin it if the tag shows
 // it holds this device's key. 'pinned' (restarting: uhttpd restarts to use a
 // new one), 'nohttps' (it has none, tagged), 'old' (an agent without the
@@ -581,12 +622,23 @@ function open_channel(dev, ip) {
 			return nothing_sent(dev, ip);
 		// A new certificate takes effect when uhttpd has restarted (a few seconds).
 		const tries = p.restarting ? 12 : 1;
+		let r;
 		for (let i = 0; i < tries; i++) {
 			if (i)
 				sleep(1000);
-			const r = ubus_at(ip, NULL_SID, 'session', 'login', { username: AP_LOGIN, password: dev.password }, null, tls);
+			r = ubus_at(ip, NULL_SID, 'session', 'login', { username: AP_LOGIN, password: dev.password }, null, tls);
 			if (!r.tls_failed && r.error != 'unreachable')
 				return finish_login(dev, ip, tls, r);
+		}
+		// Its certificate is the pinned one, but names the address only the
+		// way older netui-agents wrote it, which this router's TLS library no
+		// longer takes (see host_in). Nothing reaches it until its netui-agent
+		// is updated there: say so.
+		if (r.unnamed) {
+			const agent = agent_version(dev);
+			if (agent && !version_at_least(agent, AGENT_NAMES))
+				return { error: `this router's OpenWrt no longer accepts the certificate netui-agent ${agent} made on ${dev.name}: install netui-agent ${AGENT_NAMES} or later on ${dev.name}`, ip };
+			return { error: `could not open a secure connection to ${dev.name} at ${ip}: its certificate does not name that address`, ip };
 		}
 		return { error: `could not open a secure connection to ${dev.name} at ${ip}`, ip };
 	}
@@ -634,25 +686,6 @@ function readable_for(dev, object, method) {
 // would log in again. Answered here as ubus "method not found" (3) instead.
 const SINCE = { 'netui.agent': { bridge: '0.5.1' } };
 const STATUS_METHOD_NOT_FOUND = 3;
-
-function version_at_least(have, want) {
-	const h = match(have ?? '', /^([0-9]+)\.([0-9]+)\.([0-9]+)/);
-	if (!h)
-		return false;
-	const w = split(want, '.');
-	for (let i = 0; i < 3; i++)
-		if (+h[i + 1] != +w[i])
-			return +h[i + 1] > +w[i];
-	return true;
-}
-
-// The agent version the device reported when last probed (live.json).
-function agent_version(dev) {
-	for (let ip, info in parse(readfile(`${RUN}/live.json`)) ?? {})
-		if (lc(info?.mac ?? '') == dev.mac)
-			return info.agent;
-	return null;
-}
 
 function too_old(dev, object, method) {
 	const min = SINCE[object]?.[method];
