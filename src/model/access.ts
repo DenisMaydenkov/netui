@@ -2119,9 +2119,19 @@ export function isolationChecks(
       break;
     }
     case 'kids': {
-      const f = ctx.dhcp ? normalizeFilters([network], ctx.dhcp, fw)[0] : undefined;
+      const f = ctx.dhcp ? normalizeFilters([network], ctx.dhcp, fw, ctx.network)[0] : undefined;
       if (!f) checks.push({ id: 'filter', status: 'info', title: 'Content filter: not checked', detail: 'netui could not read the DHCP settings that hold it.' });
-      else if (f.incomplete) checks.push({ id: 'filter', status: 'warn', title: 'The content filter is only half set', detail: 'Its DNS servers and its firewall rule disagree: set it again under Ad Blocking & Filtering.', tab: 'filtering' });
+      else if (f.level !== 'none' && f.uncovered.length) {
+        // A way out added since (a VPN service, a second uplink): the block on other DNS servers is not there.
+        const ways = f.uncovered.map((z) => networkLabel(zoneList(fw, ctx.network).find((x) => x.name === z)?.networks[0] ?? z));
+        checks.push({
+          id: 'filter',
+          status: 'warn',
+          title: 'The content filter does not cover every way out',
+          detail: `DNS to any other server still passes through ${joinNames(ways)}. Use Repair under Ad Blocking & Filtering.`,
+          tab: 'filtering',
+        });
+      } else if (f.incomplete) checks.push({ id: 'filter', status: 'warn', title: 'The content filter is only half set', detail: 'Its DNS servers and its firewall rule disagree: set it again under Ad Blocking & Filtering.', tab: 'filtering' });
       else if (f.level === 'none') {
         checks.push({
           id: 'filter',

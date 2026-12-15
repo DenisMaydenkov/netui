@@ -12,13 +12,17 @@
 //   firewall rule "netui: filter <net>"      REJECT tcp/udp 53 and 853 from the
 //                                             network to the internet unless the
 //                                             destination is one of the resolvers.
+//                                             One rule per way out (the WAN zone, a
+//                                             VPN service's, ...), all by that name:
+//                                             a rule names one destination zone, and
+//                                             DNS leaving through another would pass.
 // Every other dhcp_option entry is kept in place.
 
 import type { UciConfig, UciValue } from '../api/types';
 import { diffSection, list, sectionsOfType, str, type UciOp } from '../api/uci';
 import { findDhcpOption, setDhcpOption } from './dns';
 import type { Subnet } from './network';
-import { internetZone, zoneOfNetwork } from './policy';
+import { zoneList, zoneOfNetwork } from './policy';
 
 export type FilterLevel = 'none' | 'malware' | 'family';
 
@@ -40,11 +44,15 @@ export interface NetworkFilter {
   /** dhcp section serving the network. */
   pool?: string;
   zone?: string;
-  /** netui's firewall rule for this network. */
+  /** netui's firewall rule for this network (the first, when there are several ways out). */
   rule?: string;
+  /** Every rule of this network's filter. */
+  rules: string[];
+  /** Ways out (zone names) the rules do not cover: DNS to any server passes there. */
+  uncovered: string[];
   /** Custom DNS servers (Networks page or LuCI) a filter would override. */
   foreignDns: string[];
-  /** The DHCP and firewall halves disagree (edited elsewhere, or half-applied). */
+  /** The DHCP and firewall halves disagree (edited elsewhere, or half-applied), or a way out is not covered. */
   incomplete: boolean;
   /** Why filtering cannot be switched on. */
   blocker?: string;
@@ -59,15 +67,31 @@ function levelFromRule(dest: string[]): FilterLevel {
   return LEVELS.find((l) => dest.includes(`!${RESOLVERS[l].v4[0]}`)) ?? 'none';
 }
 
-export function normalizeFilters(networks: string[], dhcp: UciConfig, fw: UciConfig): NetworkFilter[] {
+/** The zones that lead to the internet, the one called wan first. */
+function waysOut(fw: UciConfig, network: UciConfig | undefined): string[] {
+  const names = zoneList(fw, network)
+    .filter((z) => z.internet)
+    .map((z) => z.name);
+  return names.length ? [...names.filter((n) => n === 'wan'), ...names.filter((n) => n !== 'wan')] : ['wan'];
+}
+
+/** `network` (the network config) tells a VPN server's zone from a way out; without it the firewall config alone decides. */
+export function normalizeFilters(networks: string[], dhcp: UciConfig, fw: UciConfig, netConfig?: UciConfig): NetworkFilter[] {
   const pools = sectionsOfType(dhcp, 'dhcp');
   const rules = sectionsOfType(fw, 'rule');
+  const out = waysOut(fw, netConfig);
   return networks.map((network) => {
     const pool = pools.find((p) => str(p.interface) === network);
     const opts = list(pool?.dhcp_option);
-    const rule = rules.find((r) => str(r.name) === `${FILTER_PREFIX}${network}`);
+    const mine = rules.filter((r) => str(r.name) === `${FILTER_PREFIX}${network}`);
+    const rule = mine[0];
     const fromDhcp = levelFromOptions(opts);
-    const fromRule = rule ? levelFromRule(list(rule.dest_ip)) : 'none';
+    // Every rule has to be for the same level: one left at another level is a hole.
+    const levels = new Set(mine.map((r) => levelFromRule(list(r.dest_ip))));
+    const fromRule = levels.size === 1 ? [...levels][0]! : 'none';
+    const live = mine.filter((r) => str(r.enabled) !== '0');
+    const dests = new Set(live.map((r) => str(r.dest)));
+    const uncovered = !mine.length || dests.has('*') ? [] : out.filter((z) => !dests.has(z));
     const v6 = list(pool?.dns);
     const zone = zoneOfNetwork(fw, network)?.name;
     const f: NetworkFilter = {
@@ -76,11 +100,13 @@ export function normalizeFilters(networks: string[], dhcp: UciConfig, fw: UciCon
       pool: pool?.['.name'],
       zone,
       rule: rule?.['.name'],
+      rules: mine.map((r) => r['.name']),
+      uncovered,
       foreignDns:
         fromDhcp === 'none'
           ? [...findDhcpOption(opts, 6).flatMap((o) => o.split(',').slice(1)), ...v6]
           : v6.filter((a) => !RESOLVERS[fromDhcp].v6.includes(a)),
-      incomplete: fromDhcp !== fromRule,
+      incomplete: fromDhcp !== fromRule || uncovered.length > 0,
     };
     if (!pool || str(pool.ignore) === '1') f.blocker = 'DHCP is off on this network.';
     else if (!zone) f.blocker = 'This network has no firewall zone.';
@@ -88,23 +114,24 @@ export function normalizeFilters(networks: string[], dhcp: UciConfig, fw: UciCon
   });
 }
 
-export function filterRuleValues(level: Level, f: NetworkFilter, ctx: { fw: UciConfig; subnets: Subnet[] }): Record<string, UciValue> {
+/** The rules for `level`: one per way out. */
+export function filterRules(level: Level, f: NetworkFilter, ctx: { fw: UciConfig; subnets: Subnet[]; network?: UciConfig }): Record<string, UciValue>[] {
   const zone = zoneOfNetwork(ctx.fw, f.network);
   const subnet = ctx.subnets.find((s) => s.network === f.network);
   // A zone shared with other networks is narrowed by IPv4 subnet, which makes
   // the rule IPv4-only: leave out the IPv6 exceptions fw4 could not pair.
   const shared = !!zone && zone.networks.length > 1 && !!subnet;
   const allowed = [...RESOLVERS[level].v4, ...(shared ? [] : RESOLVERS[level].v6)];
-  return {
+  return waysOut(ctx.fw, ctx.network).map((dest) => ({
     name: `${FILTER_PREFIX}${f.network}`,
     src: f.zone ?? '',
     src_ip: shared ? `${subnet!.address}/${subnet!.prefix}` : '',
-    dest: internetZone(ctx.fw),
+    dest,
     dest_ip: allowed.map((a) => `!${a}`),
     proto: ['tcp', 'udp'],
     dest_port: ['53', '853'],
     target: 'REJECT',
-  };
+  }));
 }
 
 /**
@@ -115,7 +142,7 @@ export function filterRuleValues(level: Level, f: NetworkFilter, ctx: { fw: UciC
 export function filterOps(
   f: NetworkFilter,
   level: FilterLevel,
-  ctx: { dhcp: UciConfig; fw: UciConfig; subnets: Subnet[] },
+  ctx: { dhcp: UciConfig; fw: UciConfig; subnets: Subnet[]; network?: UciConfig },
 ): UciOp[] {
   const ops: UciOp[] = [];
   if (f.pool) {
@@ -135,15 +162,16 @@ export function filterOps(
       ),
     );
   }
-  if (level === 'none') {
-    if (f.rule) ops.push({ op: 'delete', config: 'firewall', section: f.rule });
-  } else {
-    const values = filterRuleValues(level, f, { fw: ctx.fw, subnets: ctx.subnets });
-    if (f.rule) ops.push(...diffSection('firewall', f.rule, ctx.fw[f.rule], values));
+  const wanted = level === 'none' ? [] : filterRules(level, f, ctx);
+  wanted.forEach((values, i) => {
+    const section = f.rules[i];
+    // A rule switched off by hand would leave its way out open.
+    if (section) ops.push(...diffSection('firewall', section, ctx.fw[section], { ...values, enabled: '' }));
     else {
       const set = Object.fromEntries(Object.entries(values).filter(([, v]) => v.length > 0));
       ops.push({ op: 'add', config: 'firewall', type: 'rule', values: set });
     }
-  }
+  });
+  for (const section of f.rules.slice(wanted.length)) ops.push({ op: 'delete', config: 'firewall', section });
   return ops;
 }

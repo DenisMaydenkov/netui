@@ -586,6 +586,20 @@ describe('more purposes', () => {
     const checks = isolationChecks('guest', 'kids', on);
     expect(checks.find((x) => x.id === 'filter')!.status).toBe('ok');
     expect(checks.map((x) => x.id)).toContain('filter-limits');
+    // A VPN service set up since: other DNS servers are still open through it.
+    const vpn: AccessContext = {
+      ...on,
+      fw: cfg([
+        ...rowsOf(on.fw),
+        ['vpn_zone', 'zone', { name: 'vpnclient', network: ['vpnclient'], input: 'REJECT', output: 'ACCEPT', forward: 'REJECT', masq: '1' }],
+        ['guest_vpn', 'forwarding', { src: 'guest', dest: 'vpnclient' }],
+      ]),
+    };
+    expect(isolationChecks('guest', 'kids', vpn).find((x) => x.id === 'filter')).toMatchObject({
+      status: 'warn',
+      title: 'The content filter does not cover every way out',
+      detail: 'DNS to any other server still passes through VPN Service. Use Repair under Ad Blocking & Filtering.',
+    });
     // Without the DHCP settings nothing is claimed.
     expect(isolationChecks('guest', 'kids', ctx()).find((x) => x.id === 'filter')!.status).toBe('info');
   });

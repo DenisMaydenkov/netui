@@ -23,8 +23,8 @@ const ctx = (r: FakeRouter) => ({ dhcp: r.current('dhcp')!, fw: r.current('firew
 describe('content filtering', () => {
   it('starts off on the recorded router', () => {
     expect(read(router())).toEqual([
-      { network: 'lan', level: 'none', pool: 'lan', zone: 'lan', rule: undefined, foreignDns: [], incomplete: false },
-      { network: 'iot', level: 'none', pool: 'iot', zone: 'iot', rule: undefined, foreignDns: [], incomplete: false },
+      { network: 'lan', level: 'none', pool: 'lan', zone: 'lan', rule: undefined, rules: [], uncovered: [], foreignDns: [], incomplete: false },
+      { network: 'iot', level: 'none', pool: 'iot', zone: 'iot', rule: undefined, rules: [], uncovered: [], foreignDns: [], incomplete: false },
     ]);
   });
 
@@ -105,6 +105,60 @@ describe('content filtering', () => {
     expect(r.current('dhcp')!.lan!.dhcp_option).toEqual(['3,192.168.1.1', '6,8.8.8.8', '42,192.168.1.1']);
     expect(r.current('dhcp')!.lan!.dns).toBeUndefined();
     expect(read(r)[0]).toMatchObject({ level: 'none', rule: undefined });
+  });
+
+  it('blocks other DNS on every way out, and repairs a filter set before a way out was added', () => {
+    const r = router();
+    stageOn(r, filterOps(read(r)[0]!, 'family', ctx(r)));
+    expect(read(r)[0]).toMatchObject({ level: 'family', incomplete: false, uncovered: [] });
+
+    // A VPN service set up afterwards: DNS leaving through it is not blocked.
+    r.handle('uci', 'add', { config: 'firewall', type: 'zone', name: 'vpn_zone', values: { name: 'vpnclient', network: ['vpnclient'], input: 'REJECT', forward: 'REJECT', masq: '1' } });
+    r.handle('uci', 'add', { config: 'firewall', type: 'forwarding', name: 'lan_vpn', values: { src: 'lan', dest: 'vpnclient' } });
+    const gap = read(r)[0]!;
+    expect(gap).toMatchObject({ level: 'family', incomplete: true, uncovered: ['vpnclient'] });
+
+    // Repair: the same level again adds the missing rule and leaves the first alone.
+    const repair = filterOps(gap, 'family', ctx(r));
+    expect(repair).toEqual([
+      {
+        op: 'add',
+        config: 'firewall',
+        type: 'rule',
+        values: {
+          name: 'netui: filter lan',
+          src: 'lan',
+          dest: 'vpnclient',
+          dest_ip: ['!1.1.1.3', '!1.0.0.3', '!2606:4700:4700::1113', '!2606:4700:4700::1003'],
+          proto: ['tcp', 'udp'],
+          dest_port: ['53', '853'],
+          target: 'REJECT',
+        },
+      },
+    ]);
+    stageOn(r, repair);
+    const whole = read(r)[0]!;
+    expect(whole).toMatchObject({ level: 'family', incomplete: false, uncovered: [] });
+    expect(whole.rules).toHaveLength(2);
+
+    // A rule switched off by hand is a hole too; repairing switches it back on.
+    r.handle('uci', 'set', { config: 'firewall', section: whole.rules[1]!, values: { enabled: '0' } });
+    expect(read(r)[0]).toMatchObject({ incomplete: true, uncovered: ['vpnclient'] });
+    stageOn(r, filterOps(read(r)[0]!, 'family', ctx(r)));
+    expect(read(r)[0]).toMatchObject({ incomplete: false, uncovered: [] });
+
+    // Both levels switch together, and off removes both rules.
+    stageOn(r, filterOps(read(r)[0]!, 'malware', ctx(r)));
+    expect(read(r)[0]).toMatchObject({ level: 'malware', incomplete: false });
+    stageOn(r, filterOps(read(r)[0]!, 'none', ctx(r)));
+    expect(read(r)[0]).toMatchObject({ level: 'none', rules: [], incomplete: false });
+
+    // The way out gone again: its rule goes with the next change.
+    stageOn(r, filterOps(read(r)[0]!, 'family', ctx(r)));
+    r.handle('uci', 'delete', { config: 'firewall', section: 'vpn_zone' });
+    expect(read(r)[0]).toMatchObject({ level: 'family', incomplete: false });
+    stageOn(r, filterOps(read(r)[0]!, 'malware', ctx(r)));
+    expect(read(r)[0]!.rules).toHaveLength(1);
   });
 
   it('flags a half-applied filter', () => {

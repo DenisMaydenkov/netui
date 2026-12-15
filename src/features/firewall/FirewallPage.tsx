@@ -371,7 +371,7 @@ export function FirewallPage() {
       ) : tab === 'forwards' ? (
         <PortForwards fw={fw} subnets={subnets} hosts={hosts} />
       ) : tab === 'filtering' ? (
-        dhcp.data && networks ? <ContentFilterTab networks={networkIds} dhcp={dhcp.data} fw={fw} subnets={subnets} /> : <Loading />
+        dhcp.data && networks ? <ContentFilterTab networks={networkIds} dhcp={dhcp.data} fw={fw} subnets={subnets} network={network} /> : <Loading />
       ) : (
         <Card flush>
           {blocked.length === 0 ? (

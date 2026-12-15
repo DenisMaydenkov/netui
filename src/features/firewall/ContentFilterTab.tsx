@@ -18,19 +18,22 @@ export function ContentFilterTab({
   dhcp,
   fw,
   subnets,
+  network,
 }: {
   networks: string[];
   dhcp: UciConfig;
   fw: UciConfig;
   subnets: Subnet[];
+  /** The network config: which zones are ways out to the internet. */
+  network?: UciConfig;
 }) {
   const apply = useApply();
-  const filters = useMemo(() => normalizeFilters(networks, dhcp, fw), [networks, dhcp, fw]);
+  const filters = useMemo(() => normalizeFilters(networks, dhcp, fw, network), [networks, dhcp, fw, network]);
   // With "force all devices to use the router's DNS" on (Routing & DNS), the
   // zone's redirects are switched with the filter; that model loads with the page.
   const change = async (f: NetworkFilter, level: FilterLevel) => {
     const { filterForceDnsOps } = await import('../../model/forceDns');
-    void apply.start([...filterOps(f, level, { dhcp, fw, subnets }), ...filterForceDnsOps(fw, f.network, level !== 'none')], PLAN);
+    void apply.start([...filterOps(f, level, { dhcp, fw, subnets, network }), ...filterForceDnsOps(fw, f.network, level !== 'none')], PLAN);
   };
 
   return (
