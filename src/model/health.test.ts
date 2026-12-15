@@ -86,6 +86,70 @@ describe('runChecks', () => {
     expect(ids(input({ firewall: fw, network }))).toEqual(['wan-input:vpn']);
   });
 
+  it('reads a zone without a policy of its own the way the firewall does: from the defaults', () => {
+    const fw = values(wrxFirewall);
+    delete fw.cfg03dc81!.input;
+    expect(ids(input({ firewall: fw }))).toEqual([]);
+    fw.cfg01e63d!.input = 'ACCEPT';
+    const i = input({ firewall: fw });
+    expect(ids(i)).toEqual(['wan-input:wan']);
+    expect(find(i, 'wan-input:wan')!.detail).toMatch(/no input policy of its own and takes the firewall's default, Accept/);
+    expect(find(i, 'wan-input:wan')!.fix!.ops).toEqual([{ op: 'set', config: 'firewall', section: 'cfg03dc81', values: { input: 'REJECT' } }]);
+  });
+
+  it('finds a rule for any zone that opens ssh on the router, without a one-click fix', () => {
+    const fw = values(wrxFirewall);
+    fw.any_ssh = section('any_ssh', 'rule', { name: 'ssh from anywhere', src: '*', proto: 'tcp', dest_port: '22', target: 'ACCEPT' });
+    // To another zone, a port nobody minds, or refusing: not this.
+    fw.any_fwd = section('any_fwd', 'rule', { name: 'to a server', src: '*', dest: 'lan', proto: 'tcp', dest_port: '22', target: 'ACCEPT' });
+    fw.any_ntp = section('any_ntp', 'rule', { name: 'ntp', src: '*', proto: 'udp', dest_port: '123', target: 'ACCEPT' });
+    fw.any_no = section('any_no', 'rule', { name: 'no telnet', src: '*', proto: 'tcp', dest_port: '23', target: 'REJECT' });
+    const i = input({ firewall: fw });
+    expect(ids(i)).toEqual(['any-rule:any_ssh']);
+    expect(find(i, 'any-rule:any_ssh')).toMatchObject({ title: 'The internet can reach ssh on the router', link: { href: '/settings/security/rules' } });
+    expect(find(i, 'any-rule:any_ssh')!.fix).toBeUndefined();
+  });
+
+  it('finds a port forward that ends on the router itself', () => {
+    const fw = values(wrxFirewall);
+    fw.fwd_ssh = section('fwd_ssh', 'redirect', { name: 'ssh outside', src: 'wan', src_dport: '2222', dest_ip: '192.168.1.1', dest_port: '22', proto: 'tcp', target: 'DNAT' });
+    fw.fwd_nas = section('fwd_nas', 'redirect', { name: 'nas ssh', src: 'wan', src_dport: '2223', dest: 'lan', dest_ip: '192.168.1.20', dest_port: '22', proto: 'tcp', target: 'DNAT' });
+    const network = { lan: section('lan', 'interface', { proto: 'static', ipaddr: '192.168.1.1/24' }) };
+    const i = input({ firewall: fw, network });
+    expect(ids(i)).toEqual(['wan-redirect:fwd_ssh']);
+    expect(find(i, 'wan-redirect:fwd_ssh')!.detail).toBe('The port forward "ssh outside" sends port 2222 from the internet to the router itself. For remote access, a VPN is safer.');
+    expect(find(i, 'wan-redirect:fwd_ssh')!.fix!.ops).toEqual([{ op: 'set', config: 'firewall', section: 'fwd_ssh', values: { enabled: '0' } }]);
+    // Without the router's addresses nothing is claimed about a forward to an address.
+    expect(ids(input({ firewall: fw }))).toEqual([]);
+  });
+
+  it('does not offer to cut guests off where they go out through the LAN (an access point)', () => {
+    const fw = values(wrxFirewall);
+    fw.gz = section('gz', 'zone', { name: 'guest', network: ['guest'], input: 'REJECT', output: 'ACCEPT', forward: 'REJECT' });
+    fw.gf = section('gf', 'forwarding', { src: 'guest', dest: 'lan' });
+    const iface = (name: string, address: string, route: boolean) => ({ interface: name, up: true, 'ipv4-address': [{ address, mask: 24 }], route: route ? [{ target: '0.0.0.0', mask: 0, nexthop: '192.168.0.1' }] : [] });
+    const ifaces = { interface: [iface('lan', '192.168.0.2', true), iface('guest', '10.0.30.1', false)] } as never;
+    const i = input({ firewall: fw, ifaces });
+    expect(ids(i)).toEqual(['guest-zone:guest>lan']);
+    const f = find(i, 'guest-zone:guest>lan')!;
+    expect(f.fix).toBeUndefined();
+    expect(f.link).toEqual({ href: '/settings/security/rules', label: 'Traffic Rules' });
+    expect(f.detail).toMatch(/reaches the internet through LAN on this router/);
+    // A rule that refuses the LAN's own addresses keeps them apart.
+    fw.keep = section('keep', 'rule', { name: 'guests stay off the LAN', src: 'guest', dest: 'lan', dest_ip: ['192.168.0.0/16'], proto: 'all', target: 'REJECT' });
+    expect(ids(input({ firewall: fw, ifaces }))).toEqual([]);
+    // One that covers part of it, or only some ports, does not.
+    fw.keep!.dest_ip = ['192.168.0.128/25'];
+    expect(ids(input({ firewall: fw, ifaces }))).toEqual(['guest-zone:guest>lan']);
+    fw.keep!.dest_ip = ['192.168.0.0/16'];
+    fw.keep!.dest_port = '80';
+    expect(ids(input({ firewall: fw, ifaces }))).toEqual(['guest-zone:guest>lan']);
+    // A router that goes out through its WAN keeps the one-click fix.
+    delete fw.keep;
+    const routed = { interface: [iface('wan', '203.0.113.7', true), iface('lan', '192.168.1.1', false)] } as never;
+    expect(find(input({ firewall: fw, ifaces: routed }), 'guest-zone:guest>lan')!.fix!.ops).toEqual([{ op: 'delete', config: 'firewall', section: 'gf' }]);
+  });
+
   it('skips a zone that is switched off', () => {
     const fw = values(wrxFirewall);
     fw.old_zone = section('old_zone', 'zone', { name: 'old', network: ['old'], input: 'ACCEPT', forward: 'ACCEPT', masq: '1', enabled: '0' });
