@@ -586,6 +586,15 @@ describe('more purposes', () => {
     const checks = isolationChecks('guest', 'kids', on);
     expect(checks.find((x) => x.id === 'filter')!.status).toBe('ok');
     expect(checks.map((x) => x.id)).toContain('filter-limits');
+    // Lookups through a VPN tunnel: the provider may answer them itself.
+    const tunneled: AccessContext = {
+      ...on,
+      fw: cfg([...rowsOf(on.fw), ['vpn_zone', 'zone', { name: 'vpnclient', network: ['vpnclient'], input: 'REJECT', forward: 'REJECT', masq: '1' }], ['guest_vpn', 'forwarding', { src: 'guest', dest: 'vpnclient' }], ['flt_vpn', 'rule', { name: 'netui: filter guest', src: 'guest', dest: 'vpnclient', proto: ['tcp', 'udp'], dest_port: '53', dest_ip: ['!1.1.1.3', '!1.0.0.3'], target: 'REJECT' }]]),
+      network: cfg([['vpnclient', 'interface', { proto: 'wireguard' }], ['p', 'wireguard_vpnclient', { allowed_ips: ['0.0.0.0/0'] }]]),
+    };
+    const t = isolationChecks('guest', 'kids', tunneled).find((x) => x.id === 'filter')!;
+    expect(t.status).toBe('info');
+    expect(t.detail).toMatch(/Through VPN Service, the provider may answer DNS itself.*add 1\.1\.1\.3 and 1\.0\.0\.3 to the VPN’s Skip the VPN list/);
     // Ad blocking forcing DNS for guest: the router answers every lookup, past the filter.
     const forcers = { adblock: { config: { '.name': 'config', '.type': 'adblock-fast', '.anonymous': false, '.index': 0, enabled: '1', force_dns_interface: ['guest'] } } } as never;
     expect(isolationChecks('guest', 'kids', { ...on, forcers }).find((x) => x.id === 'filter')).toMatchObject({

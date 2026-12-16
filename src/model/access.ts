@@ -23,7 +23,7 @@ import type { FirewallExtras, UciConfig, UciSection } from '../api/types';
 import { bool, list, sectionsOfType, str, type UciOp } from '../api/uci';
 import { inSubnet, isIPv4, parseCidr } from '../lib/ip';
 import { displayName, type Client } from './clients';
-import { normalizeFilters, type DnsForcers } from './contentFilter';
+import { normalizeFilters, RESOLVERS, type DnsForcers } from './contentFilter';
 import { DMZ_NAME } from './firewall';
 import { networkLabel, type Subnet } from './network';
 import { cellOps, policyMatrix, ROUTER, zoneList, type PolicyCell, type PolicyMatrix, type Zone } from './policy';
@@ -2152,11 +2152,15 @@ export function isolationChecks(
           tab: 'filtering',
         });
       } else {
+        // Through a VPN tunnel the provider may answer DNS itself: netui cannot tell.
+        const tunnel = f.tunnels.length
+          ? ` Through ${joinNames(f.tunnels)}, the provider may answer DNS itself, without the filter: add ${RESOLVERS[f.level].v4.join(' and ')} to the VPN’s Skip the VPN list to keep it there.`
+          : '';
         checks.push({
           id: 'filter',
-          status: f.level === 'family' ? 'ok' : 'info',
+          status: f.level === 'family' && !tunnel ? 'ok' : 'info',
           title: f.level === 'family' ? `${name} uses the family filter, and plain DNS to other servers is blocked` : `${name} blocks malware sites only`,
-          detail: f.level === 'family' ? 'Devices get the filtering DNS servers, and the firewall refuses DNS to any other server.' : 'Adult sites are not filtered: choose Family under Ad Blocking & Filtering for that.',
+          detail: (f.level === 'family' ? 'Devices get the filtering DNS servers, and the firewall refuses DNS to any other server.' : 'Adult sites are not filtered: choose Family under Ad Blocking & Filtering for that.') + tunnel,
           tab: f.level === 'family' ? undefined : 'filtering',
         });
       }

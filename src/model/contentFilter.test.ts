@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { wrxFixtures } from '../../test/fixtures';
 import { FakeRouter, stageOn } from '../../test/fakeRouter';
 import type { Subnet } from './network';
-import { filterOps, normalizeFilters } from './contentFilter';
+import { filterOps, forceDnsOnly, normalizeFilters } from './contentFilter';
 import { filterForceDnsOps, forceDnsOps, forceDnsZones, readForceDns } from './forceDns';
 import { normalizeTrafficRules } from './trafficRules';
 import { policyMatrix } from './policy';
@@ -23,8 +23,8 @@ const ctx = (r: FakeRouter) => ({ dhcp: r.current('dhcp')!, fw: r.current('firew
 describe('content filtering', () => {
   it('starts off on the recorded router', () => {
     expect(read(router())).toEqual([
-      { network: 'lan', level: 'none', pool: 'lan', zone: 'lan', rule: undefined, rules: [], uncovered: [], bypass: [], foreignDns: [], incomplete: false },
-      { network: 'iot', level: 'none', pool: 'iot', zone: 'iot', rule: undefined, rules: [], uncovered: [], bypass: [], foreignDns: [], incomplete: false },
+      { network: 'lan', level: 'none', pool: 'lan', zone: 'lan', rule: undefined, rules: [], uncovered: [], bypass: [], tunnels: [], foreignDns: [], incomplete: false },
+      { network: 'iot', level: 'none', pool: 'iot', zone: 'iot', rule: undefined, rules: [], uncovered: [], bypass: [], tunnels: [], foreignDns: [], incomplete: false },
     ]);
   });
 
@@ -209,6 +209,14 @@ describe('content filtering', () => {
     expect(filterOps(read(r)[1]!, 'none', { ...ctx(r), forcers: theirs }).some((o) => o.config === 'adblock-fast')).toBe(false);
   });
 
+  it('needs no ad blocking follow-up for a change of its force DNS alone', () => {
+    const set = (values: Record<string, string>) => ({ op: 'set' as const, config: 'adblock-fast' as const, section: 'config', values });
+    expect(forceDnsOnly([set({ force_dns: '0', netui_force_dns: '1' })])).toEqual(['adblock-fast']);
+    expect(forceDnsOnly([set({ force_dns: '1' }), { op: 'unset', config: 'adblock-fast', section: 'config', options: ['netui_force_dns'] }])).toEqual(['adblock-fast']);
+    expect(forceDnsOnly([set({ force_dns: '0', enabled: '1' })])).toEqual([]);
+    expect(forceDnsOnly([{ op: 'set', config: 'dhcp', section: 'lan', values: { dns: ['1.1.1.3'] } }])).toEqual([]);
+  });
+
   it('counts DNS over HTTPS forcing only while it runs, and only for the networks it lists', () => {
     const r = router();
     stageOn(r, filterOps(read(r)[1]!, 'family', ctx(r)));
@@ -218,6 +226,28 @@ describe('content filtering', () => {
     const running = structuredClone(dhcp);
     Object.values(running).find((s) => s['.type'] === 'dnsmasq')!.doh_server = ['127.0.0.1#5053'];
     expect(normalizeFilters(['iot'], running, r.current('firewall')!, undefined, { doh })[0]!.bypass).toEqual(['DNS over HTTPS']);
+  });
+
+  it('says when lookups leave through a VPN tunnel, unless the filter servers skip it', () => {
+    const r = router();
+    r.handle('uci', 'add', { config: 'firewall', type: 'zone', name: 'vpn_zone', values: { name: 'vpnclient', network: ['vpnclient'], input: 'REJECT', forward: 'REJECT', masq: '1' } });
+    r.handle('uci', 'add', { config: 'firewall', type: 'forwarding', name: 'lan_vpn', values: { src: 'lan', dest: 'vpnclient' } });
+    stageOn(r, filterOps(read(r)[0]!, 'family', ctx(r)));
+    const sec = (name: string, type: string, v: Record<string, string>) => ({ '.name': name, '.type': type, '.anonymous': false, '.index': 900, ...v });
+    const net = { ...r.current('network')!, vpnclient: sec('vpnclient', 'interface', { proto: 'wireguard' }), peer: { ...sec('peer', 'wireguard_vpnclient', {}), allowed_ips: ['0.0.0.0/0'] } } as never;
+    const lan = () => normalizeFilters(['lan', 'iot'], r.current('dhcp')!, r.current('firewall')!, net)[0]!;
+    expect(lan()).toMatchObject({ level: 'family', incomplete: false, tunnels: ['VPN Service'] });
+    // The VPN service switched off: no tunnel.
+    (net as Record<string, Record<string, string>>).vpnclient!.disabled = '1';
+    expect(lan().tunnels).toEqual([]);
+    delete (net as Record<string, Record<string, string>>).vpnclient!.disabled;
+    // Both servers on its skip list: lookups to them go around the tunnel.
+    Object.assign(net, { s0: sec('s0', 'rule', { dest: '1.1.1.3/32', lookup: 'main' }) });
+    expect(lan().tunnels).toEqual(['VPN Service']);
+    Object.assign(net, { s1: sec('s1', 'rule', { dest: '1.0.0.0/24', lookup: 'main' }) });
+    expect(lan().tunnels).toEqual([]);
+    // Without the network config, nothing is claimed.
+    expect(read(r)[0]!.tunnels).toEqual([]);
   });
 
   it('flags a half-applied filter', () => {

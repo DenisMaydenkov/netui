@@ -27,11 +27,18 @@
 // their force DNS off, as saving ad blocking with a filter on already does,
 // and marks it (netui_force_dns '1'; both packages ignore options they do not
 // know). Turning the last filter off turns a marked force DNS on again.
+//
+// Lookups that leave through a VPN tunnel may never reach the filter: some
+// providers answer every plain DNS lookup in the tunnel themselves (seen on the
+// bench: an answer from an address with no DNS server). netui cannot tell, so
+// it says so, unless the filter's servers are on the tunnel's skip list (a
+// network rule "to <server> lookup main", as the VPN service writes it).
 
 import type { UciConfig, UciValue } from '../api/types';
 import { bool, diffSection, list, sectionsOfType, str, type UciOp } from '../api/uci';
 import { dnsmasqSection, findDhcpOption, setDhcpOption } from './dns';
-import type { Subnet } from './network';
+import { isTunnelNetwork, networkLabel, type Subnet } from './network';
+import { inSubnet, parseCidr } from '../lib/ip';
 import { policyMatrix, zoneList, zoneOfNetwork } from './policy';
 
 export type FilterLevel = 'none' | 'malware' | 'family';
@@ -62,6 +69,8 @@ export interface NetworkFilter {
   uncovered: string[];
   /** Services that send this network's DNS to the router (see the top of this file): 'ad blocking', 'DNS over HTTPS'. */
   bypass: string[];
+  /** VPN tunnels its lookups may leave through, where the provider may answer them itself (labels). */
+  tunnels: string[];
   /** Custom DNS servers (Networks page or LuCI) a filter would override. */
   foreignDns: string[];
   /** The DHCP and firewall halves disagree (edited elsewhere, or half-applied), a way out is not covered, or a service sends its DNS to the router. */
@@ -100,6 +109,39 @@ export interface DnsForcers {
 }
 
 const names = (v: Parameters<typeof list>[0]) => list(v).flatMap((x) => x.split(/[\s,]+/)).filter(Boolean);
+
+/** The ways out that are VPN tunnels, unless the filter's servers skip them. */
+function tunnelsOut(ways: string[], fw: UciConfig, net: UciConfig | undefined, level: Level): string[] {
+  if (!net) return [];
+  const skips = sectionsOfType(net, 'rule')
+    .filter((r) => str(r.lookup) === 'main' && !bool(r.disabled, false))
+    .map((r) => parseCidr(str(r.dest) ?? ''))
+    .filter((c): c is { address: string; prefix: number } => !!c);
+  if (RESOLVERS[level].v4.every((ip) => skips.some((c) => inSubnet(ip, c.address, c.prefix)))) return [];
+  return zoneList(fw, net)
+    .filter((z) => ways.includes(z.name))
+    .flatMap((z) =>
+      z.networks.filter((n) => {
+        const i = net[n];
+        return !!i && !bool(i.disabled, false) && isTunnelNetwork({ proto: str(i.proto) ?? '', device: str(i.device) });
+      }),
+    )
+    .map(networkLabel);
+}
+
+/**
+ * Packages among `ops` whose only change is their force DNS: their own reload
+ * picks it up, so the follow-up step after the apply (for ad blocking, a new
+ * download of every block list) is not needed.
+ */
+export function forceDnsOnly(ops: UciOp[]): string[] {
+  const keys = (o: UciOp) => (o.op === 'set' ? Object.keys(o.values) : o.op === 'unset' ? o.options : null);
+  const only = (pkg: string) => {
+    const mine = ops.filter((o) => o.config === pkg);
+    return mine.length > 0 && mine.every((o) => o.op !== 'add' && o.section === 'config' && !!keys(o)?.every((k) => k === 'force_dns' || k === FORCE_MARK));
+  };
+  return ['adblock-fast', 'https-dns-proxy'].filter(only);
+}
 
 /** Marks a force DNS netui turned off for a filter: on again once no network is filtered. */
 export const FORCE_MARK = 'netui_force_dns';
@@ -167,6 +209,7 @@ export function normalizeFilters(networks: string[], dhcp: UciConfig, fw: UciCon
       rules: mine.map((r) => r['.name']),
       uncovered,
       bypass: [],
+      tunnels: [],
       foreignDns:
         fromDhcp === 'none'
           ? [...findDhcpOption(opts, 6).flatMap((o) => o.split(',').slice(1)), ...v6]
@@ -174,6 +217,7 @@ export function normalizeFilters(networks: string[], dhcp: UciConfig, fw: UciCon
       incomplete: fromDhcp !== fromRule || uncovered.length > 0,
     };
     if (f.level !== 'none') {
+      f.tunnels = tunnelsOut(out, fw, netConfig, f.level);
       f.bypass = forcing(zone, forcers, dhcp).map((x) => x.name);
       if (f.bypass.length) f.incomplete = true;
     }

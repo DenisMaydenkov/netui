@@ -2,7 +2,7 @@ import { useMemo } from 'preact/hooks';
 import type { UciConfig } from '../../api/types';
 import { useUci } from '../../api/queries';
 import { useApply } from '../../api/useApply';
-import { filterOps, normalizeFilters, RESOLVERS, type FilterLevel, type NetworkFilter } from '../../model/contentFilter';
+import { filterOps, forceDnsOnly, normalizeFilters, RESOLVERS, type FilterLevel, type NetworkFilter } from '../../model/contentFilter';
 import { networkLabel, type Subnet } from '../../model/network';
 import { Button, Card, Dot, Empty } from '../../components/ui';
 import { PLAN } from './shared';
@@ -38,7 +38,8 @@ export function ContentFilterTab({
   // zone's redirects are switched with the filter; that model loads with the page.
   const change = async (f: NetworkFilter, level: FilterLevel) => {
     const { filterForceDnsOps } = await import('../../model/forceDns');
-    void apply.start([...filterOps(f, level, { dhcp, fw, subnets, network, forcers }), ...filterForceDnsOps(fw, f.network, level !== 'none')], PLAN);
+    const ops = [...filterOps(f, level, { dhcp, fw, subnets, network, forcers }), ...filterForceDnsOps(fw, f.network, level !== 'none')];
+    void apply.start(ops, { ...PLAN, quiet: forceDnsOnly(ops) });
   };
 
   return (
@@ -114,6 +115,12 @@ export function ContentFilterTab({
                         ) : (
                           <span class="inline-flex items-center gap-1.5">
                             <Dot tone="ok" /> Cloudflare {RESOLVERS[f.level].v4.join(' / ')}
+                            {f.tunnels.length > 0 && (
+                              <span class="block text-xs text-muted">
+                                Through {f.tunnels.join(' and ')}, the provider may answer DNS itself, without the filter. To keep it there, add{' '}
+                                {RESOLVERS[f.level].v4.join(' and ')} to the VPN’s Skip the VPN list.
+                              </span>
+                            )}
                           </span>
                         )}
                       </td>
