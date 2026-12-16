@@ -444,7 +444,17 @@ minute. If a website stops working, put its name under **Never block**.
 
 **Content filtering** (same tab) is for families: per network, choose
 **Malware blocking**, or **Family** to also block adult sites. It uses
-Cloudflare's free filtering service.
+Cloudflare's free filtering service. Devices on that network are given the
+filtering DNS servers, and DNS to any other server is refused on every way
+out to the internet (the VPN service's too). While a network is filtered, ad
+blocking and DNS over HTTPS stop sending its DNS to the router, which would
+answer without the filter; they do again once no network is filtered.
+**Partly applied** with a **Repair** button means something changed since
+(a second way out, or one of those turned back on): Repair puts it right.
+Through a VPN service, some providers answer every DNS lookup themselves, so
+the filter may not apply there. netui says so on the network's row; adding
+the two filtering servers it names to the VPN's **Skip the VPN** list sends
+those lookups around the tunnel.
 
 **Port Forwarding** lets something on the internet reach a device at home,
 for example a game console or a home server. Only add what a device's manual
@@ -482,8 +492,13 @@ anything open to the internet, WiFi without a password or with an old or
 easily guessed one, WPS, a guest network that can reach your other devices,
 automatic port forwarding (UPnP) without secure mode, a DMZ, Smart Queues or
 speed limits that hardware offloading skips, and a clock that is never set.
-Each finding says why it matters; most have a button that fixes it (through
-the usual review, see [How changes work](#4-how-changes-work)). **Ignore**
+It also looks for a router service (sign-in pages, ssh, DNS) opened to the
+internet by a rule meant for every network, or by a port forward that ends on
+the router itself. Each finding says why it matters; most have a button that
+fixes it (through the usual review, see [How changes work](#4-how-changes-work)).
+On an access point, a guest network that goes out through your LAN cannot be
+blocked from it without losing the internet: Health Check says so and points
+to a traffic rule instead. **Ignore**
 hides a finding in this browser. The dashboard shows a line when something
 needs a look.
 
