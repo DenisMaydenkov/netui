@@ -23,8 +23,8 @@ const ctx = (r: FakeRouter) => ({ dhcp: r.current('dhcp')!, fw: r.current('firew
 describe('content filtering', () => {
   it('starts off on the recorded router', () => {
     expect(read(router())).toEqual([
-      { network: 'lan', level: 'none', pool: 'lan', zone: 'lan', rule: undefined, rules: [], uncovered: [], foreignDns: [], incomplete: false },
-      { network: 'iot', level: 'none', pool: 'iot', zone: 'iot', rule: undefined, rules: [], uncovered: [], foreignDns: [], incomplete: false },
+      { network: 'lan', level: 'none', pool: 'lan', zone: 'lan', rule: undefined, rules: [], uncovered: [], bypass: [], foreignDns: [], incomplete: false },
+      { network: 'iot', level: 'none', pool: 'iot', zone: 'iot', rule: undefined, rules: [], uncovered: [], bypass: [], foreignDns: [], incomplete: false },
     ]);
   });
 
@@ -172,6 +172,52 @@ describe('content filtering', () => {
     expect(read(r)[1]).toMatchObject({ level: 'family', incomplete: false, uncovered: [] });
     // The LAN does use it: both.
     expect(filterOps(read(r)[0]!, 'family', ctx(r)).filter((o) => o.op === 'add')).toHaveLength(2);
+  });
+
+  it('turns off a forced DNS that sends a filtered network past the filter, and back on with the last filter', () => {
+    const r = router();
+    const conf = (name: string, v: Record<string, string | string[]>) => ({ config: { '.name': 'config', '.type': name, '.anonymous': false, '.index': 0, ...v } }) as never;
+    // Ad blocking on, forcing DNS for lan (its default when the list is unset).
+    const forcers = { adblock: conf('adblock-fast', { enabled: '1' }) };
+    const withF = () => ({ ...ctx(r), forcers });
+    const before = normalizeFilters(['lan', 'iot'], r.current('dhcp')!, r.current('firewall')!, undefined, forcers);
+    expect(before[0]).toMatchObject({ level: 'none', bypass: [], incomplete: false });
+
+    const on = filterOps(read(r)[0]!, 'family', withF());
+    expect(on).toContainEqual({ op: 'set', config: 'adblock-fast', section: 'config', values: { force_dns: '0', netui_force_dns: '1' } });
+    // The IoT network is not one it forces: nothing there.
+    expect(filterOps(read(r)[1]!, 'family', withF()).some((o) => o.config === 'adblock-fast')).toBe(false);
+
+    // Filter set without it (another tool, or an older netui): partly applied, Repair turns it off.
+    stageOn(r, on.filter((o) => o.config !== 'adblock-fast'));
+    const gap = normalizeFilters(['lan'], r.current('dhcp')!, r.current('firewall')!, undefined, forcers)[0]!;
+    expect(gap).toMatchObject({ level: 'family', bypass: ['ad blocking'], incomplete: true });
+    expect(filterOps(gap, 'family', withF())).toEqual([{ op: 'set', config: 'adblock-fast', section: 'config', values: { force_dns: '0', netui_force_dns: '1' } }]);
+
+    // Turned off by netui: the filter holds; the last filter gone, it comes back.
+    const marked = { adblock: conf('adblock-fast', { enabled: '1', force_dns: '0', netui_force_dns: '1' }) };
+    const held = normalizeFilters(['lan'], r.current('dhcp')!, r.current('firewall')!, undefined, marked)[0]!;
+    expect(held).toMatchObject({ bypass: [], incomplete: false });
+    const off = filterOps(held, 'none', { ...ctx(r), forcers: marked });
+    expect(off).toContainEqual({ op: 'set', config: 'adblock-fast', section: 'config', values: { force_dns: '1' } });
+    expect(off).toContainEqual({ op: 'unset', config: 'adblock-fast', section: 'config', options: ['netui_force_dns'] });
+    // While another network is still filtered it stays off.
+    stageOn(r, filterOps(read(r)[1]!, 'malware', ctx(r)));
+    expect(filterOps(read(r)[0]!, 'none', { ...ctx(r), forcers: marked }).some((o) => o.config === 'adblock-fast')).toBe(false);
+    // Turned off by someone else (no mark): left alone.
+    const theirs = { adblock: conf('adblock-fast', { enabled: '1', force_dns: '0' }) };
+    expect(filterOps(read(r)[1]!, 'none', { ...ctx(r), forcers: theirs }).some((o) => o.config === 'adblock-fast')).toBe(false);
+  });
+
+  it('counts DNS over HTTPS forcing only while it runs, and only for the networks it lists', () => {
+    const r = router();
+    stageOn(r, filterOps(read(r)[1]!, 'family', ctx(r)));
+    const doh = { config: { '.name': 'config', '.type': 'main', '.anonymous': false, '.index': 0, force_dns_src_interface: 'lan iot' } } as never;
+    const dhcp = r.current('dhcp')!;
+    expect(normalizeFilters(['iot'], dhcp, r.current('firewall')!, undefined, { doh })[0]!.bypass).toEqual([]);
+    const running = structuredClone(dhcp);
+    Object.values(running).find((s) => s['.type'] === 'dnsmasq')!.doh_server = ['127.0.0.1#5053'];
+    expect(normalizeFilters(['iot'], running, r.current('firewall')!, undefined, { doh })[0]!.bypass).toEqual(['DNS over HTTPS']);
   });
 
   it('flags a half-applied filter', () => {

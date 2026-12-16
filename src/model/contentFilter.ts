@@ -17,10 +17,20 @@
 //                                             a rule names one destination zone, and
 //                                             DNS leaving through another would pass.
 // Every other dhcp_option entry is kept in place.
+//
+// Ad blocking (adblock-fast) and DNS over HTTPS (https-dns-proxy) each have a
+// "force DNS" of their own: a redirect of port 53 from the networks they list
+// (by name, used as the zone name; "lan" when unset) to the router. It comes
+// before this filter's rules and catches every lookup, the filter's own
+// servers' too, so the router answers them unfiltered. A filtered network
+// they cover counts as partly applied; turning a filter on (or Repair) turns
+// their force DNS off, as saving ad blocking with a filter on already does,
+// and marks it (netui_force_dns '1'; both packages ignore options they do not
+// know). Turning the last filter off turns a marked force DNS on again.
 
 import type { UciConfig, UciValue } from '../api/types';
 import { bool, diffSection, list, sectionsOfType, str, type UciOp } from '../api/uci';
-import { findDhcpOption, setDhcpOption } from './dns';
+import { dnsmasqSection, findDhcpOption, setDhcpOption } from './dns';
 import type { Subnet } from './network';
 import { policyMatrix, zoneList, zoneOfNetwork } from './policy';
 
@@ -50,9 +60,11 @@ export interface NetworkFilter {
   rules: string[];
   /** Ways out (zone names) the rules do not cover: DNS to any server passes there. */
   uncovered: string[];
+  /** Services that send this network's DNS to the router (see the top of this file): 'ad blocking', 'DNS over HTTPS'. */
+  bypass: string[];
   /** Custom DNS servers (Networks page or LuCI) a filter would override. */
   foreignDns: string[];
-  /** The DHCP and firewall halves disagree (edited elsewhere, or half-applied), or a way out is not covered. */
+  /** The DHCP and firewall halves disagree (edited elsewhere, or half-applied), a way out is not covered, or a service sends its DNS to the router. */
   incomplete: boolean;
   /** Why filtering cannot be switched on. */
   blocker?: string;
@@ -81,8 +93,54 @@ function waysOut(fw: UciConfig, network: UciConfig | undefined, zone: string | u
   return open.length ? open : sorted.slice(0, 1).concat(sorted.length ? [] : ['wan']);
 }
 
-/** `network` (the network config) tells a VPN server's zone from a way out; without it the firewall config alone decides. */
-export function normalizeFilters(networks: string[], dhcp: UciConfig, fw: UciConfig, netConfig?: UciConfig): NetworkFilter[] {
+/** The configs of the services that can force DNS to the router; a missing one is not installed. */
+export interface DnsForcers {
+  adblock?: UciConfig;
+  doh?: UciConfig;
+}
+
+const names = (v: Parameters<typeof list>[0]) => list(v).flatMap((x) => x.split(/[\s,]+/)).filter(Boolean);
+
+/** Marks a force DNS netui turned off for a filter: on again once no network is filtered. */
+export const FORCE_MARK = 'netui_force_dns';
+
+/** Force DNS turned back on where netui turned it off. */
+function restoreForcing(s: DnsForcers | undefined): UciOp[] {
+  const pkgs = [['adblock-fast', s?.adblock], ['https-dns-proxy', s?.doh]] as const;
+  return pkgs.flatMap(([pkg, cfg]): UciOp[] =>
+    str(cfg?.config?.[FORCE_MARK]) === '1'
+      ? [
+          { op: 'set', config: pkg, section: 'config', values: { force_dns: '1' } },
+          { op: 'unset', config: pkg, section: 'config', options: [FORCE_MARK] },
+        ]
+      : [],
+  );
+}
+
+/** Which services send this zone's DNS to the router right now, with the ops that stop them. */
+function forcing(zone: string | undefined, s: DnsForcers | undefined, dhcp: UciConfig): { name: string; ops: UciOp[] }[] {
+  if (!zone || !s) return [];
+  const out: { name: string; ops: UciOp[] }[] = [];
+  const off = (pkg: 'adblock-fast' | 'https-dns-proxy'): UciOp[] => [{ op: 'set', config: pkg, section: 'config', values: { force_dns: '0', [FORCE_MARK]: '1' } }];
+  const a = s.adblock?.config;
+  if (a && bool(a.enabled, false) && bool(a.force_dns, true)) {
+    const zones = names(a.force_dns_interface);
+    if ((zones.length ? zones : ['lan']).includes(zone)) out.push({ name: 'ad blocking', ops: off('adblock-fast') });
+  }
+  const d = s.doh?.config;
+  // Running: dnsmasq points at the proxy (as model/doh.ts reads it; not imported, to keep it out of this page).
+  if (d && bool(d.force_dns, true) && list(dnsmasqSection(dhcp)?.doh_server).length > 0) {
+    const zones = names(d.force_dns_src_interface);
+    if ((zones.length ? zones : ['lan']).includes(zone)) out.push({ name: 'DNS over HTTPS', ops: off('https-dns-proxy') });
+  }
+  return out;
+}
+
+/**
+ * `netConfig` (the network config) tells a VPN server's zone from a way out; without it the firewall config alone decides.
+ * `forcers`: ad blocking's and DNS over HTTPS's configs, when known.
+ */
+export function normalizeFilters(networks: string[], dhcp: UciConfig, fw: UciConfig, netConfig?: UciConfig, forcers?: DnsForcers): NetworkFilter[] {
   const pools = sectionsOfType(dhcp, 'dhcp');
   const rules = sectionsOfType(fw, 'rule');
   return networks.map((network) => {
@@ -108,12 +166,17 @@ export function normalizeFilters(networks: string[], dhcp: UciConfig, fw: UciCon
       rule: rule?.['.name'],
       rules: mine.map((r) => r['.name']),
       uncovered,
+      bypass: [],
       foreignDns:
         fromDhcp === 'none'
           ? [...findDhcpOption(opts, 6).flatMap((o) => o.split(',').slice(1)), ...v6]
           : v6.filter((a) => !RESOLVERS[fromDhcp].v6.includes(a)),
       incomplete: fromDhcp !== fromRule || uncovered.length > 0,
     };
+    if (f.level !== 'none') {
+      f.bypass = forcing(zone, forcers, dhcp).map((x) => x.name);
+      if (f.bypass.length) f.incomplete = true;
+    }
     if (!pool || str(pool.ignore) === '1') f.blocker = 'DHCP is off on this network.';
     else if (!zone) f.blocker = 'This network has no firewall zone.';
     return f;
@@ -148,7 +211,7 @@ export function filterRules(level: Level, f: NetworkFilter, ctx: { fw: UciConfig
 export function filterOps(
   f: NetworkFilter,
   level: FilterLevel,
-  ctx: { dhcp: UciConfig; fw: UciConfig; subnets: Subnet[]; network?: UciConfig },
+  ctx: { dhcp: UciConfig; fw: UciConfig; subnets: Subnet[]; network?: UciConfig; forcers?: DnsForcers },
 ): UciOp[] {
   const ops: UciOp[] = [];
   if (f.pool) {
@@ -179,5 +242,9 @@ export function filterOps(
     }
   });
   for (const section of f.rules.slice(wanted.length)) ops.push({ op: 'delete', config: 'firewall', section });
+  if (level !== 'none') for (const x of forcing(f.zone, ctx.forcers, ctx.dhcp)) ops.push(...x.ops);
+  // The last filter gone: what netui turned off for the filters comes back.
+  const others = sectionsOfType(ctx.fw, 'rule').some((r) => (str(r.name) ?? '').startsWith(FILTER_PREFIX) && !f.rules.includes(r['.name']));
+  if (level === 'none' && !others) ops.push(...restoreForcing(ctx.forcers));
   return ops;
 }

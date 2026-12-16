@@ -586,6 +586,13 @@ describe('more purposes', () => {
     const checks = isolationChecks('guest', 'kids', on);
     expect(checks.find((x) => x.id === 'filter')!.status).toBe('ok');
     expect(checks.map((x) => x.id)).toContain('filter-limits');
+    // Ad blocking forcing DNS for guest: the router answers every lookup, past the filter.
+    const forcers = { adblock: { config: { '.name': 'config', '.type': 'adblock-fast', '.anonymous': false, '.index': 0, enabled: '1', force_dns_interface: ['guest'] } } } as never;
+    expect(isolationChecks('guest', 'kids', { ...on, forcers }).find((x) => x.id === 'filter')).toMatchObject({
+      status: 'warn',
+      title: 'Ad blocking sends Guest’s DNS to the router',
+      tab: 'filtering',
+    });
     // A VPN service set up since: other DNS servers are still open through it.
     const vpn: AccessContext = {
       ...on,

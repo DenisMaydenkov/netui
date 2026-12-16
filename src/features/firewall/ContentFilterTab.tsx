@@ -1,5 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import type { UciConfig } from '../../api/types';
+import { useUci } from '../../api/queries';
 import { useApply } from '../../api/useApply';
 import { filterOps, normalizeFilters, RESOLVERS, type FilterLevel, type NetworkFilter } from '../../model/contentFilter';
 import { networkLabel, type Subnet } from '../../model/network';
@@ -28,12 +29,16 @@ export function ContentFilterTab({
   network?: UciConfig;
 }) {
   const apply = useApply();
-  const filters = useMemo(() => normalizeFilters(networks, dhcp, fw, network), [networks, dhcp, fw, network]);
+  // Ad blocking and DNS over HTTPS can send a network's DNS to the router, past the filter.
+  const adblock = useUci('adblock-fast').data;
+  const doh = useUci('https-dns-proxy').data;
+  const forcers = useMemo(() => ({ adblock, doh }), [adblock, doh]);
+  const filters = useMemo(() => normalizeFilters(networks, dhcp, fw, network, forcers), [networks, dhcp, fw, network, forcers]);
   // With "force all devices to use the router's DNS" on (Routing & DNS), the
   // zone's redirects are switched with the filter; that model loads with the page.
   const change = async (f: NetworkFilter, level: FilterLevel) => {
     const { filterForceDnsOps } = await import('../../model/forceDns');
-    void apply.start([...filterOps(f, level, { dhcp, fw, subnets, network }), ...filterForceDnsOps(fw, f.network, level !== 'none')], PLAN);
+    void apply.start([...filterOps(f, level, { dhcp, fw, subnets, network, forcers }), ...filterForceDnsOps(fw, f.network, level !== 'none')], PLAN);
   };
 
   return (
@@ -91,8 +96,13 @@ export function ContentFilterTab({
                         {f.blocker && f.level === 'none' ? (
                           <span class="text-xs text-muted">{f.blocker}</span>
                         ) : f.incomplete ? (
-                          <span class="inline-flex items-center gap-2 text-warn">
+                          <span class="inline-flex flex-wrap items-center gap-2 text-warn">
                             <Dot tone="warn" /> Partly applied
+                            {f.bypass.length > 0 && (
+                              <span class="text-xs text-muted">
+                                {f.bypass.join(' and ').replace(/^./, (c) => c.toUpperCase())} {f.bypass.length > 1 ? 'send' : 'sends'} its DNS to the router, which answers without the filter.
+                              </span>
+                            )}
                             <Button disabled={apply.busy} onClick={() => void change(f, f.level)}>
                               Repair
                             </Button>

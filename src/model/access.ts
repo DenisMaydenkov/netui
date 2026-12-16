@@ -23,7 +23,7 @@ import type { FirewallExtras, UciConfig, UciSection } from '../api/types';
 import { bool, list, sectionsOfType, str, type UciOp } from '../api/uci';
 import { inSubnet, isIPv4, parseCidr } from '../lib/ip';
 import { displayName, type Client } from './clients';
-import { normalizeFilters } from './contentFilter';
+import { normalizeFilters, type DnsForcers } from './contentFilter';
 import { DMZ_NAME } from './firewall';
 import { networkLabel, type Subnet } from './network';
 import { cellOps, policyMatrix, ROUTER, zoneList, type PolicyCell, type PolicyMatrix, type Zone } from './policy';
@@ -154,6 +154,8 @@ export interface AccessContext {
   uplinkNetworks?: string[];
   /** The DHCP config: which networks hand out a content filter's DNS servers. */
   dhcp?: UciConfig;
+  /** Ad blocking's and DNS over HTTPS's configs: their force DNS sends a network's lookups past the content filter. */
+  forcers?: DnsForcers;
   /** What changes reachability outside the firewall config (see Outside). */
   outside?: Outside;
   /** What fw4 applies besides its config (netui.services firewall); null: could not be read. */
@@ -2119,9 +2121,17 @@ export function isolationChecks(
       break;
     }
     case 'kids': {
-      const f = ctx.dhcp ? normalizeFilters([network], ctx.dhcp, fw, ctx.network)[0] : undefined;
+      const f = ctx.dhcp ? normalizeFilters([network], ctx.dhcp, fw, ctx.network, ctx.forcers)[0] : undefined;
       if (!f) checks.push({ id: 'filter', status: 'info', title: 'Content filter: not checked', detail: 'netui could not read the DHCP settings that hold it.' });
-      else if (f.level !== 'none' && f.uncovered.length) {
+      else if (f.level !== 'none' && f.bypass.length) {
+        checks.push({
+          id: 'filter',
+          status: 'warn',
+          title: `${f.bypass.join(' and ').replace(/^./, (c) => c.toUpperCase())} ${f.bypass.length > 1 ? 'send' : 'sends'} ${name}’s DNS to the router`,
+          detail: 'Every lookup, the filter’s own too, is answered by the router without the filter. Use Repair under Ad Blocking & Filtering: it turns that forcing off.',
+          tab: 'filtering',
+        });
+      } else if (f.level !== 'none' && f.uncovered.length) {
         // A way out added since (a VPN service, a second uplink): the block on other DNS servers is not there.
         const ways = f.uncovered.map((z) => networkLabel(zoneList(fw, ctx.network).find((x) => x.name === z)?.networks[0] ?? z));
         checks.push({

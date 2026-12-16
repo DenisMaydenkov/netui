@@ -701,7 +701,7 @@ function DnsTab({ dhcp, fw, network }: { dhcp: UciConfig | undefined; fw?: UciCo
           </table>
         </div>
       </TableCard>
-      {dhcp && <DohCard dhcp={dhcp} />}
+      {dhcp && <DohCard dhcp={dhcp} fw={fw} />}
       {dhcp && <DnsSettingsCard dhcp={dhcp} fw={fw} network={network} />}
       {dhcp && sel === 'new' && <RecordForm records={records ?? []} dhcp={dhcp} onClose={() => setSel(null)} />}
       {dhcp && current && (
