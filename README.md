@@ -447,10 +447,20 @@ like the one `netui-passwd` creates.
   WiFi passwords), even from the middle of the connection, and a device that
   copies an access point's MAC address to get its DHCP lease gets nothing.
   The certificate names the access point's address; when that changes, the
-  access point makes a new one and the gateway pins it the same way. An
+  access point makes a new one and the gateway pins it the same way. (It
+  names the address as an IP entry, or where the access point's OpenWrt cannot
+  write one, as a name the gateway then connects by; netui-agent before 0.7.0
+  wrote a form that OpenWrt's newer TLS library refuses.) An
   access point without HTTPS proves itself before every new connection
   instead, and its panel suggests the HTTPS add-on. Access points with an
   older netui-agent cannot prove themselves; their panel says so.
+  To update netui-agent on an access point, the gateway signs in to it over
+  SSH with the root password it set at adoption, only at an address where the
+  device proved it holds the key. It keeps the SSH host key it meets the
+  first time and afterwards sends the password only to a device with that
+  key; the first sign-in trusts the network once, like adoption does. The
+  package comes from netui's download site over HTTPS and is checked against
+  the site's SHA256SUMS.
   A monitored access point gives the gateway a login that can only read
   (its own ACL group, `netui-agent-monitor`), and the gateway refuses to
   relay anything but reads to it, so neither side can change it.
@@ -468,6 +478,23 @@ On a router with little flash (8 MB), opkg can refuse with "Only have … kb
 available": it counts netui unpacked (about 1 MB), while the router stores it
 compressed, in about 200 KB. If `df /overlay` shows at least 300 KB free, run
 `opkg install --force-space /tmp/netui.ipk`.
+
+**Access points.** After updating netui on the main router, the **Devices**
+page says which access points run an older netui-agent: **Update
+netui-agent** installs the newest one on them from the main router (it signs
+in to each over SSH; their WiFi stays on). It works the same when the main
+router can no longer talk to an access point's older netui-agent. A monitored
+access point is updated on the device itself, like netui above with
+`netui-agent.apk` or `netui-agent.ipk`. No internet on the main router? Put
+copies of the download site's files (`netui-agent.apk`, `netui-agent.ipk`,
+`SHA256SUMS`, `VERSION`) on a web server in your network and write its
+address to `/etc/netui/downloads` on the main router.
+
+Update netui-agent to 0.7.0 or later before the main router's OpenWrt. Newer
+OpenWrt (the releases after 24.10.8 and 25.12.6, as their development
+branches stand) refuses the certificate an older netui-agent makes, and the
+main router cannot reach that access point until its netui-agent is updated.
+The firmware update asks you to do that first.
 
 netui tells you when there is one: the header shows the new version, and
 **Settings → System → About netui** links to its release notes and lists the
@@ -614,7 +641,12 @@ rpcd with netui's plugins in the official OpenWrt 24.10 and 25.12 rootfs images
 and runs `test/plugins/check.uc`: every plugin loads, the connection table stays
 within its size and time limits, discovery with 120 hosts that do not answer
 probes 16 at a time without holding rpcd up, and a device that does not answer
-does not slow the device list.
+does not slow the device list. A second container then plays an access point
+(`test/plugins/ap.sh`, `test/plugins/relay.uc`): the gateway reaches it over
+HTTPS checked against its pinned certificate, with the TLS library and
+certificate tool of the release under test, and updates its netui-agent over
+SSH (the package manager there is a stand-in). `NETUI_AP_IMAGE=<image>` gives
+the access point another release than the gateway.
 
 ### Firewall packet test
 

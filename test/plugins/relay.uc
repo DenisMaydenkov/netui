@@ -50,9 +50,15 @@ const hex = join('', map(split(ip ?? '0.0.0.0', '.'), (n) => sprintf('%02x', +n)
 mkdir('/etc/netui', 0700);
 mkdir('/var/run/netui', 0700);
 sh('rm -rf /etc/netui/certs /var/run/netui/sessions.json /var/run/netui/found.json');
-writefile('/etc/netui/devices.json', sprintf('%J', { devices: { [MAC]: {
-	mac: MAC, name: 'Test AP', ip, password: 'a-long-enough-password', key: 'k1234567890abcdefghijklmnopqrstuv', model: 'Example AP',
-} } }));
+sh('rm -rf /etc/netui/hostkeys /var/run/netui/update');
+// The access point as the registry has it; `more` changes that.
+function registry(more) {
+	writefile('/etc/netui/devices.json', sprintf('%J', { devices: { [MAC]: {
+		mac: MAC, name: 'Test AP', ip, password: 'a-long-enough-password', key: 'k1234567890abcdefghijklmnopqrstuv', model: 'Example AP',
+		root_password: 'ap-root-password', ...(more ?? {}),
+	} } }));
+}
+registry();
 const version = (agent) => writefile('/var/run/netui/live.json', sprintf('%J', { [ip]: { mac: MAC, agent } }));
 version('0.0.0-test');
 
@@ -112,9 +118,71 @@ check(!n.ip && n.name, 'and reaches the access point by the name it carries');
 check(ap('stuck'), '(the access point has the old certificate and keeps it)');
 version('0.6.1-r1');
 r = relayed();
-check(r.ok || match(r.error, /install netui-agent [0-9.]+ or later on Test AP/),
+check(r.ok || match(r.error, /update netui-agent on it to [0-9.]+ or later/),
 	'an access point left with the old certificate still answers, or the gateway says what to update',
 	r.ok ? 'answers: this TLS library takes an address written as a name' : r.error);
+
+// --- Updating netui-agent on the access point --------------------------------
+// The gateway signs in to it over SSH as root and installs the package from
+// the download site (here the access point's own web server; its package
+// manager is a stand-in that notes the file it was given). It does not use
+// the relay, so it also reaches an access point left as above.
+
+writefile('/etc/netui/downloads', `http://${ip}/dl`);
+const HOSTKEY = '/etc/netui/hostkeys/024e55000003';
+const given = () => trim(readfile('/shared/installed') ?? '');
+// Start the update and wait for its end: the job as list reports it.
+function update() {
+	unlink('/shared/installed');
+	const start = conn.call('netui.devices', 'update', { mac: MAC });
+	if (start?.error)
+		return { state: 'refused', error: start.error };
+	let job;
+	for (let i = 0; i < 60; i++) {
+		sh('sleep 1');
+		job = conn.call('netui.devices', 'list')?.devices?.[0]?.update;
+		if (job && job.state != 'running')
+			break;
+	}
+	return job ?? { state: 'none' };
+}
+
+r = update();
+check(r.state == 'done' && r.from == '0.0.1-r1' && r.version == '9.9.9-r1', 'the gateway updates netui-agent on the access point', r.error ?? r.state);
+check(length(given()) == 64 && given() == trim(readfile('/shared/package') ?? ''), 'with the package from the download site, as it is there');
+check(match(readfile(HOSTKEY) ?? '', /^ssh-[a-z0-9-]+ AAAA/), 'and keeps the SSH host key it met');
+r = update();
+check(r.state == 'done' && r.from == '9.9.9-r1' && r.version == '9.9.9-r1' && !length(given()),
+	'the next update signs in to the same host key, and installs nothing: the site has nothing newer', r.error ?? r.state);
+check(ap('older'), '(the access point runs an older netui-agent again)');
+
+check(ap('badsum'), '(the download site has another package than its checksums name)');
+r = update();
+check(r.state == 'failed' && match(r.error, /checksum/) && !length(given()), 'a package that does not match its checksum is not installed', r.error ?? r.state);
+check(ap('goodsum'), '(the download site is right again)');
+
+registry({ root_password: 'not-its-password' });
+r = update();
+check(r.state == 'failed' && match(r.error, /refused the root password/) && !length(given()), 'a password the access point refuses is said so', r.error ?? r.state);
+registry({ monitor: true });
+r = update();
+check(r.state == 'refused' && match(r.error, /monitored only/), 'a monitored access point is not updated', r.error ?? r.state);
+registry({ key: 'another-key-1234567890abcdefghijk' });
+r = update();
+check(r.state == 'refused' && match(r.error, /did not answer as itself/), 'nor a device that does not prove it is the access point', r.error ?? r.state);
+registry();
+
+check(ap('rekey'), '(the access point has another SSH host key)');
+r = update();
+check(r.state == 'failed' && match(r.error, /SSH host key/) && !length(given()), 'a device with another SSH host key does not get the password', r.error ?? r.state);
+unlink(HOSTKEY);
+r = update();
+check(r.state == 'done' && length(given()) == 64, 'until the old key is forgotten (forget and adopt again)', r.error ?? r.state);
+check(ap('older'), '(the access point runs an older netui-agent again)');
+sh(`rm /shared/installed; true`);
+writefile('/etc/netui/downloads', `http://${ip}/none`);
+r = update();
+check(r.state == 'failed' && match(r.error, /could not download netui-agent from http/), 'a download site that does not answer is named', r.error ?? r.state);
 
 printf('\n%s\n', failed ? `${failed} failed` : 'all passed');
 exit(failed ? 1 : 0);

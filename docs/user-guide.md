@@ -754,6 +754,20 @@ If `df /overlay` shows at least 300 KB free, type
 browser (not the router) asks GitHub once a day; switch that off under **Check
 for updates automatically**, and use **Check Now** instead.
 
+**Updating your access points.** Each access point runs a small helper,
+netui-agent, that should be as new as netui on the main router. After you
+update netui, the **Devices** page tells you which access points run an older
+one. Click **Update netui-agent**: the main router signs in to each of them
+and installs the newest one, in about a minute, and their WiFi stays on. An
+access point you only monitor is not yours to change from here: update
+netui-agent on it the way you installed it.
+
+Do this before you update the main router's firmware. Newer OpenWrt releases
+no longer accept the certificate an older netui-agent (before 0.7.0) makes,
+and the main router then loses its connection to that access point; the
+firmware update reminds you. If it happened anyway, **Update netui-agent**
+still works: it does not need that connection.
+
 **Backups.** **Settings → System → Backup → Download** saves every setting in
 one file. Do this before big changes, and keep the file somewhere safe: it
 contains your WiFi passwords. **Restore…** puts a backup back; the router

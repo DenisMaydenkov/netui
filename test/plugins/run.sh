@@ -7,6 +7,8 @@ SRC=${1:-/src}
 mkdir -p /var/run/ubus /var/lock /usr/share/ucode/netui /etc/netui
 cp "$SRC"/openwrt/files/usr/share/rpcd/ucode/* /usr/share/rpcd/ucode/
 cp "$SRC"/openwrt/files/usr/share/ucode/netui/* /usr/share/ucode/netui/
+mkdir -p /usr/share/netui
+cp "$SRC"/openwrt/files/usr/share/netui/* /usr/share/netui/
 cp "$SRC"/openwrt/files/usr/share/rpcd/acl.d/netui.json /usr/share/rpcd/acl.d/
 # The access point's agent too (its monitor-only adoption is checked here).
 sed -e 's/@VERSION@/0.0.0-test/' "$SRC"/openwrt/agent/files/usr/share/rpcd/ucode/netui-agent >/usr/share/rpcd/ucode/netui-agent

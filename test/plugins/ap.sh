@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs inside a second OpenWrt rootfs container (scripts/test-plugins.sh): an
 # access point for the gateway's relay to reach (test/plugins/relay.uc). A
-# real ubusd, rpcd with netui-agent and uhttpd, set up as adoption leaves
-# them. The gateway's container asks for changes on this side by name through
+# real ubusd, rpcd with netui-agent, uhttpd and an SSH server, set up as
+# adoption leaves them. The gateway's container asks for changes on this side by name through
 # /shared/todo.
 set -e
 SRC=${1:-/src}
@@ -41,6 +41,44 @@ UCI
 printf '{"gateway":"02:4e:55:00:00:fe","username":"netui_gw","key":"%s"}\n' "$KEY" >/etc/netui-agent/adopted.json
 rm -f /etc/uhttpd.crt /etc/uhttpd.key
 
+# For the gateway's update of netui-agent (it signs in over SSH as root): an
+# SSH server, a root password, a download site with a package to install (the
+# web server's /dl), and a stand-in for the package manager that notes what it
+# was given instead of installing it.
+mkdir -p /etc/dropbear /www/dl
+printf 'ap-root-password\nap-root-password\n' | passwd root >/dev/null 2>&1
+sshd() {
+	[ -f /var/run/dropbear.pid ] && kill "$(cat /var/run/dropbear.pid)" 2>/dev/null
+	rm -f /etc/dropbear/dropbear_ed25519_host_key
+	dropbearkey -t ed25519 -f /etc/dropbear/dropbear_ed25519_host_key >/dev/null 2>&1
+	sleep 1
+	dropbear -p 22 -r /etc/dropbear/dropbear_ed25519_host_key -P /var/run/dropbear.pid
+}
+sshd
+site() {
+	echo "netui-agent, as far as this test goes: $1" >/www/dl/netui-agent.apk
+	cp /www/dl/netui-agent.apk /www/dl/netui-agent.ipk
+	(cd /www/dl && sha256sum netui-agent.apk netui-agent.ipk >SHA256SUMS)
+	echo 9.9.9-r1 >/www/dl/VERSION
+	sha256sum /www/dl/netui-agent.apk | cut -d' ' -f1 >/shared/package
+}
+site one
+echo 0.0.1-r1 >/etc/netui-agent/version
+cat >"$(command -v apk || command -v opkg)" <<'PM'
+#!/bin/sh
+case "$1 $2" in
+	'list -I') echo "netui-agent-$(cat /etc/netui-agent/version) noarch {/src/openwrt} (MIT) [installed]" ;;
+	'list-installed netui-agent') echo "netui-agent - $(cat /etc/netui-agent/version)" ;;
+	'add --allow-untrusted') f=$3 ;;
+	install\ *) f=$2 ;;
+	*) exit 1 ;;
+esac
+if [ -n "$f" ]; then
+	sha256sum "$f" | cut -d' ' -f1 >/shared/installed
+	echo 9.9.9-r1 >/etc/netui-agent/version
+fi
+PM
+
 ubusd &
 sleep 1
 rpcd &
@@ -75,8 +113,15 @@ while :; do
 			replaced)
 				cert -addext "subjectAltName=DNS:$IP" -addext "subjectAltName=DNS:0x$HEX"
 				;;
+			# Another SSH host key than the gateway kept.
+			rekey) sshd ;;
+			# A download site whose package is not the one its checksums name.
+			badsum) echo more >>/www/dl/netui-agent.apk; echo more >>/www/dl/netui-agent.ipk ;;
+			goodsum) site two ;;
+			# The access point runs an older netui-agent than the site has, again.
+			older) echo 0.0.1-r1 >/etc/netui-agent/version ;;
 		esac
-		/etc/init.d/uhttpd restart
+		case "$todo" in legacy | stuck | replaced) /etc/init.d/uhttpd restart ;; esac
 		sleep 1
 		echo "$todo" >/shared/done
 	fi
