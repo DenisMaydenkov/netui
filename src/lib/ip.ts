@@ -95,15 +95,24 @@ export function ipv4Scope(ip: string): 'public' | 'private' | 'cgnat' | null {
  * IPv4; unique local and link-local for IPv6. Anything unreadable is not.
  */
 export function isPrivateRange(value: string): boolean {
-  const [addr = '', len] = value.trim().split('/');
+  const parts = value.trim().split('/');
+  if (parts.length > 2) return false;
+  const [addr = '', len] = parts;
+  if (len !== undefined && !/^\d{1,3}$/.test(len)) return false;
   if (isIPv4(addr)) {
     const prefix = len === undefined ? 32 : Number(len);
+    if (prefix > 32) return false;
     const priv = [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16], ['100.64.0.0', 10], ['127.0.0.0', 8]] as const;
-    return priv.some(([n, p]) => prefix >= p && prefix <= 32 && inSubnet(addr, n, p));
+    return priv.some(([n, p]) => prefix >= p && inSubnet(addr, n, p));
   }
-  if (!/^[0-9a-f:]*:[0-9a-f:.]*$/i.test(addr)) return false;
+  // IPv6: eight groups, or fewer around one "::"; each 1-4 hex digits.
+  const halves = addr.toLowerCase().split('::');
+  if (halves.length > 2) return false;
+  const groups = halves.map((h) => (h ? h.split(':') : []));
+  const count = groups.flat().length;
+  if (groups.flat().some((g) => !/^[0-9a-f]{1,4}$/.test(g)) || (halves.length === 1 ? count !== 8 : count > 7)) return false;
   const prefix = len === undefined ? 128 : Number(len);
-  const first = addr.startsWith('::') ? 0 : parseInt(addr.split(':')[0]!, 16);
-  if (Number.isNaN(first) || !(prefix <= 128)) return false;
+  if (prefix > 128) return false;
+  const first = parseInt(groups[0]![0] ?? '0', 16);
   return ((first & 0xfe00) === 0xfc00 && prefix >= 7) || ((first & 0xffc0) === 0xfe80 && prefix >= 10);
 }

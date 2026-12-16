@@ -170,7 +170,7 @@ function RouterAccess({ fw, network }: { fw: UciConfig; network?: UciConfig }) {
         hint="IPv4 only. IPv6 ping stays on: IPv6 needs ICMPv6."
         checked={!!ping?.enabled}
         disabled={apply.busy}
-        onChange={(on) => void apply.start(pingOps(fw, on), PLAN)}
+        onChange={(on) => void apply.start(pingOps(fw, on, network), PLAN)}
       />
       <h3 class="pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Other Rules Opening the Router to the Internet</h3>
       {others.length === 0 ? (

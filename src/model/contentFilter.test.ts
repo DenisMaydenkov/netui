@@ -3,7 +3,7 @@ import { wrxFixtures } from '../../test/fixtures';
 import { FakeRouter, stageOn } from '../../test/fakeRouter';
 import type { Subnet } from './network';
 import { filterOps, normalizeFilters } from './contentFilter';
-import { filterForceDnsOps, forceDnsOps, readForceDns } from './forceDns';
+import { filterForceDnsOps, forceDnsOps, forceDnsZones, readForceDns } from './forceDns';
 import { normalizeTrafficRules } from './trafficRules';
 import { policyMatrix } from './policy';
 
@@ -161,6 +161,19 @@ describe('content filtering', () => {
     expect(read(r)[0]!.rules).toHaveLength(1);
   });
 
+  it('counts only the ways out the filtered network can use', () => {
+    const r = router();
+    r.handle('uci', 'add', { config: 'firewall', type: 'zone', name: 'vpn_zone', values: { name: 'vpnclient', network: ['vpnclient'], input: 'REJECT', forward: 'REJECT', masq: '1' } });
+    r.handle('uci', 'add', { config: 'firewall', type: 'forwarding', name: 'lan_vpn', values: { src: 'lan', dest: 'vpnclient' } });
+    const [, iot] = read(r);
+    const ops = filterOps(iot!, 'family', ctx(r));
+    expect(ops.flatMap((o) => (o.op === 'add' ? [o.values.dest] : []))).toEqual(['wan']);
+    stageOn(r, ops);
+    expect(read(r)[1]).toMatchObject({ level: 'family', incomplete: false, uncovered: [] });
+    // The LAN does use it: both.
+    expect(filterOps(read(r)[0]!, 'family', ctx(r)).filter((o) => o.op === 'add')).toHaveLength(2);
+  });
+
   it('flags a half-applied filter', () => {
     const r = router();
     r.configs.dhcp!.iot!.dhcp_option = ['6,1.1.1.2,1.0.0.2'];
@@ -214,6 +227,17 @@ describe('content filtering', () => {
     // The last one in the zone: on again.
     stageOn(r, filterOps(read(r)[1]!, 'none', ctx(r)));
     expect(filterForceDnsOps(ctx(r).fw, 'lan', false)).toEqual([{ op: 'unset', config: 'firewall', section: 'netui_dns_lan', options: ['enabled'] }]);
+  });
+
+  it('never sends DNS from a VPN service zone to the router, whatever that zone forwards to', () => {
+    const r = router();
+    r.handle('uci', 'add', { config: 'firewall', type: 'zone', name: 'vpn_zone', values: { name: 'vpn', network: ['wgvpn'], input: 'REJECT', forward: 'REJECT', masq: '1' } });
+    r.handle('uci', 'add', { config: 'firewall', type: 'forwarding', name: 'vpn_wan', values: { src: 'vpn', dest: 'wan' } });
+    const network = { ...r.current('network')!, wgvpn: { '.name': 'wgvpn', '.type': 'interface', '.anonymous': false, '.index': 900, proto: 'wireguard' }, p: { '.name': 'p', '.type': 'wireguard_wgvpn', '.anonymous': true, '.index': 901, allowed_ips: ['0.0.0.0/0'] } } as never;
+    const fw = r.current('firewall')!;
+    expect(forceDnsZones(fw, network)).not.toContain('vpn');
+    const ops = forceDnsOps(fw, true, undefined, network);
+    expect(ops.some((o) => o.op === 'add' && o.values.src === 'vpn')).toBe(false);
   });
 
   it('cannot filter a network without DHCP', () => {

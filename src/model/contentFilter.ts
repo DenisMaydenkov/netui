@@ -19,10 +19,10 @@
 // Every other dhcp_option entry is kept in place.
 
 import type { UciConfig, UciValue } from '../api/types';
-import { diffSection, list, sectionsOfType, str, type UciOp } from '../api/uci';
+import { bool, diffSection, list, sectionsOfType, str, type UciOp } from '../api/uci';
 import { findDhcpOption, setDhcpOption } from './dns';
 import type { Subnet } from './network';
-import { zoneList, zoneOfNetwork } from './policy';
+import { policyMatrix, zoneList, zoneOfNetwork } from './policy';
 
 export type FilterLevel = 'none' | 'malware' | 'family';
 
@@ -67,20 +67,26 @@ function levelFromRule(dest: string[]): FilterLevel {
   return LEVELS.find((l) => dest.includes(`!${RESOLVERS[l].v4[0]}`)) ?? 'none';
 }
 
-/** The zones that lead to the internet, the one called wan first. */
-function waysOut(fw: UciConfig, network: UciConfig | undefined): string[] {
-  const names = zoneList(fw, network)
-    .filter((z) => z.internet)
-    .map((z) => z.name);
-  return names.length ? [...names.filter((n) => n === 'wan'), ...names.filter((n) => n !== 'wan')] : ['wan'];
+/**
+ * The zones the filtered network's DNS can leave through: internet zones its
+ * zone may forward to (a forwarding, or the default forward policy), the one
+ * called wan first. A VPN service only the LAN uses is no way out for the IoT
+ * network. With none (or no zone), the first internet zone, as before.
+ */
+function waysOut(fw: UciConfig, network: UciConfig | undefined, zone: string | undefined): string[] {
+  const inet = zoneList(fw, network).filter((z) => z.internet).map((z) => z.name);
+  const sorted = [...inet.filter((n) => n === 'wan'), ...inet.filter((n) => n !== 'wan')];
+  const m = zone ? policyMatrix(fw, undefined, network) : undefined;
+  const open = m ? sorted.filter((z) => z !== zone && m.cell(zone!, z).verdict === 'allow') : [];
+  return open.length ? open : sorted.slice(0, 1).concat(sorted.length ? [] : ['wan']);
 }
 
 /** `network` (the network config) tells a VPN server's zone from a way out; without it the firewall config alone decides. */
 export function normalizeFilters(networks: string[], dhcp: UciConfig, fw: UciConfig, netConfig?: UciConfig): NetworkFilter[] {
   const pools = sectionsOfType(dhcp, 'dhcp');
   const rules = sectionsOfType(fw, 'rule');
-  const out = waysOut(fw, netConfig);
   return networks.map((network) => {
+    const out = waysOut(fw, netConfig, zoneOfNetwork(fw, network)?.name);
     const pool = pools.find((p) => str(p.interface) === network);
     const opts = list(pool?.dhcp_option);
     const mine = rules.filter((r) => str(r.name) === `${FILTER_PREFIX}${network}`);
@@ -89,7 +95,7 @@ export function normalizeFilters(networks: string[], dhcp: UciConfig, fw: UciCon
     // Every rule has to be for the same level: one left at another level is a hole.
     const levels = new Set(mine.map((r) => levelFromRule(list(r.dest_ip))));
     const fromRule = levels.size === 1 ? [...levels][0]! : 'none';
-    const live = mine.filter((r) => str(r.enabled) !== '0');
+    const live = mine.filter((r) => bool(r.enabled, true));
     const dests = new Set(live.map((r) => str(r.dest)));
     const uncovered = !mine.length || dests.has('*') ? [] : out.filter((z) => !dests.has(z));
     const v6 = list(pool?.dns);
@@ -122,7 +128,7 @@ export function filterRules(level: Level, f: NetworkFilter, ctx: { fw: UciConfig
   // the rule IPv4-only: leave out the IPv6 exceptions fw4 could not pair.
   const shared = !!zone && zone.networks.length > 1 && !!subnet;
   const allowed = [...RESOLVERS[level].v4, ...(shared ? [] : RESOLVERS[level].v6)];
-  return waysOut(ctx.fw, ctx.network).map((dest) => ({
+  return waysOut(ctx.fw, ctx.network, zone?.name).map((dest) => ({
     name: `${FILTER_PREFIX}${f.network}`,
     src: f.zone ?? '',
     src_ip: shared ? `${subnet!.address}/${subnet!.prefix}` : '',

@@ -6,7 +6,7 @@
 
 import type { InterfaceDump, UciConfig, UciSection } from '../api/types';
 import { HIDDEN_VALUE, bool, diffSection, list, sectionsOfType, str, type UciOp } from '../api/uci';
-import { inSubnet, parseCidr } from '../lib/ip';
+import { inSubnet, isPrivateRange, parseCidr } from '../lib/ip';
 import { networkLabel } from './network';
 import { cellOps, policyMatrix, ROUTER, wanInputRules, zoneList } from './policy';
 import { readOffload } from './offload';
@@ -108,36 +108,61 @@ function portsIn(spec: string): [number, number][] {
 // ---------------------------------------------------------------------------
 // Firewall
 
-/** A zone's policy the way fw4 reads it: its own, else the firewall's default. */
-function zonePolicy(fw: UciConfig, zone: UciSection, what: 'input' | 'forward'): { verdict: string; own: boolean } {
-  const own = str(zone[what]);
-  return { verdict: (own ?? str(sectionsOfType(fw, 'defaults')[0]?.[what]) ?? 'DROP').toUpperCase(), own: own !== undefined };
+/**
+ * Whether a policy name is Accept the way fw4 reads it: any prefix of the
+ * name ("ACC"), a zone's own value else the firewall's default.
+ */
+function accepts(own: string | undefined, fallback: string | undefined): boolean {
+  const p = (own ?? fallback ?? 'DROP').toUpperCase();
+  return p !== '' && 'ACCEPT'.startsWith(p);
 }
 
 function internetOpen(fw: UciConfig, network?: UciConfig): Check {
   const findings: Finding[] = [];
-  for (const z of zoneList(fw, network).filter((z) => z.internet)) {
+  const defaults = sectionsOfType(fw, 'defaults')[0];
+  const zones = zoneList(fw, network);
+  const local = zones.filter((z) => !z.internet);
+  const m = policyMatrix(fw, undefined, network);
+  for (const z of zones.filter((z) => z.internet)) {
     const s = fw[z.section]!;
-    const input = zonePolicy(fw, s, 'input');
-    if (input.verdict === 'ACCEPT') {
+    if (accepts(str(s.input), str(defaults?.input))) {
+      const own = str(s.input) !== undefined;
       findings.push({
         id: `wan-input:${z.name}`,
         severity: 'risk',
         title: 'The router accepts connections from the internet',
-        detail: `${input.own ? `The ${z.name} zone's input policy is Accept` : `The ${z.name} zone has no input policy of its own and takes the firewall's default, Accept`}, so every service on the router (sign-in pages, ssh, DNS) answers anyone on the internet.`,
+        detail: `${own ? `The ${z.name} zone's input policy is Accept` : `The ${z.name} zone has no input policy of its own and takes the firewall's default, Accept`}, so every service on the router (sign-in pages, ssh, DNS) answers anyone on the internet.`,
         fix: { label: 'Block', ops: diffSection('firewall', z.section, s, { input: 'REJECT' }) },
       });
     }
-    const forward = zonePolicy(fw, s, 'forward');
-    if (forward.verdict === 'ACCEPT') {
-      findings.push({
-        id: `wan-forward:${z.name}`,
-        severity: 'risk',
-        title: 'Traffic from the internet can reach your devices',
-        detail: `${forward.own ? `The ${z.name} zone's forward policy is Accept` : `The ${z.name} zone has no forward policy of its own and takes the firewall's default, Accept`}: connections from the internet are passed on to devices without a port forward.`,
-        fix: { label: 'Block', ops: diffSection('firewall', z.section, s, { forward: 'REJECT' }) },
-      });
-    }
+    // A zone's own forward policy covers traffic back out to the same zone only:
+    // from the internet to a network, a forwarding decides, else the firewall's
+    // default forward policy (fw4 jumps to <policy>_to_<zone>, which matches the
+    // zone's own interfaces).
+    const open = local.map((l) => ({ l, c: m.cell(z.name, l.name) })).filter((x) => x.c.verdict === 'allow');
+    if (!open.length) continue;
+    const names = open.map((x) => networkLabel(x.l.networks[0] ?? x.l.name)).join(', ');
+    const byDefault = open.some((x) => x.c.via === 'default');
+    findings.push({
+      id: `wan-forward:${z.name}`,
+      severity: 'risk',
+      title: 'Traffic from the internet can reach your devices',
+      detail: byDefault
+        ? `The firewall's default forward policy is Accept, and the ${z.name} zone has no forwarding that says otherwise: connections from the internet are passed on to ${names} without a port forward. Set the firewall's default forward policy to Reject (in LuCI, under Firewall); networks then reach only where a forwarding allows.`
+        : `A forwarding from the ${z.name} zone passes connections from the internet on to ${names} without a port forward.`,
+      // The default covers every pair of networks: changing it is not a one-click fix.
+      ...(byDefault
+        ? { link: { href: '/settings/security', label: 'Policies' } }
+        : {
+            fix: {
+              label: 'Block',
+              // The matrix locks cells from the internet: the forwardings go here.
+              ops: sectionsOfType(fw, 'forwarding')
+                .filter((f) => str(f.src) === z.name && open.some((x) => x.l.name === str(f.dest)))
+                .map((f): UciOp => ({ op: 'delete', config: 'firewall', section: f['.name'] })),
+            },
+          }),
+    });
   }
   return { id: 'wan-zone', label: 'The router and your devices are closed to the internet', findings };
 }
@@ -178,6 +203,10 @@ function internetServices(fw: UciConfig, network?: UciConfig, ifaces?: Interface
   // fix: a network whose own policy refuses the router may depend on it.
   for (const s of sectionsOfType(fw, 'rule')) {
     if (str(s.src) !== '*' || s.dest || !isAccept(s)) continue;
+    // Only from some devices: a MAC address never arrives from the internet;
+    // private source addresses do not either; a set could hold anything.
+    const from = list(s.src_ip);
+    if (s.src_mac !== undefined || s.ipset !== undefined || (from.length && from.every((a) => !a.startsWith('!') && isPrivateRange(a)))) continue;
     const ports = list(s.dest_port).join(' ');
     const what = sensitive(list(s.proto).length ? list(s.proto).join(' ').split(' ') : ['tcp', 'udp'], ports);
     if (!what.length) continue;
@@ -215,22 +244,34 @@ const looksGuest = (name: string, networks: string[]) => /guest/i.test(name) || 
 /**
  * A rule that refuses everything from one zone to the whole of the given
  * subnets (IPv4): how a guest network is kept off a LAN it goes out through.
+ * Only rules with nothing that narrows them count (no negated addresses, no
+ * options but these), and only when no rule letting that zone in comes first.
+ * IPv6 is not looked at.
  */
+const PLAIN = new Set(['name', 'src', 'dest', 'dest_ip', 'proto', 'target', 'enabled', 'family']);
 function refusesSubnets(fw: UciConfig, src: string, dest: string, subnets: { address: string; prefix: number }[]): boolean {
   if (!subnets.length) return false;
-  const ranges = sectionsOfType(fw, 'rule')
-    .filter((r) => bool(r.enabled, true) && str(r.src) === src && (str(r.dest) === dest || str(r.dest) === '*'))
-    .filter((r) => ['REJECT', 'DROP'].includes((str(r.target) ?? '').toUpperCase()))
-    // Nothing that narrows it: every port (a rule without a protocol is for TCP
-    // and UDP), from every device, at all times.
-    .filter((r) => {
-      const proto = list(r.proto).join(' ').split(' ').sort().join(' ');
-      const limits = ['src_ip', 'src_mac', 'src_port', 'dest_port', 'icmp_type', 'ipset', 'limit', 'mark', 'start_time', 'stop_time', 'start_date', 'stop_date', 'weekdays', 'monthdays'];
-      return ['', 'all', 'tcp udp'].includes(proto) && limits.every((k) => r[k] === undefined) && str(r.family) !== 'ipv6';
-    })
-    .flatMap((r) => list(r.dest_ip))
-    .map((a) => parseCidr(a.includes('/') ? a : `${a}/32`))
-    .filter((c): c is { address: string; prefix: number } => !!c);
+  const rules = sectionsOfType(fw, 'rule').filter((r) => bool(r.enabled, true) && [src, '*'].includes(str(r.src) ?? '') && [dest, '*'].includes(str(r.dest) ?? ''));
+  const ranges: { address: string; prefix: number }[] = [];
+  for (const r of rules) {
+    const target = (str(r.target) ?? '').toUpperCase();
+    // A rule letting it in comes first: fw4 takes the first match.
+    if (target === 'ACCEPT') break;
+    if (target !== 'REJECT' && target !== 'DROP') continue;
+    const proto = list(r.proto).join(' ').split(' ').sort().join(' ');
+    const addrs = list(r.dest_ip);
+    if (
+      !['', 'all', 'tcp udp'].includes(proto) ||
+      Object.keys(r).some((k) => !k.startsWith('.') && !PLAIN.has(k)) ||
+      str(r.family) === 'ipv6' ||
+      addrs.some((a) => a.startsWith('!'))
+    )
+      continue;
+    for (const a of addrs) {
+      const c = parseCidr(a.includes('/') ? a : `${a}/32`);
+      if (c) ranges.push(c);
+    }
+  }
   return subnets.every((n) => ranges.some((c) => c.prefix <= n.prefix && inSubnet(n.address, c.address, c.prefix)));
 }
 
@@ -265,7 +306,9 @@ function guestIsolation(fw: UciConfig, network?: UciConfig, ifaces?: InterfaceDu
         });
         continue;
       }
-      const ops = cellOps(c, 'block', fw);
+      // Until the live interfaces are known, netui cannot tell whether the router
+      // goes out through that network (an access point): no Block meanwhile.
+      const ops = ifaces ? cellOps(c, 'block', fw) : [];
       findings.push({
         id: `guest-zone:${g.name}>${other.name}`,
         severity: 'warn',

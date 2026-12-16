@@ -139,7 +139,8 @@ function reachOf(z: UciSection, network: UciConfig | undefined): 'internet' | 'p
     if (proto === 'wireguard') {
       tunnels++;
       const peers = sectionsOfType(network, `wireguard_${n}`).filter((p) => !bool(p.disabled, false));
-      if (peers.some((p) => list(p.allowed_ips).some((a) => !isPrivateRange(a)))) return 'internet';
+      // Also as one string with commas, as some guides write it.
+      if (peers.some((p) => list(p.allowed_ips).flatMap((a) => a.split(/[\s,]+/)).filter(Boolean).some((a) => !isPrivateRange(a)))) return 'internet';
     } else if (UPSTREAM_PROTO.test(proto) || (proto === 'static' && (str(iface?.gateway) || str(iface?.ip6gw)))) {
       return 'internet';
     }

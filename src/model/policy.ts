@@ -70,8 +70,8 @@ export function zoneOfNetwork(fw: UciConfig, network: string): Zone | undefined 
 }
 
 /** Name of the uplink zone fw4 rules should target for "the internet": the one called wan, else the first. */
-export function internetZone(fw: UciConfig): string {
-  const inet = zoneList(fw).filter((z) => z.internet);
+export function internetZone(fw: UciConfig, network?: UciConfig): string {
+  const inet = zoneList(fw, network).filter((z) => z.internet);
   return (inet.find((z) => z.name === 'wan' && z.networks.length) ?? inet[0])?.name ?? 'wan';
 }
 
@@ -246,8 +246,8 @@ export function pingRule(fw: UciConfig, network?: UciConfig): WanInputRule | und
   return s && wanInputRules(fw, network).find((r) => r.section === s['.name']);
 }
 
-export function pingOps(fw: UciConfig, on: boolean): UciOp[] {
-  const r = pingRule(fw);
+export function pingOps(fw: UciConfig, on: boolean, network?: UciConfig): UciOp[] {
+  const r = pingRule(fw, network);
   if (r) {
     if (r.enabled === on) return [];
     return on
@@ -260,7 +260,7 @@ export function pingOps(fw: UciConfig, on: boolean): UciOp[] {
       op: 'add',
       config: 'firewall',
       type: 'rule',
-      values: { name: 'Allow-Ping', src: internetZone(fw), proto: 'icmp', icmp_type: 'echo-request', family: 'ipv4', target: 'ACCEPT' },
+      values: { name: 'Allow-Ping', src: internetZone(fw, network), proto: 'icmp', icmp_type: 'echo-request', family: 'ipv4', target: 'ACCEPT' },
     },
   ];
 }

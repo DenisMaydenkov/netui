@@ -54,10 +54,32 @@ describe('runChecks', () => {
   it('flags an open internet zone and fixes it with REJECT', () => {
     const fw = values(wrxFirewall);
     fw.cfg03dc81!.input = 'ACCEPT';
+    // A zone's own forward policy covers traffic back out to that zone only (fw4's
+    // accept_to_wan matches the WAN's own interfaces): nothing reaches the LAN by it.
     fw.cfg03dc81!.forward = 'ACCEPT';
     const i = input({ firewall: fw });
-    expect(ids(i)).toEqual(['wan-input:wan', 'wan-forward:wan']);
+    expect(ids(i)).toEqual(['wan-input:wan']);
     expect(find(i, 'wan-input:wan')!.fix!.ops).toEqual([{ op: 'set', config: 'firewall', section: 'cfg03dc81', values: { input: 'REJECT' } }]);
+    // fw4 takes a prefix of the name.
+    fw.cfg03dc81!.input = 'acc';
+    expect(ids(input({ firewall: fw }))).toEqual(['wan-input:wan']);
+  });
+
+  it('finds the internet reaching the LAN by the default forward policy or a forwarding', () => {
+    const fw = values(wrxFirewall);
+    fw.cfg01e63d!.forward = 'ACCEPT';
+    const byDefault = find(input({ firewall: fw }), 'wan-forward:wan')!;
+    expect(byDefault.detail).toMatch(/default forward policy is Accept.*on to LAN/);
+    // Changing the default changes every pair of networks: no one-click fix.
+    expect(byDefault.fix).toBeUndefined();
+    expect(byDefault.link).toEqual({ href: '/settings/security', label: 'Policies' });
+    // The zone's own forward policy does not help: the finding stays.
+    fw.cfg03dc81!.forward = 'REJECT';
+    expect(ids(input({ firewall: fw }))).toEqual(['wan-forward:wan']);
+
+    const fwd = values(wrxFirewall);
+    fwd.in = section('in', 'forwarding', { src: 'wan', dest: 'lan' });
+    expect(find(input({ firewall: fwd }), 'wan-forward:wan')!.fix!.ops).toEqual([{ op: 'delete', config: 'firewall', section: 'in' }]);
   });
 
   it('does not treat a masquerading VPN server zone as the internet (its devices go out through the WAN)', () => {
@@ -95,6 +117,17 @@ describe('runChecks', () => {
     expect(ids(i)).toEqual(['wan-input:wan']);
     expect(find(i, 'wan-input:wan')!.detail).toMatch(/no input policy of its own and takes the firewall's default, Accept/);
     expect(find(i, 'wan-input:wan')!.fix!.ops).toEqual([{ op: 'set', config: 'firewall', section: 'cfg03dc81', values: { input: 'REJECT' } }]);
+  });
+
+  it('leaves out a rule for any zone that only some devices on the inside match', () => {
+    const fw = values(wrxFirewall);
+    fw.a = section('a', 'rule', { name: 'from my laptop', src: '*', src_ip: '192.168.1.10', proto: 'tcp', dest_port: '22', target: 'ACCEPT' });
+    fw.b = section('b', 'rule', { name: 'by MAC', src: '*', src_mac: 'aa:bb:cc:dd:ee:ff', proto: 'tcp', dest_port: '22', target: 'ACCEPT' });
+    expect(ids(input({ firewall: fw }))).toEqual([]);
+    // A public source address, or "all but", is still the internet.
+    fw.c = section('c', 'rule', { name: 'from work', src: '*', src_ip: '203.0.113.9', proto: 'tcp', dest_port: '22', target: 'ACCEPT' });
+    fw.d = section('d', 'rule', { name: 'all but one', src: '*', src_ip: '!192.168.1.10', proto: 'tcp', dest_port: '22', target: 'ACCEPT' });
+    expect(ids(input({ firewall: fw }))).toEqual(['any-rule:c', 'any-rule:d']);
   });
 
   it('finds a rule for any zone that opens ssh on the router, without a one-click fix', () => {
@@ -144,6 +177,21 @@ describe('runChecks', () => {
     fw.keep!.dest_ip = ['192.168.0.0/16'];
     fw.keep!.dest_port = '80';
     expect(ids(input({ firewall: fw, ifaces }))).toEqual(['guest-zone:guest>lan']);
+    // A rule that leaves an address out, comes after one letting guests in, or is narrowed otherwise does not keep them apart.
+    fw.keep!.dest_ip = ['192.168.0.0/16', '!192.168.0.10'];
+    delete fw.keep!.dest_port;
+    expect(ids(input({ firewall: fw, ifaces }))).toEqual(['guest-zone:guest>lan']);
+    fw.keep!.dest_ip = ['192.168.0.0/16'];
+    expect(ids(input({ firewall: fw, ifaces }))).toEqual([]);
+    const { keep, ...rest } = fw;
+    const before = { ...rest, nas: section('nas', 'rule', { name: 'guests to the printer', src: 'guest', dest: 'lan', proto: 'tcp', dest_port: '631', target: 'ACCEPT' }), keep: keep! };
+    before.keep!['.index'] = 100;
+    expect(ids(input({ firewall: before, ifaces }))).toEqual(['guest-zone:guest>lan']);
+    fw.keep!.device = 'br-guest';
+    expect(ids(input({ firewall: fw, ifaces }))).toEqual(['guest-zone:guest>lan']);
+    // Until the live interfaces are known, no Block: it could be an access point.
+    delete fw.keep;
+    expect(find(input({ firewall: fw }), 'guest-zone:guest>lan')!.fix).toBeUndefined();
     // A router that goes out through its WAN keeps the one-click fix.
     delete fw.keep;
     const routed = { interface: [iface('wan', '203.0.113.7', true), iface('lan', '192.168.1.1', false)] } as never;
@@ -222,7 +270,8 @@ describe('runChecks', () => {
     fw.gz = section('gz', 'zone', { name: 'guest', network: ['guest'], input: 'ACCEPT', output: 'ACCEPT', forward: 'REJECT' });
     fw.gf = section('gf', 'forwarding', { src: 'guest', dest: 'lan' });
     fw.gw = section('gw', 'forwarding', { src: 'guest', dest: 'wan' });
-    const i = input({ firewall: fw });
+    const iface = (name: string, route: boolean) => ({ interface: name, up: true, route: route ? [{ target: '0.0.0.0', mask: 0 }] : [] });
+    const i = input({ firewall: fw, ifaces: { interface: [iface('wan', true), iface('lan', false)] } as never });
     expect(ids(i)).toEqual(['guest-zone:guest>lan', 'guest-router:guest']);
     expect(find(i, 'guest-zone:guest>lan')!.fix!.ops).toEqual([{ op: 'delete', config: 'firewall', section: 'gf' }]);
     // Blocking router access keeps DHCP and DNS.
