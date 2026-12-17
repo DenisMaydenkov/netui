@@ -20,6 +20,11 @@ const STORAGE_KEY = 'netui.locale';
 let RU: Record<string, string> = {};
 let PATTERNS: Rule[] = [];
 let dictLoaded = false;
+// Translating a row of a live table used to re-run every pattern for every
+// mutation; keep results by source string, bounded so uptime/rate strings
+// cannot grow it without limit.
+const translated = new Map<string, string>();
+const TRANSLATION_CACHE_MAX = 4000;
 
 function readLocale(): Locale {
   try {
@@ -60,6 +65,8 @@ let unitsFn: ((s: string) => string) | null = null;
 function translateValue(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return raw;
+  const hit = translated.get(trimmed);
+  if (hit !== undefined) return hit === trimmed ? raw : raw.replace(trimmed, () => hit);
   let out = translateCore(trimmed);
   if (unitsFn) {
     // Units can also sit inside a translated sentence ("…: 912 Mbps down").
@@ -68,6 +75,11 @@ function translateValue(raw: string): string {
     const withUnits = unitsFn(out);
     if (withUnits !== out) out = withUnits;
   }
+  if (translated.size >= TRANSLATION_CACHE_MAX) {
+    const oldest = translated.keys().next().value;
+    if (oldest !== undefined) translated.delete(oldest);
+  }
+  translated.set(trimmed, out);
   // Function replacement: a translation may contain "$" characters.
   return out === trimmed ? raw : raw.replace(trimmed, () => out);
 }
@@ -191,6 +203,7 @@ export async function loadDictionary(): Promise<void> {
   RU = d.RU;
   unitsFn = p.units;
   PATTERNS = p.makePatterns(translateCore);
+  translated.clear();
   dictLoaded = true;
   translateDom();
   if (!observer) startI18n();
@@ -227,6 +240,7 @@ export function startI18n(): void {
 export function setLocale(next: Locale): void {
   if (next === locale) return;
   locale = next;
+  translated.clear();
   if (typeof document !== 'undefined') document.documentElement.lang = next;
   try {
     localStorage.setItem(STORAGE_KEY, next);

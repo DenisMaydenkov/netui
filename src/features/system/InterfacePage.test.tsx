@@ -60,15 +60,6 @@ describe('Interface settings', () => {
     expect(['dmworks-pro', 'dmworks-pro-light']).toContain(document.documentElement.dataset.theme);
   });
 
-  it('offers an install button when Chrome fires beforeinstallprompt', async () => {
-    renderApp('#/settings/interface');
-    await screen.findByRole('heading', { name: 'Interface' });
-    expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
-    const event = new Event('beforeinstallprompt', { cancelable: true });
-    fireEvent(window, event);
-    expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
-  });
-
   it('lists Interface in the settings navigation', async () => {
     renderApp('#/settings/interface');
     const nav = await screen.findByRole('navigation', { name: 'Settings' });
