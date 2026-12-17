@@ -101,10 +101,10 @@ function Hero() {
       class={cx(
         'grid items-center gap-6 rounded-lg border border-line px-6 py-5 shadow-card lg:col-span-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]',
         tone === 'bad'
-          ? 'bg-[linear-gradient(120deg,var(--bad-soft),var(--surface)_70%)]'
+          ? 'way-panel-bad'
           : tone === 'warn'
-            ? 'bg-[linear-gradient(120deg,var(--warn-soft),var(--surface)_70%)]'
-            : 'bg-[linear-gradient(120deg,var(--accent-soft),var(--live-soft)_55%,var(--surface))]',
+            ? 'way-panel-warn'
+            : 'way-panel-ok',
       )}
     >
       <div class="min-w-0">

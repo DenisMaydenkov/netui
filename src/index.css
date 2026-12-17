@@ -35,6 +35,10 @@
   --live-soft: #e6f7fa;
   /* End of the accent -> live gradient; DMWorks themes make it solid. */
   --accent-to: var(--live);
+  /* Status tint on the dashboard's internet panel. */
+  --way-bad-bg: linear-gradient(120deg, var(--bad-soft), var(--surface) 70%);
+  --way-warn-bg: linear-gradient(120deg, var(--warn-soft), var(--surface) 70%);
+  --way-ok-bg: linear-gradient(120deg, var(--accent-soft), var(--live-soft) 55%, var(--surface));
   --ok: #16a34a;
   --ok-soft: #e8f6ed;
   --warn: #d97706;
@@ -230,6 +234,17 @@
   --logo-mark: url(/logo-mono-dark.svg);
 }
 
+
+/* DMWorks keeps the internet panel a flat surface: no green/red tint. */
+:root[data-theme="dmworks"],
+:root[data-theme="dmworks-pro"],
+:root[data-theme="dmworks-light"],
+:root[data-theme="dmworks-pro-light"] {
+  --way-bad-bg: none;
+  --way-warn-bg: none;
+  --way-ok-bg: none;
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -287,6 +302,15 @@
     @apply bg-contain bg-center bg-no-repeat;
     background-image: var(--logo-mark);
   }
+  .way-panel-bad,
+  .way-panel-warn,
+  .way-panel-ok { background-color: var(--surface); }
+  .way-panel-bad,
+  .way-panel-warn,
+  .way-panel-ok { background-color: var(--surface); }
+  .way-panel-bad { background-image: var(--way-bad-bg); }
+  .way-panel-warn { background-image: var(--way-warn-bg); }
+  .way-panel-ok { background-image: var(--way-ok-bg); }
   .input {
     @apply h-9 w-full rounded-lg border border-line bg-surface px-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-faint hover:border-line-strong focus:border-accent focus:ring-3 focus:ring-accent-soft disabled:cursor-not-allowed disabled:bg-subtle disabled:text-muted;
   }
