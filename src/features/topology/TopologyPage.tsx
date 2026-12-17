@@ -452,7 +452,9 @@ export function TopologyPage() {
           <Spinner />
         </div>
       ) : (
-        <div class="overflow-x-auto pb-4">
+        // pt pairs with -mt: status dots on the beads poke above their box,
+        // and an overflow-x container would clip them without that padding.
+        <div class="-mt-2.5 overflow-x-auto pt-2.5 pb-4">
           <div ref={box} class="relative md:mx-auto md:w-max md:min-w-full">
             <svg class="pointer-events-none absolute inset-0 size-full overflow-visible" fill="none" stroke-width="2" aria-hidden="true">
               {wires.map((w) => (
