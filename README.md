@@ -760,3 +760,13 @@ endorsed by or sponsored by [OpenWrt](https://openwrt.org/) or any router or
 network equipment maker. *OpenWrt* is a registered trademark owned by
 Software Freedom Conservancy (SFC). All other product names are trademarks of
 their respective owners and are used only to describe compatibility.
+
+---
+
+## Русский язык (этот форк)
+
+Форк добавляет поддержку русского языка. Переключатель находится в меню аккаунта (аватар в правом верхнем углу) → **Language / Русский**.
+
+- По умолчанию остаётся английский; русский словарь загружается отдельным чанком только при выборе русского, поэтому размер начальной загрузки не увеличивается.
+- Словарь: `src/lib/ruDict.ts`, логика: `src/lib/i18n.ts`. Локализация применяется к уже отрисованным текстам и атрибутам `title`, `placeholder`, `aria-label`, `alt`, поэтому покрывает существующие компоненты без их переписывания.
+- Переводcoverage: ~510 строк интерфейса. Непереведённые строки остаются на английском.

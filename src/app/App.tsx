@@ -5,6 +5,7 @@ import { Redirect, Route, Router, Switch } from 'wouter-preact';
 import { useHashLocation } from 'wouter-preact/use-hash-location';
 import { getSession, onSessionExpired, signOut, type Session } from '../api/ubus';
 import { newBuildServed, reloadForUpdate, takeUpdateNotice } from '../lib/build';
+import { startI18n } from '../lib/i18n';
 import { browserDeps, completeHandoff, takeRollbackNotice, type ApplyDeps, type ApplyResult, type Handoff } from '../api/apply';
 import { confirm } from '../api/uci';
 import { historyRecord } from '../api/history';
@@ -214,6 +215,11 @@ export function App({ handoff, applyDeps = browserDeps }: { handoff?: Handoff; a
   const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(getSession);
   const [notice, setNotice] = useState<string | null>(() => takeRollbackNotice() ?? takeUpdateNotice());
+
+  useEffect(() => {
+    // Russian UI (when selected) is applied to the rendered DOM; English stays default.
+    startI18n();
+  }, []);
 
   useEffect(
     () =>

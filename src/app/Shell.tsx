@@ -5,6 +5,7 @@ import { useInterfaces, useSystemBoard } from '../api/queries';
 import { getSession } from '../api/ubus';
 import { NETUI_VERSION, useNetuiUpdate } from '../api/update';
 import { getTheme, setTheme, type Theme } from '../lib/theme';
+import { setLocale, t, translateDom, useLocale, type Locale } from '../lib/i18n';
 import { useWayOut } from '../model/wayOut';
 import {
   IconAccessPoint,
@@ -25,14 +26,14 @@ import { Search } from './Search';
 import { InsecureBanner } from './InsecureBanner';
 
 const NAV = [
-  { href: '/', label: 'Dashboard', icon: IconDashboard, match: (p: string) => p === '/' },
-  { href: '/topology', label: 'Topology', icon: IconTopology, match: (p: string) => p.startsWith('/topology') },
-  { href: '/devices', label: 'Devices', icon: IconAccessPoint, match: (p: string) => p.startsWith('/devices') },
-  { href: '/clients', label: 'Client Devices', icon: IconClients, match: (p: string) => p.startsWith('/clients') },
-  { href: '/people', label: 'People', icon: IconPeople, match: (p: string) => p.startsWith('/people') },
-  { href: '/insights', label: 'Insights', icon: IconInsights, match: (p: string) => p.startsWith('/insights') },
-  { href: '/logs', label: 'System Log', icon: IconLog, match: (p: string) => p.startsWith('/logs') },
-  { href: '/settings', label: 'Settings', icon: IconSettings, match: (p: string) => p.startsWith('/settings') },
+  { href: '/', label: t('Dashboard'), icon: IconDashboard, match: (p: string) => p === '/' },
+  { href: '/topology', label: t('Topology'), icon: IconTopology, match: (p: string) => p.startsWith('/topology') },
+  { href: '/devices', label: t('Devices'), icon: IconAccessPoint, match: (p: string) => p.startsWith('/devices') },
+  { href: '/clients', label: t('Client Devices'), icon: IconClients, match: (p: string) => p.startsWith('/clients') },
+  { href: '/people', label: t('People'), icon: IconPeople, match: (p: string) => p.startsWith('/people') },
+  { href: '/insights', label: t('Insights'), icon: IconInsights, match: (p: string) => p.startsWith('/insights') },
+  { href: '/logs', label: t('System Log'), icon: IconLog, match: (p: string) => p.startsWith('/logs') },
+  { href: '/settings', label: t('Settings'), icon: IconSettings, match: (p: string) => p.startsWith('/settings') },
 ];
 
 function RailLink({ href, label, active, children }: { href: string; label: string; active: boolean; children: ComponentChildren }) {
@@ -111,6 +112,7 @@ export function Shell({
   const board = useSystemBoard();
   const readOnly = !!getSession()?.readOnly;
   const [theme, chooseTheme] = useState<Theme>(getTheme);
+  const locale = useLocale();
   // The account menu is a <details>: on its own it stays open until its
   // avatar is clicked again. Close it on a click elsewhere and on Escape.
   const account = useRef<HTMLDetailsElement>(null);
@@ -218,6 +220,20 @@ export function Shell({
                     { value: 'system', label: 'System' },
                     { value: 'light', label: 'Light' },
                     { value: 'dark', label: 'Dark' },
+                  ]}
+                />
+              </div>
+              <div class="px-3 pt-1 pb-2">
+                <Segmented
+                  label="Language"
+                  value={locale}
+                  onChange={(next) => {
+                    setLocale(next as Locale);
+                    if (next !== 'en') translateDom();
+                  }}
+                  options={[
+                    { value: 'en', label: 'English' },
+                    { value: 'ru', label: 'Русский' },
                   ]}
                 />
               </div>
