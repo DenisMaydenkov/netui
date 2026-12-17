@@ -155,7 +155,7 @@
   --port-panel: #000000;
   --port-socket: #1c1c1c;
   --port-hole: #000000;
-  --logo: url(/logo-mono.svg);
+  --logo: url(/logo-big.svg);
   --logo-mark: url(/logo-mono.svg);
 }
 
@@ -189,7 +189,7 @@
   --port-panel: #171717;
   --port-socket: #202020;
   --port-hole: #0a0a0a;
-  --logo: url(/logo-mono.svg);
+  --logo: url(/logo-big.svg);
   --logo-mark: url(/logo-mono.svg);
 }
 
@@ -230,7 +230,7 @@
   --port-panel: #e2e2e2;
   --port-socket: #ffffff;
   --port-hole: #3d3d3d;
-  --logo: url(/logo-mono-dark.svg);
+  --logo: url(/logo-big-dark.svg);
   --logo-mark: url(/logo-mono-dark.svg);
 }
 
