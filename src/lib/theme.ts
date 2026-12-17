@@ -1,17 +1,48 @@
-// Light, dark, or whatever the system uses, plus the two DMWorks dark palettes
-// (amoled "dmworks" and "dmworks-pro"). The choice is kept per browser
+// The standard light/dark/system palette plus the DMWorks palettes, each with
+// its own System/Light/Dark choice. The choice is kept per browser
 // (localStorage) and applied as data-theme on <html>; index.css switches the
-// palette on it, and on the system setting when there is none.
+// palette on it. A "*"-system choice is resolved to a concrete palette here so
+// CSS needs only the six static token blocks.
 
-export type Theme = 'system' | 'light' | 'dark' | 'dmworks' | 'dmworks-pro';
+export type Theme =
+  | 'system'
+  | 'light'
+  | 'dark'
+  | 'dmworks'
+  | 'dmworks-light'
+  | 'dmworks-system'
+  | 'dmworks-pro'
+  | 'dmworks-pro-light'
+  | 'dmworks-pro-system';
 
-/** The three entries of the theme picker: the standard netui look and the two DMWorks palettes. */
 export type ThemeFamily = 'netui' | 'dmworks' | 'dmworks-pro';
+export type ThemeMode = 'system' | 'light' | 'dark';
 
 const KEY = 'netui.theme';
-/** Last System/Light/Dark choice, kept while a DMWorks theme is active. */
-const NETUI_KEY = 'netui.theme.netui';
+/** Last mode chosen inside each family, so switching families and back keeps it. */
+const MODE_KEY: Record<ThemeFamily, string> = {
+  netui: 'netui.theme.netui',
+  dmworks: 'netui.theme.dmworks',
+  'dmworks-pro': 'netui.theme.dmworks-pro',
+};
 const EVENT = 'netui-theme';
+
+const ALL: Theme[] = [
+  'system', 'light', 'dark', 'dmworks', 'dmworks-light', 'dmworks-system',
+  'dmworks-pro', 'dmworks-pro-light', 'dmworks-pro-system',
+];
+
+const FAMILY_MODES: Record<ThemeFamily, Record<ThemeMode, Theme>> = {
+  netui: { system: 'system', light: 'light', dark: 'dark' },
+  dmworks: { system: 'dmworks-system', light: 'dmworks-light', dark: 'dmworks' },
+  'dmworks-pro': { system: 'dmworks-pro-system', light: 'dmworks-pro-light', dark: 'dmworks-pro' },
+};
+
+const DEFAULT_MODE: Record<ThemeFamily, ThemeMode> = {
+  netui: 'system',
+  dmworks: 'dark',
+  'dmworks-pro': 'dark',
+};
 
 function stored(key: string): string | null {
   try {
@@ -23,19 +54,44 @@ function stored(key: string): string | null {
 
 export function getTheme(): Theme {
   const t = stored(KEY);
-  if (t === 'light' || t === 'dark' || t === 'dmworks' || t === 'dmworks-pro') return t;
-  return 'system';
+  return ALL.includes(t as Theme) ? (t as Theme) : 'system';
 }
 
-/** Which picker entry a theme belongs to. */
 export function themeFamily(t: Theme = getTheme()): ThemeFamily {
-  return t === 'dmworks' || t === 'dmworks-pro' ? t : 'netui';
+  if (t.startsWith('dmworks-pro')) return 'dmworks-pro';
+  if (t.startsWith('dmworks')) return 'dmworks';
+  return 'netui';
 }
 
-/** The standard theme's own choice (system, light or dark), remembered across DMWorks switches. */
+export function themeMode(t: Theme = getTheme()): ThemeMode {
+  if (t === 'system' || t.endsWith('-system')) return 'system';
+  if (t === 'light' || t.endsWith('-light')) return 'light';
+  return 'dark';
+}
+
+export function themeFor(family: ThemeFamily, mode: ThemeMode): Theme {
+  return FAMILY_MODES[family][mode];
+}
+
+/** The last System/Light/Dark choice inside one family. */
+export function getMode(family: ThemeFamily): ThemeMode {
+  const t = stored(MODE_KEY[family]);
+  return t === 'light' || t === 'dark' ? t : DEFAULT_MODE[family];
+}
+
+/** Kept for callers that only need the standard family's choice. */
 export function getNetuiTheme(): Theme {
-  const t = stored(NETUI_KEY);
-  return t === 'light' || t === 'dark' ? t : 'system';
+  const mode = getMode('netui');
+  return mode === 'light' || mode === 'dark' ? mode : 'system';
+}
+
+const systemDark = () => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+
+/** Resolve a "system" choice to the palette CSS actually uses. */
+function resolved(t: Theme): string {
+  if (t === 'dmworks-system') return systemDark() ? 'dmworks' : 'dmworks-light';
+  if (t === 'dmworks-pro-system') return systemDark() ? 'dmworks-pro' : 'dmworks-pro-light';
+  return t;
 }
 
 export function applyTheme(t: Theme = getTheme()): void {
@@ -44,7 +100,7 @@ export function applyTheme(t: Theme = getTheme()): void {
     delete root.dataset.theme;
     root.style.colorScheme = '';
   } else {
-    root.dataset.theme = t;
+    root.dataset.theme = resolved(t);
     // Native controls (selects, scrollbars) follow too.
     root.style.colorScheme = isDark(t) ? 'dark' : 'light';
   }
@@ -54,9 +110,10 @@ export function setTheme(t: Theme): void {
   try {
     if (t === 'system') localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, t);
-    // Remember the standard choice so returning from DMWorks restores it.
-    if (t === 'system') localStorage.removeItem(NETUI_KEY);
-    else if (t === 'light' || t === 'dark') localStorage.setItem(NETUI_KEY, t);
+    const family = themeFamily(t);
+    const mode = themeMode(t);
+    if (mode === 'system') localStorage.removeItem(MODE_KEY[family]);
+    else localStorage.setItem(MODE_KEY[family], mode);
   } catch {
     // Private mode: the choice lasts until the page reloads.
   }
@@ -64,11 +121,9 @@ export function setTheme(t: Theme): void {
   window.dispatchEvent(new Event(EVENT));
 }
 
-const systemDark = () => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
-
 export function isDark(t: Theme = getTheme()): boolean {
-  if (t === 'dark' || t === 'dmworks' || t === 'dmworks-pro') return true;
-  return t === 'system' && systemDark();
+  if (t === 'system' || t === 'dmworks-system' || t === 'dmworks-pro-system') return systemDark();
+  return t === 'dark' || t === 'dmworks' || t === 'dmworks-pro';
 }
 
 /**
@@ -76,16 +131,22 @@ export function isDark(t: Theme = getTheme()): boolean {
  * dark -> dmworks (both are dark, but the colours differ). Charts rebuild on it.
  */
 export function themeKey(t: Theme = getTheme()): string {
-  return t === 'system' ? (systemDark() ? 'system-dark' : 'system-light') : t;
+  const r = resolved(t);
+  return r === 'system' ? (systemDark() ? 'system-dark' : 'system-light') : r;
 }
 
 /** Calls `fn` when the effective theme may have changed (manual choice or system switch). */
 export function onThemeChange(fn: () => void): () => void {
   const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+  const onSystemChange = () => {
+    const t = getTheme();
+    if (t === 'system' || t.endsWith('-system')) applyTheme(t);
+    fn();
+  };
   window.addEventListener(EVENT, fn);
-  mq?.addEventListener('change', fn);
+  mq?.addEventListener('change', onSystemChange);
   return () => {
     window.removeEventListener(EVENT, fn);
-    mq?.removeEventListener('change', fn);
+    mq?.removeEventListener('change', onSystemChange);
   };
 }

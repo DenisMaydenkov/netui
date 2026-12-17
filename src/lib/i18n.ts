@@ -33,6 +33,9 @@ function readLocale(): Locale {
 }
 
 let locale = readLocale();
+// Keep the document language in sync with the UI: browser translators then
+// see a Russian page as Russian instead of trying to translate ru -> ru.
+if (typeof document !== 'undefined') document.documentElement.lang = locale;
 const listeners = new Set<() => void>();
 let observer: MutationObserver | null = null;
 let scheduled = false;
@@ -224,6 +227,7 @@ export function startI18n(): void {
 export function setLocale(next: Locale): void {
   if (next === locale) return;
   locale = next;
+  if (typeof document !== 'undefined') document.documentElement.lang = next;
   try {
     localStorage.setItem(STORAGE_KEY, next);
   } catch {

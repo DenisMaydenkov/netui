@@ -1,5 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyTheme, getNetuiTheme, getTheme, isDark, onThemeChange, setTheme, themeFamily, themeKey } from './theme';
+import {
+  applyTheme,
+  getMode,
+  getNetuiTheme,
+  getTheme,
+  isDark,
+  onThemeChange,
+  setTheme,
+  themeFamily,
+  themeFor,
+  themeKey,
+  themeMode,
+} from './theme';
 
 afterEach(() => {
   setTheme('system');
@@ -35,7 +47,7 @@ describe('theme', () => {
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 
-  it('switches to the DMWorks palettes and remembers the standard choice', () => {
+  it('switches to the DMWorks palettes and remembers each family mode', () => {
     setTheme('dark');
     expect(themeFamily()).toBe('netui');
     expect(getNetuiTheme()).toBe('dark');
@@ -45,21 +57,37 @@ describe('theme', () => {
     expect(document.documentElement.style.colorScheme).toBe('dark');
     expect(getTheme()).toBe('dmworks');
     expect(themeFamily()).toBe('dmworks');
+    expect(themeMode()).toBe('dark');
     expect(isDark()).toBe(true);
     expect(themeKey()).toBe('dmworks');
-    // The standard theme's own choice is kept while DMWorks is active.
-    expect(getNetuiTheme()).toBe('dark');
 
-    setTheme('dmworks-pro');
-    expect(document.documentElement.dataset.theme).toBe('dmworks-pro');
+    setTheme('dmworks-light');
+    expect(document.documentElement.dataset.theme).toBe('dmworks-light');
+    expect(document.documentElement.style.colorScheme).toBe('light');
+    expect(isDark()).toBe(false);
+    expect(getMode('dmworks')).toBe('light');
+
+    setTheme('dmworks-pro-light');
     expect(themeFamily()).toBe('dmworks-pro');
-    expect(themeKey()).toBe('dmworks-pro');
+    expect(themeMode()).toBe('light');
+    expect(getMode('dmworks-pro')).toBe('light');
 
     setTheme('light');
     expect(themeFamily()).toBe('netui');
     expect(document.documentElement.dataset.theme).toBe('light');
-    expect(isDark()).toBe(false);
-    expect(themeKey()).toBe('light');
+    expect(getNetuiTheme()).toBe('light');
+  });
+
+  it('maps family and mode to a theme and resolves system choices', () => {
+    expect(themeFor('netui', 'system')).toBe('system');
+    expect(themeFor('dmworks', 'dark')).toBe('dmworks');
+    expect(themeFor('dmworks', 'light')).toBe('dmworks-light');
+    expect(themeFor('dmworks-pro', 'system')).toBe('dmworks-pro-system');
+
+    setTheme('dmworks-system');
+    expect(['dmworks', 'dmworks-light']).toContain(document.documentElement.dataset.theme);
+    expect(themeMode()).toBe('system');
+    expect(themeKey()).toBe(document.documentElement.dataset.theme);
   });
 
   it('marks the effective system palette in the chart key', () => {

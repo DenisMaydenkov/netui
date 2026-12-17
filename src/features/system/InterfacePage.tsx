@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Card, Page, Segmented } from '../../components/ui';
 import {
-  getNetuiTheme,
+  getMode,
   getTheme,
   onThemeChange,
   setTheme,
   themeFamily,
+  themeFor,
+  themeMode,
   type Theme,
   type ThemeFamily,
+  type ThemeMode,
 } from '../../lib/theme';
 
 const FAMILIES: { value: ThemeFamily; label: string }[] = [
@@ -15,12 +18,18 @@ const FAMILIES: { value: ThemeFamily; label: string }[] = [
   { value: 'dmworks', label: 'DMWorks' },
   { value: 'dmworks-pro', label: 'DMWorks Pro' },
 ];
+const MODES: { value: ThemeMode; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
 
 /** Appearance settings: all client-side, nothing is applied to the router. */
 export function InterfacePage() {
   const [theme, choose] = useState<Theme>(getTheme);
   useEffect(() => onThemeChange(() => choose(getTheme())), []);
   const family = themeFamily(theme);
+  const mode = themeMode(theme);
 
   const apply = (next: Theme) => {
     choose(next);
@@ -37,24 +46,18 @@ export function InterfacePage() {
           <Segmented
             label="Theme family"
             value={family}
-            onChange={(next) => apply(next === 'netui' ? getNetuiTheme() : next)}
+            onChange={(next) => apply(themeFor(next, getMode(next)))}
             options={FAMILIES}
           />
-          {family === 'netui' && (
-            <div class="mt-5">
-              <p class="pb-2 text-[13px] font-medium">Mode</p>
-              <Segmented
-                label="Mode"
-                value={theme}
-                onChange={apply}
-                options={[
-                  { value: 'system', label: 'System' },
-                  { value: 'light', label: 'Light' },
-                  { value: 'dark', label: 'Dark' },
-                ]}
-              />
-            </div>
-          )}
+          <div class="mt-5">
+            <p class="pb-2 text-[13px] font-medium">Mode</p>
+            <Segmented
+              label="Mode"
+              value={mode}
+              onChange={(next) => apply(themeFor(family, next))}
+              options={MODES}
+            />
+          </div>
         </Card>
       </div>
     </Page>

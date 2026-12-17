@@ -17,29 +17,31 @@ afterEach(() => {
 });
 
 describe('Interface settings', () => {
-  it('switches themes and keeps the standard mode choice', async () => {
+  it('offers System/Light/Dark for every theme family and keeps each choice', async () => {
     renderApp('#/settings/interface');
     expect(await screen.findByRole('heading', { name: 'Interface' })).toBeTruthy();
     const family = screen.getByRole('tablist', { name: 'Theme family' });
+    const mode = () => screen.getByRole('tablist', { name: 'Mode' });
     expect(within(family).getByRole('tab', { name: 'Standard' }).getAttribute('aria-selected')).toBe('true');
 
-    const mode = () => screen.getByRole('tablist', { name: 'Mode' });
     fireEvent.click(within(mode()).getByRole('tab', { name: 'Dark' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(localStorage.getItem('netui.theme')).toBe('dark');
 
     fireEvent.click(within(family).getByRole('tab', { name: 'DMWorks' }));
     expect(document.documentElement.dataset.theme).toBe('dmworks');
-    expect(localStorage.getItem('netui.theme')).toBe('dmworks');
-    expect(screen.queryByRole('tablist', { name: 'Mode' })).toBeNull();
+    expect(within(mode()).getByRole('tab', { name: 'Dark' }).getAttribute('aria-selected')).toBe('true');
+
+    fireEvent.click(within(mode()).getByRole('tab', { name: 'Light' }));
+    expect(document.documentElement.dataset.theme).toBe('dmworks-light');
+    expect(document.documentElement.style.colorScheme).toBe('light');
 
     fireEvent.click(within(family).getByRole('tab', { name: 'DMWorks Pro' }));
     expect(document.documentElement.dataset.theme).toBe('dmworks-pro');
-    expect(localStorage.getItem('netui.theme')).toBe('dmworks-pro');
+    fireEvent.click(within(mode()).getByRole('tab', { name: 'Light' }));
+    expect(document.documentElement.dataset.theme).toBe('dmworks-pro-light');
 
     fireEvent.click(within(family).getByRole('tab', { name: 'Standard' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(localStorage.getItem('netui.theme')).toBe('dark');
     expect(within(mode()).getByRole('tab', { name: 'Dark' }).getAttribute('aria-selected')).toBe('true');
   });
 

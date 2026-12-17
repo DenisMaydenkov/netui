@@ -398,7 +398,7 @@ export function Meter({ value, tone = 'accent' }: { value: number; tone?: Tone |
       <div
         class={cx(
           'h-full rounded-full transition-[width] duration-700',
-          tone === 'both' ? 'bg-linear-to-r from-accent to-live' : tone === 'neutral' ? 'bg-muted' : DOT[tone],
+          tone === 'both' ? 'bg-linear-to-r from-accent to-[var(--accent-to)]' : tone === 'neutral' ? 'bg-muted' : DOT[tone],
         )}
         style={{ width: `${Math.min(100, Math.max(0, value * 100))}%` }}
       />

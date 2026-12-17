@@ -755,7 +755,7 @@ function TopClients() {
                   <span class="block text-xs font-semibold tabular-nums">{formatBytes(total)}</span>
                   <span class="mt-1 block h-1 overflow-hidden rounded-full bg-subtle">
                     <span
-                      class="block h-full rounded-full bg-linear-to-r from-accent to-live transition-[width] duration-700"
+                      class="block h-full rounded-full bg-linear-to-r from-accent to-[var(--accent-to)] transition-[width] duration-700"
                       style={{ width: `${Math.max(4, (total / most) * 100)}%` }}
                     />
                   </span>
