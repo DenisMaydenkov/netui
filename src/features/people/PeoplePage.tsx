@@ -79,7 +79,7 @@ function PauseMenu({ p, fw, now, zone }: { p: Person; fw: UciConfig; now: Date; 
       <summary
         aria-disabled={apply.busy}
         class={cx(
-          'inline-flex h-8 cursor-pointer list-none items-center rounded-md border border-transparent bg-accent px-3 text-[13px] font-medium text-white hover:bg-accent-hover [&::-webkit-details-marker]:hidden',
+          'inline-flex h-8 cursor-pointer list-none items-center rounded-md border border-transparent bg-accent px-3 text-[13px] font-medium text-accent-fg hover:bg-accent-hover [&::-webkit-details-marker]:hidden',
           apply.busy && 'pointer-events-none opacity-50',
         )}
       >

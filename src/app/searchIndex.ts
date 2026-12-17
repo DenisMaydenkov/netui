@@ -64,6 +64,7 @@ const ENTRIES: Entry[] = [
   ['Add-ons', '/settings/system', 'System', undefined, 'Add-ons', 'install packages optional features'],
   ['Restart the Router', '/settings/system', 'System', undefined, 'Maintenance', 'reboot restart'],
   ['netui Version and Updates', '/settings/system', 'System', undefined, 'About netui', 'about version update check'],
+  ['Theme', '/settings/interface', 'Interface', undefined, undefined, 'color scheme colours dark light amoled dmworks appearance'],
   // Elsewhere
   ['Ping, Traceroute, DNS Lookup', '/settings/diagnostics', 'Diagnostics', undefined, 'Tools', 'ping traceroute nslookup dns lookup'],
   ['Speed Limit for a Device', '/clients', 'Client Devices', undefined, undefined, 'bandwidth limit throttle cap slow down'],

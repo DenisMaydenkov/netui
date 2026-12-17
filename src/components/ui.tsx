@@ -104,7 +104,7 @@ export function Stat({ label, value, hint }: { label: string; value: ComponentCh
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const BUTTON: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-white hover:bg-accent-hover border-transparent shadow-sm shadow-accent/30',
+  primary: 'bg-accent text-accent-fg hover:bg-accent-hover border-transparent shadow-sm shadow-accent/30',
   secondary: 'bg-surface text-fg border-line hover:border-line-strong hover:bg-hover',
   ghost: 'bg-transparent text-accent border-transparent hover:bg-accent-soft',
   danger: 'bg-surface text-bad border-line hover:border-bad hover:bg-bad-soft',
@@ -150,7 +150,7 @@ function Switch({ checked, onChange, label, disabled }: SwitchProps) {
         onChange={(e) => onChange(e.currentTarget.checked)}
       />
       <span class="h-5 w-9 rounded-full bg-line-strong transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-accent" />
-      <span class="absolute left-0.5 size-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-4" />
+      <span class="absolute left-0.5 size-4 rounded-full bg-white shadow transition-transform peer-checked:bg-accent-fg peer-checked:translate-x-4" />
     </span>
   );
 }

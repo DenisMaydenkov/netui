@@ -22,7 +22,7 @@ export function HealthBanner() {
         actions={
           <Link
             href="/settings/health"
-            class="inline-flex h-8 items-center rounded-md border border-transparent bg-accent px-3 text-[13px] font-medium text-white hover:bg-accent-hover"
+            class="inline-flex h-8 items-center rounded-md border border-transparent bg-accent px-3 text-[13px] font-medium text-accent-fg hover:bg-accent-hover"
           >
             Review
           </Link>

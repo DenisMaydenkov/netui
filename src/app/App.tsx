@@ -37,6 +37,7 @@ const HealthPage = lazy(() => import('../features/health/HealthPage').then((m) =
 const FirewallPage = lazy(() => import('../features/firewall/FirewallPage').then((m) => ({ default: m.FirewallPage })));
 const InsightsPage = lazy(() => import('../features/insights/InsightsPage').then((m) => ({ default: m.InsightsPage })));
 const SystemPage = lazy(() => import('../features/system/SystemPage').then((m) => ({ default: m.SystemPage })));
+const InterfacePage = lazy(() => import('../features/system/InterfacePage').then((m) => ({ default: m.InterfacePage })));
 import { Shell } from './Shell';
 
 const SESSION_EXPIRED = 'Your session expired. Sign in again.';
@@ -185,6 +186,7 @@ function SignedIn({
                   <Route path="/settings/vpn" component={VpnPage} />
                   <Route path="/settings/routing" component={RoutingPage} />
                   <Route path="/settings/system" component={SystemPage} />
+                  <Route path="/settings/interface" component={InterfacePage} />
                   <Route path="/settings/diagnostics" component={DiagnosticsPage} />
                   <Route path="/settings/health" component={HealthPage} />
                   <Route path="/settings/history" component={HistoryPage} />

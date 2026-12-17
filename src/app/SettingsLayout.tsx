@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { Link, useLocation } from 'wouter-preact';
 import {
   IconEthernet,
+  IconSliders,
   IconCheckCircle,
   IconExternal,
   IconHistory,
@@ -25,6 +26,7 @@ const SECTIONS = [
   { href: '/settings/vpn', label: 'VPN', icon: IconVpn },
   { href: '/settings/routing', label: 'Routing & DNS', icon: IconRoute },
   { href: '/settings/system', label: 'System', icon: IconSystem },
+  { href: '/settings/interface', label: 'Interface', icon: IconSliders },
   { href: '/settings/diagnostics', label: 'Diagnostics', icon: IconPulse },
   { href: '/settings/health', label: 'Health Check', icon: IconCheckCircle },
   { href: '/settings/history', label: 'Change History', icon: IconHistory },
@@ -43,7 +45,7 @@ export function SettingsLayout({ children }: { children: ComponentChildren }) {
   const [path] = useLocation();
   return (
     <div class="flex min-h-full">
-      <nav aria-label="Settings" class="hidden w-56 shrink-0 border-r border-line bg-surface px-3 py-4 md:block">
+      <nav aria-label="Settings" class="hidden w-56 shrink-0 border-r border-line bg-rail px-3 py-4 md:block">
         <h2 class="px-2 pb-2 text-base font-semibold">Settings</h2>
         <ul class="space-y-0.5">
           {SECTIONS.map(({ href, label, icon: Icon }) => {
@@ -84,7 +86,7 @@ export function SettingsLayout({ children }: { children: ComponentChildren }) {
       </nav>
       <div class="min-w-0 flex-1">
         {/* Small screens: horizontal section switcher. */}
-        <div class="flex gap-1 overflow-x-auto border-b border-line bg-surface px-4 py-2 md:hidden">
+        <div class="flex gap-1 overflow-x-auto border-b border-line bg-rail px-4 py-2 md:hidden">
           {SECTIONS.map(({ href, label }) => (
             <Link
               key={href}

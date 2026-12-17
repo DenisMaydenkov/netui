@@ -145,32 +145,14 @@ describe('notifications', () => {
 });
 
 describe('theme', () => {
-  it('switches between the standard, DMWorks and DMWorks Pro themes from the account menu', async () => {
+  it('links to the Interface settings instead of switching themes in the account menu', async () => {
     resetRouter();
     renderApp('#/');
     fireEvent.click(await screen.findByLabelText('Account'));
-    const theme = screen.getByRole('radiogroup', { name: 'Theme' });
-    expect(within(theme).getByRole('radio', { name: 'Standard' }).getAttribute('aria-checked')).toBe('true');
-    const mode = screen.getByRole('tablist', { name: 'Mode' });
-    expect(within(mode).getByRole('tab', { name: 'System' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(within(mode).getByRole('tab', { name: 'Dark' }));
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(localStorage.getItem('netui.theme')).toBe('dark');
-    fireEvent.click(within(mode).getByRole('tab', { name: 'System' }));
-    expect(document.documentElement.dataset.theme).toBeUndefined();
-    expect(localStorage.getItem('netui.theme')).toBeNull();
-    // DMWorks themes replace the System/Light/Dark tabs.
-    fireEvent.click(within(theme).getByRole('radio', { name: 'DMWorks' }));
-    expect(document.documentElement.dataset.theme).toBe('dmworks');
-    expect(localStorage.getItem('netui.theme')).toBe('dmworks');
-    expect(screen.queryByRole('tablist', { name: 'Mode' })).toBeNull();
-    fireEvent.click(within(theme).getByRole('radio', { name: 'DMWorks Pro' }));
-    expect(document.documentElement.dataset.theme).toBe('dmworks-pro');
-    expect(localStorage.getItem('netui.theme')).toBe('dmworks-pro');
-    // Back to standard: the remembered System/Light/Dark choice returns.
-    fireEvent.click(within(theme).getByRole('radio', { name: 'Standard' }));
-    expect(document.documentElement.dataset.theme).toBeUndefined();
-    expect(screen.getByRole('tablist', { name: 'Mode' })).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: 'Theme family' })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Theme' }));
+    await waitFor(() => expect(location.hash).toBe('#/settings/interface'));
+    await screen.findByRole('heading', { name: 'Interface' });
   });
 
   it('closes the account menu after a choice, on a click elsewhere and on Escape', async () => {
@@ -178,8 +160,8 @@ describe('theme', () => {
     renderApp('#/');
     const menu = (await screen.findByLabelText('Account')).closest('details')!;
     menu.open = true;
-    fireEvent.click(within(menu).getByRole('tab', { name: 'Dark' }));
-    expect(document.documentElement.dataset.theme).toBe('dark');
+    // Clicking the already selected language is a no-op, but still a menu choice.
+    fireEvent.click(within(menu).getByRole('tab', { name: 'English' }));
     expect(menu.open).toBe(false);
     menu.open = true;
     fireEvent.mouseDown(menu.querySelector('div')!);
@@ -189,6 +171,6 @@ describe('theme', () => {
     menu.open = true;
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(menu.open).toBe(false);
-    fireEvent.click(within(menu).getByRole('tab', { name: 'System' }));
+    fireEvent.click(within(menu).getByRole('tab', { name: 'English' }));
   });
 });

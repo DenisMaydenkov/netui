@@ -171,7 +171,7 @@ export function TailscaleCard({
           {ts.authUrl && hasTailscaleZone(network, firewall) ? (
             <div class="flex flex-wrap items-center gap-3">
               <a
-                class="inline-flex h-8 items-center rounded-md border border-transparent bg-accent px-3 text-[13px] font-medium text-white hover:bg-accent-hover"
+                class="inline-flex h-8 items-center rounded-md border border-transparent bg-accent px-3 text-[13px] font-medium text-accent-fg hover:bg-accent-hover"
                 href={ts.authUrl}
                 target="_blank"
                 rel="noreferrer"

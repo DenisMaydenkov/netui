@@ -31,7 +31,7 @@ export function SetupBanner() {
             <Button onClick={dismiss}>Not Now</Button>
             <Link
               href={kind === 'setup' ? '/setup' : '/settings/system'}
-              class="inline-flex h-8 items-center rounded-md border border-transparent bg-accent px-3 text-[13px] font-medium text-white hover:bg-accent-hover"
+              class="inline-flex h-8 items-center rounded-md border border-transparent bg-accent px-3 text-[13px] font-medium text-accent-fg hover:bg-accent-hover"
             >
               {kind === 'setup' ? 'Set Up' : 'Set a Password'}
             </Link>

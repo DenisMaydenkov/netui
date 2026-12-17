@@ -17,6 +17,9 @@
   --line-strong: #c9ced6;
   --fg: #12151b;
   --logo: url(/logo-light.webp);
+  --logo-mark: url(/logo-mark.webp);
+  /* Text and switch knobs on a filled accent button. */
+  --accent-fg: #ffffff;
   /* Secondary text dark enough to read at a glance (5.9:1 on white). */
   --muted: #5a6270;
   --faint: #959ca8;
@@ -110,27 +113,29 @@
 
 /*
  * DMWorks themes (tokens from dmworks-design: dark/AMOLED and pro).
- * Neutral surfaces, lines and text follow the DMWorks tokens; status colours
- * stay coloured, taken from the same design system: obj-blue for actions,
- * obj-purple for the second series ("live"), success, danger and the yellow
- * create/warning tone (DMWorks Net option).
+ * In DMWorks every panel is pure black like the background (lines still
+ * outline it); pro keeps the graphite #171717 panels. The DMWorks theme uses
+ * the design system's inverse primary (white) for actions and obj-green for
+ * the second series ("live"); status colours stay coloured: success, danger
+ * and the yellow create/warning tone.
  */
 :root[data-theme="dmworks"] {
   color-scheme: dark;
   --bg: #000000;
-  --surface: #111111;
-  --subtle: #161616;
+  --surface: #000000;
+  --subtle: #111111;
   --hover: #1c1c1c;
   --line: #2a2a2a;
   --line-strong: #3d3d3d;
   --fg: #f2f2f2;
   --muted: #8a8a8a;
   --faint: #5c5c5c;
-  --accent: #4c8dff;
-  --accent-hover: #74a6ff;
-  --accent-soft: rgb(76 141 255 / 0.14);
-  --live: #a98bff;
-  --live-soft: rgb(169 139 255 / 0.13);
+  --accent: #f2f2f2;
+  --accent-hover: #ffffff;
+  --accent-soft: rgb(242 242 242 / 0.10);
+  --accent-fg: #000000;
+  --live: #3ccf7a;
+  --live-soft: rgb(60 207 122 / 0.13);
   --ok: #33d17a;
   --ok-soft: rgb(51 209 122 / 0.12);
   --warn: #f5c400;
@@ -140,10 +145,11 @@
   --rail: #000000;
   --shadow: 0 8px 24px rgb(0 0 0 / 0.7), 0 2px 6px rgb(0 0 0 / 0.5);
   --card: inset 0 1px 0 rgb(255 255 255 / 0.04);
-  --port-panel: #111111;
+  --port-panel: #000000;
   --port-socket: #1c1c1c;
   --port-hole: #000000;
-  --logo: url(/logo-dark.webp);
+  --logo: url(/logo-mono.svg);
+  --logo-mark: url(/logo-mono.svg);
 }
 
 :root[data-theme="dmworks-pro"] {
@@ -174,7 +180,8 @@
   --port-panel: #171717;
   --port-socket: #202020;
   --port-hole: #0a0a0a;
-  --logo: url(/logo-dark.webp);
+  --logo: url(/logo-mono.svg);
+  --logo-mark: url(/logo-mono.svg);
 }
 
 @theme inline {
@@ -189,6 +196,7 @@
   --color-faint: var(--faint);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
   --color-accent-soft: var(--accent-soft);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
@@ -228,6 +236,10 @@
   .brand-logo {
     @apply bg-contain bg-center bg-no-repeat;
     background-image: var(--logo);
+  }
+  .brand-mark {
+    @apply bg-contain bg-center bg-no-repeat;
+    background-image: var(--logo-mark);
   }
   .input {
     @apply h-9 w-full rounded-lg border border-line bg-surface px-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-faint hover:border-line-strong focus:border-accent focus:ring-3 focus:ring-accent-soft disabled:cursor-not-allowed disabled:bg-subtle disabled:text-muted;

@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Link, useLocation } from 'wouter-preact';
 import { useInterfaces, useSystemBoard } from '../api/queries';
 import { getSession } from '../api/ubus';
 import { NETUI_VERSION, useNetuiUpdate } from '../api/update';
-import { getNetuiTheme, getTheme, setTheme, themeFamily, type Theme, type ThemeFamily } from '../lib/theme';
 import { setLocale, t, translateDom, useLocale, type Locale } from '../lib/i18n';
 import { useWayOut } from '../model/wayOut';
 import {
   IconAccessPoint,
+  IconChevronRight,
   IconClients,
   IconDashboard,
   IconDownload,
@@ -24,12 +24,6 @@ import { Dot, Segmented, cx } from '../components/ui';
 import { Notifications } from './Notifications';
 import { Search } from './Search';
 import { InsecureBanner } from './InsecureBanner';
-
-const THEME_FAMILIES: { value: ThemeFamily; label: string }[] = [
-  { value: 'netui', label: 'Standard' },
-  { value: 'dmworks', label: 'DMWorks' },
-  { value: 'dmworks-pro', label: 'DMWorks Pro' },
-];
 
 const NAV = [
   { href: '/', label: t('Dashboard'), icon: IconDashboard, match: (p: string) => p === '/' },
@@ -94,7 +88,7 @@ function UpdatePill() {
     <Link
       href="/settings/system"
       title={`netui ${available.version} is available (this is ${NETUI_VERSION})`}
-      class="inline-flex h-7 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 text-xs font-medium text-accent hover:bg-accent hover:text-white"
+      class="inline-flex h-7 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 text-xs font-medium text-accent hover:bg-accent hover:text-accent-fg"
     >
       <IconDownload size={14} />
       <span class="hidden sm:inline">netui {available.version} available</span>
@@ -117,15 +111,6 @@ export function Shell({
   const [path] = useLocation();
   const board = useSystemBoard();
   const readOnly = !!getSession()?.readOnly;
-  const [theme, chooseTheme] = useState<Theme>(getTheme);
-  const family = themeFamily(theme);
-  const chooseFamily = (next: ThemeFamily) => {
-    if (next === family) return;
-    // Back to the standard theme restores its last System/Light/Dark choice.
-    const value: Theme = next === 'netui' ? getNetuiTheme() : next;
-    chooseTheme(value);
-    setTheme(value);
-  };
   const locale = useLocale();
   // The account menu is a <details>: on its own it stays open until its
   // avatar is clicked again. Close it on a click elsewhere and on Escape.
@@ -152,7 +137,7 @@ export function Shell({
         class="fixed inset-x-0 bottom-0 z-30 flex h-14 shrink-0 items-center justify-around border-t border-line bg-rail px-1 md:static md:h-auto md:w-14 md:flex-col md:justify-start md:gap-1 md:border-t-0 md:border-r md:px-0 md:py-2.5"
       >
         <Link href="/" aria-label="netui home" class="mb-3 hidden md:block">
-          <img src={`${import.meta.env.BASE_URL}logo-mark.webp`} alt="" width={44} height={21} class="mx-auto mt-1.5" />
+          <div class="brand-mark mx-auto mt-1.5 h-[21px] w-11" aria-hidden="true" />
         </Link>
         {NAV.map(({ href, label, icon: Icon, match }) => (
           <RailLink key={href} href={href} label={label} active={match(path)}>
@@ -201,13 +186,13 @@ export function Shell({
           <details
             class="relative"
             ref={account}
-            // Choosing anything in the menu closes it (the theme too: the page changing is the feedback).
+            // Choosing anything in the menu closes it (the page changing is the feedback).
             onClick={(e) => {
               if ((e.target as HTMLElement).closest('a, button') && !(e.target as HTMLElement).closest('summary')) e.currentTarget.open = false;
             }}
           >
             <summary
-              class="flex size-7 cursor-pointer list-none items-center justify-center rounded-full bg-linear-to-br from-accent to-live text-xs font-semibold text-white uppercase [&::-webkit-details-marker]:hidden"
+              class="flex size-7 cursor-pointer list-none items-center justify-center rounded-full bg-linear-to-br from-accent to-live text-xs font-semibold text-accent-fg uppercase [&::-webkit-details-marker]:hidden"
               title={`Signed in as ${username}${readOnly ? ' (read-only)' : ''}`}
               aria-label="Account"
             >
@@ -222,47 +207,10 @@ export function Shell({
                 netui {NETUI_VERSION}
                 <UpdateHint />
               </Link>
-              <div class="px-3 pt-1 pb-2">
-                <div class="px-0.5 pb-1 text-[11px] font-medium text-muted">Theme</div>
-                <div role="radiogroup" aria-label="Theme" class="flex flex-col gap-0.5">
-                  {THEME_FAMILIES.map((o) => {
-                    const active = family === o.value;
-                    return (
-                      <button
-                        key={o.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => chooseFamily(o.value)}
-                        class={cx(
-                          'flex h-8 items-center justify-between rounded-md px-3 text-xs transition-colors',
-                          active ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-hover hover:text-fg',
-                        )}
-                      >
-                        {o.label}
-                        {active && <span class="size-1.5 rounded-full bg-accent" aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
-                {family === 'netui' && (
-                  <div class="pt-2">
-                    <Segmented
-                      label="Mode"
-                      value={theme}
-                      onChange={(t) => {
-                        chooseTheme(t);
-                        setTheme(t);
-                      }}
-                      options={[
-                        { value: 'system', label: 'System' },
-                        { value: 'light', label: 'Light' },
-                        { value: 'dark', label: 'Dark' },
-                      ]}
-                    />
-                  </div>
-                )}
-              </div>
+              <Link href="/settings/interface" class="flex h-8 items-center justify-between rounded-md px-3 text-xs text-muted hover:bg-hover">
+                Theme
+                <IconChevronRight size={14} />
+              </Link>
               <div class="px-3 pt-1 pb-2">
                 <Segmented
                   label="Language"
