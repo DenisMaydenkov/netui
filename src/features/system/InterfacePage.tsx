@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Card, Page, Segmented } from '../../components/ui';
+import { Button, Card, Page, Segmented } from '../../components/ui';
 import { setLocale, useLocale, type Locale } from '../../lib/i18n';
 import {
   getTheme,
@@ -24,6 +24,11 @@ const MODES: { value: ThemeMode; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: string }>;
+}
+
 /** Appearance settings: all client-side, nothing is applied to the router. */
 export function InterfacePage() {
   const [theme, choose] = useState<Theme>(getTheme);
@@ -31,6 +36,20 @@ export function InterfacePage() {
   const family = themeFamily(theme);
   const mode = themeMode(theme);
   const locale = useLocale();
+  const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
+  useEffect(() => {
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallEvent(e as InstallPromptEvent);
+    };
+    const onInstalled = () => setInstallEvent(null);
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
 
   const apply = (next: Theme) => {
     choose(next);
@@ -70,6 +89,23 @@ export function InterfacePage() {
               { value: 'ru', label: 'Русский' },
             ]}
           />
+        </Card>
+        <Card title="Install app">
+          <p class="pb-3 text-xs text-muted">
+            Open this panel over a trusted HTTPS address to install it as a Chrome app on your phone.
+          </p>
+          {installEvent ? (
+            <Button
+              variant="primary"
+              onClick={() => {
+                void installEvent.prompt().then(() => installEvent.userChoice).finally(() => setInstallEvent(null));
+              }}
+            >
+              Install
+            </Button>
+          ) : (
+            <p class="text-xs text-faint">Chrome offers installation automatically once the site is trusted.</p>
+          )}
         </Card>
       </div>
     </Page>
