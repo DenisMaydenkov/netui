@@ -13,6 +13,14 @@ applyTheme();
 // a click on Apply).
 const framed = window.top !== window.self;
 
+// Manifest + worker let Chrome install the panel as a standalone app.
+// No worker in demo mode: it would cache the simulated router between runs.
+if ('serviceWorker' in navigator && import.meta.env.MODE !== 'demo' && !framed) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register(new URL('sw.js', document.baseURI).href).catch(() => {});
+  });
+}
+
 // Arriving at a new router address mid-apply: adopt the session handed over
 // in the URL fragment (stripped from the address bar by takeHandoff) so this
 // origin can confirm the change, once the router vouches for it.

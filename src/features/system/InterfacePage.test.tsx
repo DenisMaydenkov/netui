@@ -17,12 +17,13 @@ afterEach(() => {
 });
 
 describe('Interface settings', () => {
-  it('offers System/Light/Dark for every theme family and keeps each choice', async () => {
+  it('offers System/Light/Dark for every theme family and carries the mode over', async () => {
     renderApp('#/settings/interface');
     expect(await screen.findByRole('heading', { name: 'Interface' })).toBeTruthy();
     const family = screen.getByRole('tablist', { name: 'Theme family' });
     const mode = () => screen.getByRole('tablist', { name: 'Mode' });
     expect(within(family).getByRole('tab', { name: 'Standard' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getAllByRole('tablist', { name: 'Language' }).length).toBeGreaterThan(0);
 
     fireEvent.click(within(mode()).getByRole('tab', { name: 'Dark' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
@@ -36,13 +37,27 @@ describe('Interface settings', () => {
     expect(document.documentElement.style.colorScheme).toBe('light');
 
     fireEvent.click(within(family).getByRole('tab', { name: 'DMWorks Pro' }));
+    // The Light mode carries over from DMWorks instead of resetting to dark.
+    expect(document.documentElement.dataset.theme).toBe('dmworks-pro-light');
+    expect(within(mode()).getByRole('tab', { name: 'Light' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(within(mode()).getByRole('tab', { name: 'Dark' }));
     expect(document.documentElement.dataset.theme).toBe('dmworks-pro');
     fireEvent.click(within(mode()).getByRole('tab', { name: 'Light' }));
     expect(document.documentElement.dataset.theme).toBe('dmworks-pro-light');
 
     fireEvent.click(within(family).getByRole('tab', { name: 'Standard' }));
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(within(mode()).getByRole('tab', { name: 'Dark' }).getAttribute('aria-selected')).toBe('true');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(within(mode()).getByRole('tab', { name: 'Light' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('keeps the System mode when switching to a DMWorks family', async () => {
+    renderApp('#/settings/interface');
+    const family = await screen.findByRole('tablist', { name: 'Theme family' });
+    const mode = () => screen.getByRole('tablist', { name: 'Mode' });
+    fireEvent.click(within(mode()).getByRole('tab', { name: 'System' }));
+    fireEvent.click(within(family).getByRole('tab', { name: 'DMWorks Pro' }));
+    expect(within(mode()).getByRole('tab', { name: 'System' }).getAttribute('aria-selected')).toBe('true');
+    expect(['dmworks-pro', 'dmworks-pro-light']).toContain(document.documentElement.dataset.theme);
   });
 
   it('lists Interface in the settings navigation', async () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Card, Page, Segmented } from '../../components/ui';
+import { setLocale, useLocale, type Locale } from '../../lib/i18n';
 import {
-  getMode,
   getTheme,
   onThemeChange,
   setTheme,
@@ -30,6 +30,7 @@ export function InterfacePage() {
   useEffect(() => onThemeChange(() => choose(getTheme())), []);
   const family = themeFamily(theme);
   const mode = themeMode(theme);
+  const locale = useLocale();
 
   const apply = (next: Theme) => {
     choose(next);
@@ -46,7 +47,7 @@ export function InterfacePage() {
           <Segmented
             label="Theme family"
             value={family}
-            onChange={(next) => apply(themeFor(next, getMode(next)))}
+            onChange={(next) => apply(themeFor(next, mode))}
             options={FAMILIES}
           />
           <div class="mt-5">
@@ -58,6 +59,17 @@ export function InterfacePage() {
               options={MODES}
             />
           </div>
+        </Card>
+        <Card title="Language">
+          <Segmented
+            label="Language"
+            value={locale}
+            onChange={(next) => setLocale(next as Locale)}
+            options={[
+              { value: 'en', label: 'English' },
+              { value: 'ru', label: 'Русский' },
+            ]}
+          />
         </Card>
       </div>
     </Page>

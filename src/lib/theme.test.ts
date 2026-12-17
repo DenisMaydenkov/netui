@@ -90,6 +90,29 @@ describe('theme', () => {
     expect(themeKey()).toBe(document.documentElement.dataset.theme);
   });
 
+  it('switches the favicon and browser theme colour with the palette', () => {
+    const link = document.createElement('link');
+    link.id = 'favicon';
+    link.rel = 'icon';
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    document.head.append(link, meta);
+    try {
+      setTheme('dmworks');
+      expect(link.getAttribute('href')).toBe('/logo-mono.svg');
+      expect(meta.content).toBe('#000000');
+      setTheme('dmworks-light');
+      expect(link.getAttribute('href')).toBe('/logo-mono-dark.svg');
+      expect(meta.content).toBe('#f2f2f2');
+      setTheme('dmworks-pro');
+      expect(link.getAttribute('href')).toBe('/logo-mono.svg');
+      expect(meta.content).toBe('#0f0f0f');
+    } finally {
+      link.remove();
+      meta.remove();
+    }
+  });
+
   it('marks the effective system palette in the chart key', () => {
     setTheme('system');
     expect(['system-dark', 'system-light']).toContain(themeKey());

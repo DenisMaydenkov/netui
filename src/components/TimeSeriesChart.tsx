@@ -49,13 +49,29 @@ export function drawable(data: uPlot.AlignedData): uPlot.AlignedData {
   return data[0].length < 2 ? (data.map(() => []) as unknown as uPlot.AlignedData) : data;
 }
 
+/** CSS minifies `#000000` to `#000`, so accept both forms (and rgb()). */
+export function withAlpha(color: string, alpha: number): string | null {
+  let hex = color;
+  if (/^#[\da-f]{3}$/i.test(hex)) hex = `#${[...hex.slice(1)].map((c) => c + c).join('')}`;
+  if (/^#[\da-f]{6}$/i.test(hex)) {
+    return `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${alpha})`;
+  }
+  const rgb = hex.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+  if (rgb) return `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})`;
+  return null;
+}
+
 /** The series color fading from the top of the plot to nothing at the axis. */
 function fade(color: string): uPlot.Series.Fill {
-  if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
+  // Without this, an opaque colour such as #000 in a light theme paints a
+  // solid black area under the line instead of a soft tint.
+  const top = withAlpha(color, 0.22);
+  const bottom = withAlpha(color, 0);
+  if (!top || !bottom) return color;
   return (u) => {
     const g = u.ctx.createLinearGradient(0, u.bbox.top, 0, u.bbox.top + u.bbox.height);
-    g.addColorStop(0, `${color}38`);
-    g.addColorStop(1, `${color}00`);
+    g.addColorStop(0, top);
+    g.addColorStop(1, bottom);
     return g;
   };
 }

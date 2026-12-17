@@ -94,16 +94,44 @@ function resolved(t: Theme): string {
   return t;
 }
 
+const THEME_COLOR: Record<string, string> = {
+  light: '#f4f5f7',
+  dark: '#0d0f13',
+  dmworks: '#000000',
+  'dmworks-light': '#f2f2f2',
+  'dmworks-pro': '#0f0f0f',
+  'dmworks-pro-light': '#f2f2f2',
+};
+
+/** Browser chrome (favicon, address bar) cannot read CSS variables. */
+function applyBrowserChrome(t: Theme, dark: boolean): void {
+  const r = resolved(t);
+  const favicon = document.getElementById('favicon') as HTMLLinkElement | null;
+  if (favicon) {
+    if (themeFamily(t) === 'netui') {
+      favicon.setAttribute('href', '/favicon.ico');
+      favicon.type = 'image/x-icon';
+    } else {
+      favicon.setAttribute('href', dark ? '/logo-mono.svg' : '/logo-mono-dark.svg');
+      favicon.type = 'image/svg+xml';
+    }
+  }
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) meta.content = r === 'system' ? (dark ? '#0d0f13' : '#f4f5f7') : (THEME_COLOR[r] ?? '#f4f5f7');
+}
+
 export function applyTheme(t: Theme = getTheme()): void {
   const root = document.documentElement;
+  const dark = isDark(t);
   if (t === 'system') {
     delete root.dataset.theme;
     root.style.colorScheme = '';
   } else {
     root.dataset.theme = resolved(t);
     // Native controls (selects, scrollbars) follow too.
-    root.style.colorScheme = isDark(t) ? 'dark' : 'light';
+    root.style.colorScheme = dark ? 'dark' : 'light';
   }
+  applyBrowserChrome(t, dark);
 }
 
 export function setTheme(t: Theme): void {

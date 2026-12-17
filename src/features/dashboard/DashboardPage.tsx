@@ -380,8 +380,8 @@ function Reading({
 }) {
   return (
     <div class={cx('min-w-0 bg-surface px-5 py-4', cls)}>
-      <div class="flex items-center gap-1.5 text-xs text-muted">
-        <span class="text-faint">{icon}</span>
+      <div class="flex items-center gap-1.5 text-xs text-fg">
+        <span class="text-fg/70">{icon}</span>
         {label}
       </div>
       <div class="mt-1 flex items-end justify-between gap-3">
@@ -389,7 +389,7 @@ function Reading({
         {trend && <Sparkline values={trend} class="hidden text-muted sm:block" />}
       </div>
       {children}
-      {hint && <div class="mt-0.5 truncate text-xs text-muted">{hint}</div>}
+      {hint && <div class="mt-0.5 truncate text-xs text-fg">{hint}</div>}
     </div>
   );
 }

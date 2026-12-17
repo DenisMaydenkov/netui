@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawable, xRange, timeTick } from './TimeSeriesChart';
+import { drawable, withAlpha, xRange, timeTick } from './TimeSeriesChart';
 
 describe('xRange', () => {
   it('shows the last minute before there are two samples', () => {
@@ -33,5 +33,16 @@ describe('timeTick', () => {
     expect(timeTick(at(8, 31, 0), 15)).toBe('8:31am');
     expect(timeTick(at(0, 5, 0), 300)).toBe('12:05am');
     expect(timeTick(at(13, 0, 30), 300)).toBe('1:00pm');
+  });
+});
+
+
+describe('withAlpha', () => {
+  it('handles the minified #000 from light themes without painting an opaque fill', () => {
+    expect(withAlpha('#000', 0.22)).toBe('rgba(0, 0, 0, 0.22)');
+    expect(withAlpha('#000000', 0)).toBe('rgba(0, 0, 0, 0)');
+    expect(withAlpha('#3ccf7a', 0.22)).toBe('rgba(60, 207, 122, 0.22)');
+    expect(withAlpha('rgb(76, 141, 255)', 0.5)).toBe('rgba(76, 141, 255, 0.5)');
+    expect(withAlpha('currentColor', 0.5)).toBeNull();
   });
 });
