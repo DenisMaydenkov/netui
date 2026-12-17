@@ -852,6 +852,7 @@ export const RU: Record<string, string> = {
   'SSH keys': 'SSH-ключи',
   'SSH login for the device itself.': 'SSH-вход для самого устройства.',
   'Staging changes on the router…': 'Подготовка изменений на роутере…',
+  'Standard': 'Стандартная',
   'Standby': 'Ожидание',
   'Static IP': 'Статический IP',
   'Static Routes': 'Статические маршруты',

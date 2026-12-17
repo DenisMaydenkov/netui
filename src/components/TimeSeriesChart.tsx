@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { isDark, onThemeChange } from '../lib/theme';
+import { onThemeChange, themeKey } from '../lib/theme';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 
@@ -62,9 +62,9 @@ function fade(color: string): uPlot.Series.Fill {
 
 /** Re-render when the theme changes: the account menu's choice or the system's. */
 function useColorScheme(): string {
-  const [dark, setDark] = useState(isDark);
-  useEffect(() => onThemeChange(() => setDark(isDark())), []);
-  return dark ? 'dark' : 'light';
+  const [scheme, setScheme] = useState(themeKey);
+  useEffect(() => onThemeChange(() => setScheme(themeKey())), []);
+  return scheme;
 }
 
 /**

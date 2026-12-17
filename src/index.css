@@ -3,9 +3,10 @@
 @source not "./demo";
 
 /*
- * Palette. Semantic tokens switch with the theme (light, dark or the system's); use
- * the utilities (bg-surface, text-muted, border-line, bg-accent, ...) rather
- * than raw colors so both themes stay consistent.
+ * Palette. Semantic tokens switch with the theme (light, dark, the system's,
+ * or the DMWorks / DMWorks Pro dark palettes); use the utilities (bg-surface,
+ * text-muted, border-line, bg-accent, ...) rather than raw colors so every
+ * theme stays consistent.
  */
 :root {
   --bg: #f4f5f7;
@@ -76,7 +77,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme="light"]):not([data-theme="dmworks"]):not([data-theme="dmworks-pro"]) {
     --bg: #0d0f13;
     --surface: #15181e;
     --subtle: #1b1f26;
@@ -105,6 +106,75 @@
     --port-hole: rgb(0 0 0 / 0.6);
     --logo: url(/logo-dark.webp);
   }
+}
+
+/*
+ * DMWorks themes (tokens from dmworks-design: dark/AMOLED and pro).
+ * Neutral surfaces, lines and text follow the DMWorks tokens; status colours
+ * stay coloured, taken from the same design system: obj-blue for actions,
+ * obj-purple for the second series ("live"), success, danger and the yellow
+ * create/warning tone (DMWorks Net option).
+ */
+:root[data-theme="dmworks"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #111111;
+  --subtle: #161616;
+  --hover: #1c1c1c;
+  --line: #2a2a2a;
+  --line-strong: #3d3d3d;
+  --fg: #f2f2f2;
+  --muted: #8a8a8a;
+  --faint: #5c5c5c;
+  --accent: #4c8dff;
+  --accent-hover: #74a6ff;
+  --accent-soft: rgb(76 141 255 / 0.14);
+  --live: #a98bff;
+  --live-soft: rgb(169 139 255 / 0.13);
+  --ok: #33d17a;
+  --ok-soft: rgb(51 209 122 / 0.12);
+  --warn: #f5c400;
+  --warn-soft: rgb(245 196 0 / 0.12);
+  --bad: #e5484d;
+  --bad-soft: rgb(229 72 77 / 0.14);
+  --rail: #000000;
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.7), 0 2px 6px rgb(0 0 0 / 0.5);
+  --card: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --port-panel: #111111;
+  --port-socket: #1c1c1c;
+  --port-hole: #000000;
+  --logo: url(/logo-dark.webp);
+}
+
+:root[data-theme="dmworks-pro"] {
+  color-scheme: dark;
+  --bg: #0f0f0f;
+  --surface: #171717;
+  --subtle: #1b1b1b;
+  --hover: #202020;
+  --line: #2a2a2a;
+  --line-strong: #3a3a3a;
+  --fg: #ececec;
+  --muted: #8f8f8f;
+  --faint: #5f5f5f;
+  --accent: #4c8dff;
+  --accent-hover: #74a6ff;
+  --accent-soft: rgb(76 141 255 / 0.14);
+  --live: #a98bff;
+  --live-soft: rgb(169 139 255 / 0.13);
+  --ok: #33d17a;
+  --ok-soft: rgb(51 209 122 / 0.12);
+  --warn: #f5c400;
+  --warn-soft: rgb(245 196 0 / 0.12);
+  --bad: #e5484d;
+  --bad-soft: rgb(229 72 77 / 0.14);
+  --rail: #0f0f0f;
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.35);
+  --card: inset 0 1px 0 rgb(255 255 255 / 0.03);
+  --port-panel: #171717;
+  --port-socket: #202020;
+  --port-hole: #0a0a0a;
+  --logo: url(/logo-dark.webp);
 }
 
 @theme inline {

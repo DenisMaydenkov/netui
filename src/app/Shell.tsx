@@ -4,7 +4,7 @@ import { Link, useLocation } from 'wouter-preact';
 import { useInterfaces, useSystemBoard } from '../api/queries';
 import { getSession } from '../api/ubus';
 import { NETUI_VERSION, useNetuiUpdate } from '../api/update';
-import { getTheme, setTheme, type Theme } from '../lib/theme';
+import { getNetuiTheme, getTheme, setTheme, themeFamily, type Theme, type ThemeFamily } from '../lib/theme';
 import { setLocale, t, translateDom, useLocale, type Locale } from '../lib/i18n';
 import { useWayOut } from '../model/wayOut';
 import {
@@ -24,6 +24,12 @@ import { Dot, Segmented, cx } from '../components/ui';
 import { Notifications } from './Notifications';
 import { Search } from './Search';
 import { InsecureBanner } from './InsecureBanner';
+
+const THEME_FAMILIES: { value: ThemeFamily; label: string }[] = [
+  { value: 'netui', label: 'Standard' },
+  { value: 'dmworks', label: 'DMWorks' },
+  { value: 'dmworks-pro', label: 'DMWorks Pro' },
+];
 
 const NAV = [
   { href: '/', label: t('Dashboard'), icon: IconDashboard, match: (p: string) => p === '/' },
@@ -112,6 +118,14 @@ export function Shell({
   const board = useSystemBoard();
   const readOnly = !!getSession()?.readOnly;
   const [theme, chooseTheme] = useState<Theme>(getTheme);
+  const family = themeFamily(theme);
+  const chooseFamily = (next: ThemeFamily) => {
+    if (next === family) return;
+    // Back to the standard theme restores its last System/Light/Dark choice.
+    const value: Theme = next === 'netui' ? getNetuiTheme() : next;
+    chooseTheme(value);
+    setTheme(value);
+  };
   const locale = useLocale();
   // The account menu is a <details>: on its own it stays open until its
   // avatar is clicked again. Close it on a click elsewhere and on Escape.
@@ -209,19 +223,45 @@ export function Shell({
                 <UpdateHint />
               </Link>
               <div class="px-3 pt-1 pb-2">
-                <Segmented
-                  label="Theme"
-                  value={theme}
-                  onChange={(t) => {
-                    chooseTheme(t);
-                    setTheme(t);
-                  }}
-                  options={[
-                    { value: 'system', label: 'System' },
-                    { value: 'light', label: 'Light' },
-                    { value: 'dark', label: 'Dark' },
-                  ]}
-                />
+                <div class="px-0.5 pb-1 text-[11px] font-medium text-muted">Theme</div>
+                <div role="radiogroup" aria-label="Theme" class="flex flex-col gap-0.5">
+                  {THEME_FAMILIES.map((o) => {
+                    const active = family === o.value;
+                    return (
+                      <button
+                        key={o.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => chooseFamily(o.value)}
+                        class={cx(
+                          'flex h-8 items-center justify-between rounded-md px-3 text-xs transition-colors',
+                          active ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-hover hover:text-fg',
+                        )}
+                      >
+                        {o.label}
+                        {active && <span class="size-1.5 rounded-full bg-accent" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                {family === 'netui' && (
+                  <div class="pt-2">
+                    <Segmented
+                      label="Mode"
+                      value={theme}
+                      onChange={(t) => {
+                        chooseTheme(t);
+                        setTheme(t);
+                      }}
+                      options={[
+                        { value: 'system', label: 'System' },
+                        { value: 'light', label: 'Light' },
+                        { value: 'dark', label: 'Dark' },
+                      ]}
+                    />
+                  </div>
+                )}
               </div>
               <div class="px-3 pt-1 pb-2">
                 <Segmented

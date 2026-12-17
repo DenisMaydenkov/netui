@@ -145,18 +145,32 @@ describe('notifications', () => {
 });
 
 describe('theme', () => {
-  it('switches to dark and back from the account menu', async () => {
+  it('switches between the standard, DMWorks and DMWorks Pro themes from the account menu', async () => {
     resetRouter();
     renderApp('#/');
     fireEvent.click(await screen.findByLabelText('Account'));
-    const theme = screen.getByRole('tablist', { name: 'Theme' });
-    expect(within(theme).getByRole('tab', { name: 'System' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(within(theme).getByRole('tab', { name: 'Dark' }));
+    const theme = screen.getByRole('radiogroup', { name: 'Theme' });
+    expect(within(theme).getByRole('radio', { name: 'Standard' }).getAttribute('aria-checked')).toBe('true');
+    const mode = screen.getByRole('tablist', { name: 'Mode' });
+    expect(within(mode).getByRole('tab', { name: 'System' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(within(mode).getByRole('tab', { name: 'Dark' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(localStorage.getItem('netui.theme')).toBe('dark');
-    fireEvent.click(within(theme).getByRole('tab', { name: 'System' }));
+    fireEvent.click(within(mode).getByRole('tab', { name: 'System' }));
     expect(document.documentElement.dataset.theme).toBeUndefined();
     expect(localStorage.getItem('netui.theme')).toBeNull();
+    // DMWorks themes replace the System/Light/Dark tabs.
+    fireEvent.click(within(theme).getByRole('radio', { name: 'DMWorks' }));
+    expect(document.documentElement.dataset.theme).toBe('dmworks');
+    expect(localStorage.getItem('netui.theme')).toBe('dmworks');
+    expect(screen.queryByRole('tablist', { name: 'Mode' })).toBeNull();
+    fireEvent.click(within(theme).getByRole('radio', { name: 'DMWorks Pro' }));
+    expect(document.documentElement.dataset.theme).toBe('dmworks-pro');
+    expect(localStorage.getItem('netui.theme')).toBe('dmworks-pro');
+    // Back to standard: the remembered System/Light/Dark choice returns.
+    fireEvent.click(within(theme).getByRole('radio', { name: 'Standard' }));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(screen.getByRole('tablist', { name: 'Mode' })).toBeTruthy();
   });
 
   it('closes the account menu after a choice, on a click elsewhere and on Escape', async () => {
