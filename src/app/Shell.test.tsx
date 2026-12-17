@@ -150,7 +150,7 @@ describe('theme', () => {
     renderApp('#/');
     fireEvent.click(await screen.findByLabelText('Account'));
     expect(screen.queryByRole('radiogroup', { name: 'Theme family' })).toBeNull();
-    fireEvent.click(screen.getByRole('link', { name: 'Theme' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Theme & language' }));
     await waitFor(() => expect(location.hash).toBe('#/settings/interface'));
     await screen.findByRole('heading', { name: 'Interface' });
   });
@@ -160,8 +160,7 @@ describe('theme', () => {
     renderApp('#/');
     const menu = (await screen.findByLabelText('Account')).closest('details')!;
     menu.open = true;
-    // Clicking the already selected language is a no-op, but still a menu choice.
-    fireEvent.click(within(menu).getByRole('tab', { name: 'English' }));
+    fireEvent.click(within(menu).getByRole('link', { name: 'Theme & language' }));
     expect(menu.open).toBe(false);
     menu.open = true;
     fireEvent.mouseDown(menu.querySelector('div')!);
@@ -171,6 +170,6 @@ describe('theme', () => {
     menu.open = true;
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(menu.open).toBe(false);
-    fireEvent.click(within(menu).getByRole('tab', { name: 'English' }));
+    fireEvent.click(within(menu).getByRole('link', { name: 'Theme & language' }));
   });
 });

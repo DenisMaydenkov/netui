@@ -53,8 +53,9 @@ function stored(key: string): string | null {
 }
 
 export function getTheme(): Theme {
+  // First visit: DMWorks Pro, the product's brand look.
   const t = stored(KEY);
-  return ALL.includes(t as Theme) ? (t as Theme) : 'system';
+  return ALL.includes(t as Theme) ? (t as Theme) : 'dmworks-pro';
 }
 
 export function themeFamily(t: Theme = getTheme()): ThemeFamily {
@@ -136,8 +137,8 @@ export function applyTheme(t: Theme = getTheme()): void {
 
 export function setTheme(t: Theme): void {
   try {
-    if (t === 'system') localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, t);
+    // 'system' is stored explicitly: the no-choice fallback is DMWorks Pro.
+    localStorage.setItem(KEY, t);
     const family = themeFamily(t);
     const mode = themeMode(t);
     if (mode === 'system') localStorage.removeItem(MODE_KEY[family]);

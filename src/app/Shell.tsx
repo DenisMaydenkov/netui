@@ -4,7 +4,7 @@ import { Link, useLocation } from 'wouter-preact';
 import { useInterfaces, useSystemBoard } from '../api/queries';
 import { getSession } from '../api/ubus';
 import { NETUI_VERSION, useNetuiUpdate } from '../api/update';
-import { setLocale, t, translateDom, useLocale, type Locale } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import { useWayOut } from '../model/wayOut';
 import {
   IconAccessPoint,
@@ -20,7 +20,7 @@ import {
   IconSettings,
   IconTopology,
 } from '../components/icons';
-import { Dot, Segmented, cx } from '../components/ui';
+import { Dot, cx } from '../components/ui';
 import { Notifications } from './Notifications';
 import { Search } from './Search';
 import { InsecureBanner } from './InsecureBanner';
@@ -111,7 +111,6 @@ export function Shell({
   const [path] = useLocation();
   const board = useSystemBoard();
   const readOnly = !!getSession()?.readOnly;
-  const locale = useLocale();
   // The account menu is a <details>: on its own it stays open until its
   // avatar is clicked again. Close it on a click elsewhere and on Escape.
   const account = useRef<HTMLDetailsElement>(null);
@@ -208,23 +207,9 @@ export function Shell({
                 <UpdateHint />
               </Link>
               <Link href="/settings/interface" class="flex h-8 items-center justify-between rounded-md px-3 text-xs text-muted hover:bg-hover">
-                Theme
+                Theme & language
                 <IconChevronRight size={14} />
               </Link>
-              <div class="px-3 pt-1 pb-2">
-                <Segmented
-                  label="Language"
-                  value={locale}
-                  onChange={(next) => {
-                    setLocale(next as Locale);
-                    if (next !== 'en') translateDom();
-                  }}
-                  options={[
-                    { value: 'en', label: 'English' },
-                    { value: 'ru', label: 'Русский' },
-                  ]}
-                />
-              </div>
               <a href="/cgi-bin/luci/" target="_blank" rel="noopener" class="flex h-8 items-center gap-2 rounded-md px-3 hover:bg-hover">
                 <IconExternal size={14} /> Open LuCI
               </a>

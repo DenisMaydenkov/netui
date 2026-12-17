@@ -76,8 +76,11 @@ function Bead({
     >
       {icon}
       <span
+        // Offset per size so the dot touches the circle from outside instead
+        // of cutting across its border.
         class={cx(
-          'absolute -top-0.5 -right-0.5 size-3 rounded-full ring-2 ring-surface',
+          'absolute size-3 rounded-full ring-2 ring-surface',
+          size === 'lg' ? '-top-1.5 -right-1.5' : '-top-2 -right-2',
           tone === 'up' ? 'bg-ok' : tone === 'down' ? 'bg-bad' : 'bg-faint',
         )}
       />

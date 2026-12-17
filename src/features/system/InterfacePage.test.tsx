@@ -22,9 +22,12 @@ describe('Interface settings', () => {
     expect(await screen.findByRole('heading', { name: 'Interface' })).toBeTruthy();
     const family = screen.getByRole('tablist', { name: 'Theme family' });
     const mode = () => screen.getByRole('tablist', { name: 'Mode' });
-    expect(within(family).getByRole('tab', { name: 'Standard' }).getAttribute('aria-selected')).toBe('true');
+    // First launch defaults to the DMWorks Pro family.
+    expect(within(family).getByRole('tab', { name: 'DMWorks Pro' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getAllByRole('tablist', { name: 'Language' }).length).toBeGreaterThan(0);
 
+    // Start from the Standard family (the first launch default is DMWorks Pro).
+    fireEvent.click(within(family).getByRole('tab', { name: 'Standard' }));
     fireEvent.click(within(mode()).getByRole('tab', { name: 'Dark' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
 

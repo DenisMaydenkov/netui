@@ -19,10 +19,10 @@ afterEach(() => {
 });
 
 describe('theme', () => {
-  it('follows the system until a choice is made', () => {
-    expect(getTheme()).toBe('system');
+  it('defaults to DMWorks Pro until a choice is made', () => {
+    expect(getTheme()).toBe('dmworks-pro');
     applyTheme();
-    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(document.documentElement.dataset.theme).toBe('dmworks-pro');
   });
 
   it('keeps a manual choice, marks <html> and tells listeners', () => {
@@ -40,10 +40,11 @@ describe('theme', () => {
     expect(fn).toHaveBeenCalledOnce();
   });
 
-  it('forgets the choice when set back to system', () => {
+  it('keeps an explicit System choice instead of falling back to the default', () => {
     setTheme('light');
     setTheme('system');
-    expect(localStorage.getItem('netui.theme')).toBeNull();
+    expect(localStorage.getItem('netui.theme')).toBe('system');
+    // The Standard System palette is resolved by CSS media queries, no marker.
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 
