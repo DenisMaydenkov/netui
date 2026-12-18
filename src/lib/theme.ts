@@ -104,19 +104,10 @@ const THEME_COLOR: Record<string, string> = {
   'dmworks-pro-light': '#f2f2f2',
 };
 
-/** Browser chrome (favicon, address bar) cannot read CSS variables. */
+/** Browser chrome (address bar) cannot read CSS variables. The favicon is one
+ * brand mark for every palette, so only the theme colour follows the theme. */
 function applyBrowserChrome(t: Theme, dark: boolean): void {
   const r = resolved(t);
-  const favicon = document.getElementById('favicon') as HTMLLinkElement | null;
-  if (favicon) {
-    if (themeFamily(t) === 'netui') {
-      favicon.setAttribute('href', '/favicon.ico');
-      favicon.type = 'image/x-icon';
-    } else {
-      favicon.setAttribute('href', dark ? '/logo-mono.svg' : '/logo-mono-dark.svg');
-      favicon.type = 'image/svg+xml';
-    }
-  }
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) meta.content = r === 'system' ? (dark ? '#0d0f13' : '#f4f5f7') : (THEME_COLOR[r] ?? '#f4f5f7');
 }

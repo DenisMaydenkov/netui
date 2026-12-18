@@ -91,22 +91,23 @@ describe('theme', () => {
     expect(themeKey()).toBe(document.documentElement.dataset.theme);
   });
 
-  it('switches the favicon and browser theme colour with the palette', () => {
+  it('keeps one brand favicon across palettes and follows the theme colour', () => {
     const link = document.createElement('link');
     link.id = 'favicon';
     link.rel = 'icon';
+    link.setAttribute('href', '/favicon.svg');
     const meta = document.createElement('meta');
     meta.name = 'theme-color';
     document.head.append(link, meta);
     try {
       setTheme('dmworks');
-      expect(link.getAttribute('href')).toBe('/logo-mono.svg');
+      expect(link.getAttribute('href')).toBe('/favicon.svg');
       expect(meta.content).toBe('#000000');
       setTheme('dmworks-light');
-      expect(link.getAttribute('href')).toBe('/logo-mono-dark.svg');
+      expect(link.getAttribute('href')).toBe('/favicon.svg');
       expect(meta.content).toBe('#f2f2f2');
       setTheme('dmworks-pro');
-      expect(link.getAttribute('href')).toBe('/logo-mono.svg');
+      expect(link.getAttribute('href')).toBe('/favicon.svg');
       expect(meta.content).toBe('#0f0f0f');
     } finally {
       link.remove();
